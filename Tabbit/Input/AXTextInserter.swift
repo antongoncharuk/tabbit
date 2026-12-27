@@ -118,6 +118,7 @@ final class AXTextInserter: TextInserting {
     // MARK: Paste
 
     private func paste(_ text: String) -> Bool {
+        ClipboardContext.willBorrow(pasteboard)
         let saved = PasteboardSnapshot(of: pasteboard)
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
@@ -126,9 +127,10 @@ final class AXTextInserter: TextInserting {
         pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else {
             saved.restore(to: pasteboard)
-            ClipboardContext.ignoreRestore(of: pasteboard)
+            ClipboardContext.didRestore(pasteboard)
             return false
         }
+        ClipboardContext.didBorrow(pasteboard)
         let ourChangeCount = pasteboard.changeCount
         let vKey = KeyboardLayout.currentKeyCode(typing: "v") ?? KeyCode.ansiV
         let pressed = pressKey(vKey, flags: .maskCommand)
@@ -139,7 +141,7 @@ final class AXTextInserter: TextInserting {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pasteboardRestoreDelay) {
             if pasteboard.changeCount == ourChangeCount {
                 saved.restore(to: pasteboard)
-                ClipboardContext.ignoreRestore(of: pasteboard)
+                ClipboardContext.didRestore(pasteboard)
             }
         }
         return pressed

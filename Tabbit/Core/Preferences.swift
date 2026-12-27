@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// All user settings, persisted in UserDefaults. Observable, main-actor only.
@@ -53,7 +53,7 @@ final class Preferences {
         undoKey = Self.decode(KeyCombo.self, defaults.data(forKey: Keys.undoKey)) ?? .escape
         acceptWithArrowKeys = defaults.object(forKey: Keys.acceptWithArrowKeys) as? Bool ?? true
         textShortcuts = TextShortcutRules.sanitized(Self.decode([TextShortcut].self, defaults.data(forKey: Keys.textShortcuts)) ?? [])
-        if useClipboardContext { clipboardContext = ClipboardContext() }
+        if useClipboardContext { clipboardContext = makeClipboardContext() }
     }
 
     // MARK: General
@@ -63,13 +63,15 @@ final class Preferences {
     var suggestionLength: Int { didSet { defaults.set(suggestionLength, forKey: Keys.suggestionLength) } }
     /// Milliseconds after the last keystroke before suggesting, 0...1000.
     var triggerDelayMs: Int { didSet { defaults.set(triggerDelayMs, forKey: Keys.triggerDelayMs) } }
-    @ObservationIgnored private(set) var clipboardContext: ClipboardContext?
+    /// Text the user copied in the last five minutes may go into the prompt. Off by default.
     var useClipboardContext: Bool {
         didSet {
             defaults.set(useClipboardContext, forKey: Keys.useClipboardContext)
-            clipboardContext = useClipboardContext ? ClipboardContext() : nil
+            clipboardContext = useClipboardContext ? makeClipboardContext() : nil
         }
     }
+    /// Only there while the switch is on: without it nothing watches or reads the clipboard.
+    @ObservationIgnored private(set) var clipboardContext: ClipboardContext?
     var useScreenContext: Bool { didSet { defaults.set(useScreenContext, forKey: Keys.useScreenContext) } }
     var useWebPageContext: Bool { didSet { defaults.set(useWebPageContext, forKey: Keys.useWebPageContext) } }
     var fixTypos: Bool { didSet { defaults.set(fixTypos, forKey: Keys.fixTypos) } }
@@ -282,6 +284,15 @@ final class Preferences {
     func isBlocked(host: String?) -> Bool {
         guard let host = host?.lowercased(), !host.isEmpty else { return false }
         return blockedSites.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    /// Copies made in a blocked app or in a window of Tabbit's own (the rewrite panel) do not count.
+    private func makeClipboardContext() -> ClipboardContext {
+        ClipboardContext { [weak self] in
+            if NSApplication.shared.keyWindow != nil { return true }
+            guard let self, let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
+            return isBlocked(bundleID: bundleID)
+        }
     }
 
     /// Restores the default keys and the arrow accepts. Only those: the user's name, the About me details and other

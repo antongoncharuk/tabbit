@@ -1,20 +1,34 @@
 import AppKit
 
-/// Only the change count and times survive between requests. A new session starts with the switch or the app.
+/// The text the user copied in the last five minutes, for the prompt. Only while "Use recent clipboard text" is on.
+///
+/// Only the change count and times survive between requests, never the text. A new session starts with the switch or
+/// the app, and what was copied before it does not count.
+///
+/// Tabbit changes the clipboard itself for a moment, to paste (`AXTextInserter`) and to copy a selection
+/// (`RewriteSelectionCopier`). Both report it here: Tabbit's own text never counts as a copy, and the user's copy
+/// keeps the rest of its five minutes once it is back.
 @MainActor
 final class ClipboardContext {
-    private static var restoredRevision: Int?
+    /// Longest wait for the text. Another app may hand it over slowly, and the suggestion is not worth waiting for it.
+    static let readTimeout: Duration = .milliseconds(100)
+    /// Set while a selection is being copied: the clipboard then holds what the frontmost app put there for Tabbit.
     static var copyingSelection = false
 
-    static func ignoreRestore(of pasteboard: NSPasteboard) {
-        if pasteboard.name == .general { restoredRevision = pasteboard.changeCount }
-    }
+    /// The one the switch in Settings keeps alive.
+    private static weak var current: ClipboardContext?
 
+    private let pasteboard: NSPasteboard
+    private let isOffLimits: @MainActor () -> Bool
+    private var wasOffLimits = false
     private var freshness = ClipboardFreshness()
     private var reading = false
     private var monitor: Task<Void, Never>?
 
-    init() {
+    /// `isOffLimits`: a copy made right now is none of Tabbit's business (the app in front is on the Blocklist).
+    init(pasteboard: NSPasteboard = .general, isOffLimits: @escaping @MainActor () -> Bool = { false }) {
+        self.pasteboard = pasteboard
+        self.isOffLimits = isOffLimits
         observe()
         monitor = Task { [weak self] in
             while !Task.isCancelled {
@@ -22,50 +36,110 @@ final class ClipboardContext {
                 self?.observe()
             }
         }
+        Self.current = self
     }
 
     deinit { monitor?.cancel() }
 
     private func observe() {
-        freshness.observe(NSPasteboard.general.changeCount, at: .now)
+        guard !Self.copyingSelection else { return }
+        // The copy was made some time since the last look, so the app in front then counts too.
+        let offLimits = isOffLimits()
+        freshness.observe(pasteboard.changeCount, at: .now, isOffLimits: offLimits || wasOffLimits)
+        wasOffLimits = offLimits
     }
 
     func excerpt() async -> String? {
         observe()
-        guard !reading, !Self.copyingSelection, let revision = freshness.recent(at: .now),
-              revision != Self.restoredRevision else { return nil }
+        guard !reading, !Self.copyingSelection, let revision = freshness.recent(at: .now) else { return nil }
 
         // A lazy pasteboard provider can block. Never ask for its data on the main thread.
         reading = true
-        defer { reading = false }
-        let text = await Task.detached(priority: .userInitiated) {
-            ClipboardExcerpt.read(from: NSPasteboard.general, revision: revision)
-        }.value
-        guard !Task.isCancelled, !Self.copyingSelection, revision != Self.restoredRevision,
-              revision == NSPasteboard.general.changeCount, revision == freshness.recent(at: .now)
-        else { return nil }
+        let name = pasteboard.name
+        let read = Task.detached(priority: .userInitiated) {
+            ClipboardExcerpt.read(from: NSPasteboard(name: name), revision: revision)
+        }
+        Task {
+            _ = await read.value
+            reading = false
+        }
+        let text = await TaskDeadline.value(of: read, within: Self.readTimeout)
+        guard !Task.isCancelled, !Self.copyingSelection, revision == pasteboard.changeCount,
+              revision == freshness.recent(at: .now) else { return nil }
         return text
+    }
+
+    // MARK: Tabbit's own changes
+
+    /// Call before Tabbit changes the clipboard for a moment: a copy the user made since the last look still counts.
+    /// One that is off limits stays so: putting it back can lose the mark that says so (a type without data).
+    static func willBorrow(_ pasteboard: NSPasteboard) {
+        guard let context = watching(pasteboard) else { return }
+        context.observe()
+        if !ClipboardExcerpt.isReadable(pasteboard.types) { context.freshness.forget() }
+    }
+
+    /// Tabbit's text is on the clipboard for a moment, and the user's comes back after it.
+    static func didBorrow(_ pasteboard: NSPasteboard) {
+        watching(pasteboard)?.freshness.borrow(pasteboard.changeCount)
+    }
+
+    /// The user's clipboard is back as it was before Tabbit borrowed it.
+    static func didRestore(_ pasteboard: NSPasteboard) {
+        watching(pasteboard)?.freshness.restore(pasteboard.changeCount)
+    }
+
+    /// Tabbit's text is on the clipboard to stay, such as a rewrite the user copied.
+    static func didReplace(_ pasteboard: NSPasteboard) {
+        watching(pasteboard)?.freshness.replace(pasteboard.changeCount)
+    }
+
+    private static func watching(_ pasteboard: NSPasteboard) -> ClipboardContext? {
+        current?.pasteboard.name == pasteboard.name ? current : nil
     }
 }
 
+/// Whether what is on the clipboard is a recent copy of the user's.
 struct ClipboardFreshness {
     private var revision: Int?
     private var lastCheck: ContinuousClock.Instant?
+    /// When the user's last copy was made. It stays while Tabbit borrows the clipboard.
     private var copied: ContinuousClock.Instant?
+    private var isBorrowed = false
 
-    mutating func observe(_ current: Int, at now: ContinuousClock.Instant) {
-        // Changes across sleep or a long pause could be hours old.
-        if let lastCheck, now - lastCheck <= .seconds(3) {
-            if current != revision { copied = now }
-        } else {
-            copied = nil
+    mutating func observe(_ current: Int, at now: ContinuousClock.Instant, isOffLimits: Bool = false) {
+        if current != revision {
+            // Changes across sleep or a long pause could be hours old.
+            let isRecent = lastCheck.map { now - $0 <= .seconds(3) } ?? false
+            copied = isRecent && !isOffLimits ? now : nil
+            isBorrowed = false
         }
         revision = current
         lastCheck = now
     }
 
+    mutating func borrow(_ current: Int) {
+        revision = current
+        isBorrowed = true
+    }
+
+    mutating func restore(_ current: Int) {
+        revision = current
+        isBorrowed = false
+    }
+
+    mutating func replace(_ current: Int) {
+        restore(current)
+        forget()
+    }
+
+    /// What is on the clipboard now is not to be used, also after Tabbit borrowed it.
+    mutating func forget() {
+        copied = nil
+    }
+
     func recent(at now: ContinuousClock.Instant) -> Int? {
-        guard let copied, now - copied < .seconds(300) else { return nil }
+        guard !isBorrowed, let copied, now - copied < .seconds(300) else { return nil }
         return revision
     }
 }
