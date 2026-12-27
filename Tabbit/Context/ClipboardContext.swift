@@ -24,12 +24,26 @@ final class ClipboardContext {
     private var freshness = ClipboardFreshness()
     private var reading = false
     private var monitor: Task<Void, Never>?
+    private let activations: NotificationCenter
+    private var activationObserver: NSObjectProtocol?
 
     /// `isOffLimits`: a copy made right now is none of Tabbit's business (the app in front is on the Blocklist).
-    init(pasteboard: NSPasteboard = .general, isOffLimits: @escaping @MainActor () -> Bool = { false }) {
+    /// `activations`: where the news comes from that another app is in front.
+    init(
+        pasteboard: NSPasteboard = .general,
+        activations: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        isOffLimits: @escaping @MainActor () -> Bool = { false }
+    ) {
         self.pasteboard = pasteboard
+        self.activations = activations
         self.isOffLimits = isOffLimits
         observe()
+        // A quick visit to a blocked app can fall between two looks of the monitor.
+        activationObserver = activations.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.observe() }
+        }
         monitor = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -39,7 +53,10 @@ final class ClipboardContext {
         Self.current = self
     }
 
-    deinit { monitor?.cancel() }
+    deinit {
+        monitor?.cancel()
+        if let activationObserver { activations.removeObserver(activationObserver) }
+    }
 
     private func observe() {
         guard !Self.copyingSelection else { return }

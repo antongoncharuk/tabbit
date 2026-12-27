@@ -269,6 +269,22 @@ final class ClipboardContextTests: XCTestCase {
     }
 
     @MainActor
+    func testAQuickVisitToABlockedAppIsNoticed() async {
+        let board = makePasteboard()
+        defer { board.releaseGlobally() }
+        let activations = NotificationCenter()
+        var isBlocked = false
+        let clipboard = ClipboardContext(pasteboard: board, activations: activations) { isBlocked }
+        // There and back between two looks of the monitor.
+        isBlocked = true
+        activations.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        write("ls in the terminal", to: board)
+        isBlocked = false
+        activations.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        await expect(nil, from: clipboard)
+    }
+
+    @MainActor
     func testACopyMadeInABlockedAppIsLeftAlone() async {
         let board = makePasteboard()
         defer { board.releaseGlobally() }
