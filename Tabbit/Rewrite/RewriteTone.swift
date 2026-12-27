@@ -1,7 +1,7 @@
 import Foundation
 
-/// The preset ways to rewrite a selection, in the order the panel lists them.
-/// The position in `allCases` is also the number key that picks the tone (1 for the first).
+/// The built-in ways to rewrite a selection, in the order the panel lists them until the user changes it
+/// (`RewritePreset`). The position in `allCases` is also the number key that picks the tone in the onboarding practice.
 enum RewriteTone: String, CaseIterable, Identifiable {
     case professional
     case casual
@@ -38,7 +38,7 @@ enum RewriteTone: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The number key that picks this tone in the panel (1-based).
+    /// The number key that picks this tone in the practice (1-based).
     var shortcutNumber: Int {
         (Self.allCases.firstIndex(of: self) ?? 0) + 1
     }
@@ -51,20 +51,31 @@ enum RewriteTone: String, CaseIterable, Identifiable {
     }
 }
 
-/// What the user asked for: a preset tone, a free-form instruction, or both (the instruction is then applied on top
-/// of the tone). Or a translation, optionally with an instruction on top.
+/// What the user asked for: a tone or a preset of their own, a free-form instruction, or both (the instruction is then
+/// applied on top). Or a translation, optionally with an instruction on top.
 struct RewriteInstruction: Equatable {
     var tone: RewriteTone?
     var custom: String?
     /// Translate into this language instead of rewriting. Set only by `init(translation:custom:)`, so a translation
     /// never carries a tone (the prompts would ignore it).
     private(set) var translation: WritingLanguage?
+    /// The user's own preset, or a tone whose name or prompt they changed. nil for a tone as Tabbit ships it, which
+    /// needs nothing but `tone`. A copy, so "Try again" repeats exactly what ran.
+    private(set) var preset: RewritePreset?
 
     init?(tone: RewriteTone?, custom: String?) {
         let custom = Self.trimmed(custom)
         guard tone != nil || custom != nil else { return nil }
         self.tone = tone
         self.custom = custom
+    }
+
+    /// nil for Translate, which needs a language.
+    init?(preset: RewritePreset, custom: String?) {
+        guard preset.id != .translate else { return nil }
+        self.tone = preset.tone
+        self.custom = Self.trimmed(custom)
+        self.preset = preset.isCustom || preset.isChangedBuiltIn ? preset : nil
     }
 
     /// A translation needs nothing but the language; the instruction field's text goes on top when there is any.
@@ -79,14 +90,19 @@ struct RewriteInstruction: Equatable {
         return (trimmed?.isEmpty ?? true) ? nil : trimmed
     }
 
+    /// The panel's chip this came from; nil for the instruction field on its own.
+    var presetID: RewritePreset.ID? {
+        translation == nil ? preset?.id ?? tone.map(RewritePreset.ID.tone) : .translate
+    }
+
     /// Short label for the panel, e.g. "Shorter", "Shorter + your note" or "Deutsch".
     var label: String {
         if let translation {
             return custom == nil ? translation.nativeName : "\(translation.nativeName) + your note"
         }
-        switch (tone, custom) {
-        case let (tone?, nil): return tone.title
-        case let (tone?, _?): return "\(tone.title) + your note"
+        switch (preset?.name ?? tone?.title, custom) {
+        case let (name?, nil): return name
+        case let (name?, _?): return "\(name) + your note"
         default: return "Your instruction"
         }
     }
