@@ -29,7 +29,7 @@ The Xcode project is generated from `project.yml`. Sources are picked up by fold
 | `Overlay/` | Ghost text, mascot badge, Tab chip, mid-line bubble, typo diff | `OverlayController` |
 | `Inference/` | llama.cpp + Apple Intelligence backends, prompts, model catalog and downloads | `LlamaBackend`, `AppleIntelligenceBackend`, `InferenceService`, `ModelStore` |
 | `Engine/` | The suggestion loop: debounce, gating, streaming, accept/reject, typos, vocabulary, phrases, toggles | `CompletionEngine` |
-| `Context/` | Window title, web page text (AX), on-screen text (ScreenCaptureKit + Vision) | `ContextService` |
+| `Context/` | Window title, web page text (AX), on-screen text (ScreenCaptureKit + Vision), recently copied text (opt-in) | `ContextService`, `ClipboardContext` |
 | `Rewrite/` | ⌥` rewrite panel: tones, Translate (the four languages the selection is not in, by `LanguageDetection.detect(selection:)`; the last one used first), a custom instruction; `RewriteOutputCleaner` strips preambles, notes and quotes (a stricter mode for translations) | `RewriteController`, `RewriteSession`, `RewritePrompts`, `RewriteTranslation` |
 | `Stats/` | Counts-only statistics and the Statistics page | `StatsStore` (also `StatsUndoRecording`), `StatisticsPage`, `TodayStatsCard` |
 | `Intents/` | Shortcuts actions (App Intents, run in-process): pause/resume/toggle, pause for N minutes, per-app on/off, rewrite text, translate text (`TranslateTextIntent`), today's stats, open settings | `TabbitShortcuts` (`AppShortcutsProvider`), `IntentServices` (the one adapter to app state). Every intent runs on the main actor and changes state only through `Preferences` + `AppServices.settingsChanged()` |
@@ -149,6 +149,26 @@ one rule for the instruction-tuned model: use the name only where the writer wou
 `RewritePrompts.system` says "If the text already has a sign-off, keep it exactly as written; do not add one."
 `InferenceBenchmarkTests.testWriterNameStaysOutOfGreetings` checks "Hi ", "Dear "… with the real model.
 
+## Copied text
+
+`Preferences.useClipboardContext` (Settings › General › Use recent clipboard text) is off by default. While it is on,
+`ClipboardContext` looks at the clipboard's change count once a second, and `CompletionEngine.contextIfEnabled` puts a
+copy made in the last five minutes in front of the other context as one labelled line. The text is read for each
+request in a field that may get a suggestion (never a secure field, a blocked app or a blocked site), off the main
+thread and for at most 100 ms, and is not kept, stored, logged or put in the check-up report. Off means the object is gone.
+
+- `ClipboardExcerpt.maxCharacters` (300) is half of `PromptBuilder.maxContextCharacters`, so window, page and visible
+  text still fit.
+- Skipped: files, what password managers mark, copies from another device, copies made in a blocked app or in Tabbit's
+  own windows, and copies without a plain word (a password, a code, a key or a link on its own). A secret inside a
+  longer copy is not recognised, and neither is the website a copy came from.
+- Tabbit's own changes (`AXTextInserter.paste`, `RewriteSelectionCopier`, a copied rewrite) are reported to
+  `ClipboardContext`: Tabbit's text never counts as a copy, and the user's keeps the rest of its five minutes. New
+  code that writes to the general pasteboard has to do the same.
+- `ClipboardAccess`: since macOS 15.4 the user can decide who reads the clipboard. Tabbit reads only when no alert can
+  follow (`.default`, `.alwaysAllow`). macOS's first alert is brought up by turning the switch on; after it
+  (`.ask`, `.alwaysDeny`) nothing is read and the row points to System Settings › Privacy & Security › Paste from Other Apps.
+
 ## Rules
 
 - Coordinates in `FieldSnapshot` are Quartz global (top-left origin). Convert with `CGRect.appKitRect(fromQuartz:)`.
@@ -166,3 +186,4 @@ one rule for the instruction-tuned model: use the name only where the writer wou
 | Accessibility (required) | Read the focused field, caret position; insert text | `AXIsProcessTrusted` |
 | Input Monitoring (required) | Follow typing in every app | `CGPreflightListenEventAccess` |
 | Screen Recording (optional) | On-screen text as context, in memory only | `CGPreflightScreenCaptureAccess` |
+| Paste from Other Apps (optional, macOS 15.4 or later) | Recently copied text as context, in memory only | `NSPasteboard.accessBehavior` |
