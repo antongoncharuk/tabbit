@@ -53,6 +53,8 @@ final class RewriteSelectionCopier {
 
     /// The copied selection, or nil when the frontmost app copied nothing (no selection) within the timeout.
     func copySelection() async -> String? {
+        ClipboardContext.copyingSelection = true
+        defer { ClipboardContext.copyingSelection = false }
         let saved = RewritePasteboardSnapshot(of: pasteboard)
         let changeCountBefore = pasteboard.changeCount
         sendCopyCommand()
@@ -65,6 +67,7 @@ final class RewriteSelectionCopier {
 
         let copied = pasteboard.string(forType: .string)
         saved.restore(to: pasteboard)
+        ClipboardContext.ignoreRestore(of: pasteboard)
         return copied
     }
 

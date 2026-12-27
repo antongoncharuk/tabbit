@@ -48,6 +48,11 @@ struct GeneralPage: View {
                         isOn: $preferences.useWebPageContext)
                     CardDivider()
                     SettingsToggleRow(
+                        title: "Use recent clipboard text",
+                        subtitle: "Use the latest text you copy for up to five minutes. Copied secrets can appear in suggestions. Tabbit keeps no clipboard history.",
+                        isOn: $preferences.useClipboardContext)
+                    CardDivider()
+                    SettingsToggleRow(
                         title: "Fix typos",
                         subtitle: "When the word before the caret looks misspelled, show the fix right after it. Tab applies it.",
                         isOn: $preferences.fixTypos)

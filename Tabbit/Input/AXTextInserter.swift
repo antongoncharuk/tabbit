@@ -126,6 +126,7 @@ final class AXTextInserter: TextInserting {
         pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else {
             saved.restore(to: pasteboard)
+            ClipboardContext.ignoreRestore(of: pasteboard)
             return false
         }
         let ourChangeCount = pasteboard.changeCount
@@ -136,7 +137,10 @@ final class AXTextInserter: TextInserting {
         // If the user copied something in the meantime, leave their new clipboard alone.
         let pasteboard = pasteboard
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pasteboardRestoreDelay) {
-            if pasteboard.changeCount == ourChangeCount { saved.restore(to: pasteboard) }
+            if pasteboard.changeCount == ourChangeCount {
+                saved.restore(to: pasteboard)
+                ClipboardContext.ignoreRestore(of: pasteboard)
+            }
         }
         return pressed
     }
