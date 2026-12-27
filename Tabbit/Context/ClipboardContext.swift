@@ -51,7 +51,8 @@ final class ClipboardContext {
 
     func excerpt() async -> String? {
         observe()
-        guard !reading, !Self.copyingSelection, let revision = freshness.recent(at: .now) else { return nil }
+        guard !reading, !Self.copyingSelection, let revision = freshness.recent(at: .now),
+              ClipboardAccess.canReadQuietly(pasteboard) else { return nil }
 
         // A lazy pasteboard provider can block. Never ask for its data on the main thread.
         reading = true
@@ -141,6 +142,38 @@ struct ClipboardFreshness {
     func recent(at now: ContinuousClock.Instant) -> Int? {
         guard !isBorrowed, let copied, now - copied < .seconds(300) else { return nil }
         return revision
+    }
+}
+
+/// Since macOS 15.4 the user can decide per app who may read the clipboard: System Settings › Privacy & Security ›
+/// Paste from Other Apps. There, "ask" means an alert for every read, which would come up in the middle of a sentence,
+/// so Tabbit only reads when no alert can follow.
+enum ClipboardAccess {
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Pasteboard")!
+
+    static func canReadQuietly(_ pasteboard: NSPasteboard = .general) -> Bool {
+        guard #available(macOS 15.4, *) else { return true }
+        return allowsQuietReading(pasteboard.accessBehavior)
+    }
+
+    /// `.default` is the state before macOS ever asked. Its first alert turns it into `.ask`, so once `askIfNeeded`
+    /// has read, a `.default` that is left means this Mac does not ask.
+    @available(macOS 15.4, *)
+    static func allowsQuietReading(_ behavior: NSPasteboard.AccessBehavior) -> Bool {
+        switch behavior {
+        case .default, .alwaysAllow: return true
+        case .ask, .alwaysDeny: return false
+        @unknown default: return false
+        }
+    }
+
+    /// Call when the user turns the switch on. If macOS still has its one first alert to show, it comes up then and not
+    /// at the next copy. What is read here is dropped.
+    static func askIfNeeded() async {
+        guard #available(macOS 15.4, *), NSPasteboard.general.accessBehavior == .default else { return }
+        await Task.detached(priority: .userInitiated) {
+            _ = ClipboardExcerpt.read(from: NSPasteboard.general, revision: NSPasteboard.general.changeCount)
+        }.value
     }
 }
 
