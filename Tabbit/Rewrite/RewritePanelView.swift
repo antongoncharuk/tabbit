@@ -177,7 +177,9 @@ struct RewritePanelView: View {
                 ProblemLine(text: problem.message)
             }
         }
-        .onAppear { isPresetNameFocused = true }
+        // Asked for while the field is still being added, the focus often stays in the instruction field, and the name
+        // is typed over the instruction.
+        .onAppear { DispatchQueue.main.async { isPresetNameFocused = true } }
     }
 
     private var presetSavedNote: some View {

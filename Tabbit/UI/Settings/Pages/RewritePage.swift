@@ -345,7 +345,8 @@ private struct PresetEditor: View {
             }
             .padding(Theme.rowHorizontalPadding)
         }
-        .onAppear { isNameFocused = true }
+        // A turn later, because the field cannot always take the focus while it is still being added.
+        .onAppear { DispatchQueue.main.async { isNameFocused = true } }
     }
 }
 
