@@ -12,6 +12,8 @@ import AppKit
 final class ClipboardContext {
     /// Longest wait for the text. Another app may hand it over slowly, and the suggestion is not worth waiting for it.
     static let readTimeout: Duration = .milliseconds(100)
+    /// How long a busy app may still answer the ⌘C of a selection copy that Tabbit gave up on.
+    static let lateCopyWindow: Duration = .seconds(2)
     /// Set while a selection is being copied: the clipboard then holds what the frontmost app put there for Tabbit.
     static var copyingSelection = false
 
@@ -111,6 +113,11 @@ final class ClipboardContext {
         watching(pasteboard)?.freshness.restore(pasteboard.changeCount)
     }
 
+    /// The app in front did not answer Tabbit's ⌘C in time. What it still copies is not the user's copy.
+    static func mayChangeLate(_ pasteboard: NSPasteboard) {
+        watching(pasteboard)?.freshness.disregardChanges(until: .now + lateCopyWindow)
+    }
+
     /// Tabbit's text is on the clipboard to stay, such as a rewrite the user copied.
     static func didReplace(_ pasteboard: NSPasteboard) {
         watching(pasteboard)?.freshness.replace(pasteboard.changeCount)
@@ -128,12 +135,16 @@ struct ClipboardFreshness {
     /// When the user's last copy was made. It stays while Tabbit borrows the clipboard.
     private var copied: ContinuousClock.Instant?
     private var isBorrowed = false
+    /// Changes up to then may be a late answer to Tabbit's own ⌘C.
+    private var disregardedUntil: ContinuousClock.Instant?
 
     mutating func observe(_ current: Int, at now: ContinuousClock.Instant, isOffLimits: Bool = false) {
         if current != revision {
             // Changes across sleep or a long pause could be hours old.
             let isRecent = lastCheck.map { now - $0 <= .seconds(3) } ?? false
-            copied = isRecent && !isOffLimits ? now : nil
+            // The change was made some time since the last check.
+            let isLateAnswer = if let lastCheck, let disregardedUntil { lastCheck <= disregardedUntil } else { false }
+            copied = isRecent && !isOffLimits && !isLateAnswer ? now : nil
             isBorrowed = false
         }
         revision = current
@@ -153,6 +164,10 @@ struct ClipboardFreshness {
     mutating func replace(_ current: Int) {
         restore(current)
         forget()
+    }
+
+    mutating func disregardChanges(until end: ContinuousClock.Instant) {
+        disregardedUntil = end
     }
 
     /// What is on the clipboard now is not to be used, also after Tabbit borrowed it.

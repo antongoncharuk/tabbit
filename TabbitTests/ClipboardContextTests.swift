@@ -269,6 +269,33 @@ final class ClipboardContextTests: XCTestCase {
     }
 
     @MainActor
+    func testASelectionCopiedAfterTheTimeoutIsNotTheUsersCopy() async {
+        let board = makePasteboard()
+        defer { board.releaseGlobally() }
+        let clipboard = ClipboardContext(pasteboard: board)
+        write("what the user copied", to: board)
+        let copier = RewriteSelectionCopier(pasteboard: board, timeout: .milliseconds(20)) {}
+        let selection = await copier.copySelection()
+        XCTAssertNil(selection)
+        await expect("what the user copied", from: clipboard)
+        write("late selection text", to: board)
+        await expect(nil, from: clipboard)
+    }
+
+    func testOnlyChangesSoonAfterATimeoutAreDisregarded() {
+        var state = ClipboardFreshness()
+        let start = ContinuousClock.now
+        state.observe(1, at: start)
+        state.disregardChanges(until: start + .seconds(2))
+        // Made between the looks at 1 and 3 seconds, so possibly within the two seconds.
+        state.observe(1, at: start + .seconds(1))
+        state.observe(2, at: start + .seconds(3))
+        XCTAssertNil(state.recent(at: start + .seconds(3)))
+        state.observe(3, at: start + .seconds(4))
+        XCTAssertEqual(state.recent(at: start + .seconds(4)), 3)
+    }
+
+    @MainActor
     func testAQuickVisitToABlockedAppIsNoticed() async {
         let board = makePasteboard()
         defer { board.releaseGlobally() }

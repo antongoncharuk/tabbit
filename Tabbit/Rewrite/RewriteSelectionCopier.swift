@@ -64,7 +64,10 @@ final class RewriteSelectionCopier {
         while pasteboard.changeCount == changeCountBefore, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(15))
         }
-        guard pasteboard.changeCount != changeCountBefore else { return nil }
+        guard pasteboard.changeCount != changeCountBefore else {
+            ClipboardContext.mayChangeLate(pasteboard)
+            return nil
+        }
 
         let copied = pasteboard.string(forType: .string)
         saved.restore(to: pasteboard)

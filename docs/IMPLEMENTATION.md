@@ -166,6 +166,8 @@ thread and for at most 100 ms, and is not kept, stored, logged or put in the che
 - Tabbit's own changes (`AXTextInserter.paste`, `RewriteSelectionCopier`, a copied rewrite) are reported to
   `ClipboardContext`: Tabbit's text never counts as a copy, and the user's keeps the rest of its five minutes. New
   code that writes to the general pasteboard has to do the same.
+- A selection the app only copies after `RewriteSelectionCopier` gave up is not the user's copy either: changes in the
+  next two seconds do not count (`ClipboardContext.lateCopyWindow`).
 - `NSPasteboard` is for the main thread only. It is one shared object per name, and AppKit crashes when a second thread
   uses it. `BackgroundClipboard` reads through the Pasteboard Manager with its own reference instead.
 - `ClipboardAccess`: since macOS 15.4 the user can decide who reads the clipboard. Tabbit reads for a suggestion only
