@@ -52,13 +52,13 @@ final class ClipboardContext {
     func excerpt() async -> String? {
         observe()
         guard !reading, !Self.copyingSelection, let revision = freshness.recent(at: .now),
-              ClipboardAccess.canReadQuietly(pasteboard) else { return nil }
+              ClipboardAccess.canReadQuietly(pasteboard), ClipboardExcerpt.isReadable(pasteboard.types) else { return nil }
 
         // A lazy pasteboard provider can block. Never ask for its data on the main thread.
         reading = true
         let name = pasteboard.name
         let read = Task.detached(priority: .userInitiated) {
-            ClipboardExcerpt.read(from: NSPasteboard(name: name), revision: revision)
+            BackgroundClipboard(name: name, revision: revision).flatMap { ClipboardExcerpt.read(from: $0, revision: revision) }
         }
         Task {
             _ = await read.value
@@ -172,7 +172,7 @@ enum ClipboardAccess {
     static func askIfNeeded() async {
         guard #available(macOS 15.4, *), NSPasteboard.general.accessBehavior == .default else { return }
         await Task.detached(priority: .userInitiated) {
-            _ = ClipboardExcerpt.read(from: NSPasteboard.general, revision: NSPasteboard.general.changeCount)
+            _ = BackgroundClipboard(name: .general).flatMap { ClipboardExcerpt.read(from: $0, revision: 0) }
         }.value
     }
 }
@@ -183,7 +183,54 @@ protocol ClipboardSource {
     func string(forType type: NSPasteboard.PasteboardType) -> String?
 }
 
-extension NSPasteboard: ClipboardSource {}
+/// The clipboard for a read off the main thread. `NSPasteboard(name:)` returns the same object for the same name every
+/// time, and AppKit crashes when two threads use it. This is a reference of its own, and Tabbit can go on pasting while
+/// another app is slow to hand over its text. Use each one on one thread only.
+final class BackgroundClipboard: ClipboardSource {
+    private let pasteboard: Pasteboard
+    private var revision: Int
+
+    /// `revision`: the change count of the clipboard now. The Pasteboard Manager only says that something changed.
+    init?(name: NSPasteboard.Name, revision: Int = 0) {
+        var pasteboard: Pasteboard?
+        guard PasteboardCreate(name.rawValue as CFString, &pasteboard) == noErr, let pasteboard else { return nil }
+        self.pasteboard = pasteboard
+        self.revision = revision
+    }
+
+    var changeCount: Int {
+        if PasteboardSynchronize(pasteboard).contains(.modified) { revision += 1 }
+        return revision
+    }
+
+    var types: [NSPasteboard.PasteboardType]? {
+        items.flatMap { item in
+            var flavors: CFArray?
+            guard PasteboardCopyItemFlavors(pasteboard, item, &flavors) == noErr else { return [String]() }
+            return flavors as? [String] ?? []
+        }.map { NSPasteboard.PasteboardType($0) }
+    }
+
+    /// The text of every item, one per line, as `NSPasteboard` gives it.
+    func string(forType type: NSPasteboard.PasteboardType) -> String? {
+        let texts = items.compactMap { item in
+            var data: CFData?
+            guard PasteboardCopyItemFlavorData(pasteboard, item, type.rawValue as CFString, &data) == noErr, let data
+            else { return String?.none }
+            return String(data: data as Data, encoding: .utf8)
+        }
+        return texts.isEmpty ? nil : texts.joined(separator: "\n")
+    }
+
+    private var items: [PasteboardItemID] {
+        var count = 0
+        guard PasteboardGetItemCount(pasteboard, &count) == noErr, count > 0 else { return [] }
+        return (1...count).compactMap { index in
+            var item: PasteboardItemID?
+            return PasteboardGetItemIdentifier(pasteboard, index, &item) == noErr ? item : nil
+        }
+    }
+}
 
 enum ClipboardExcerpt {
     /// How much of a copy goes into the prompt. Half of `PromptBuilder.maxContextCharacters`, so the window, the page

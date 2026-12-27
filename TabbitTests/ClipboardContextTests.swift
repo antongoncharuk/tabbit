@@ -217,6 +217,57 @@ final class ClipboardContextTests: XCTestCase {
         await expect(nil, from: clipboard)
     }
 
+    /// The same loop with `NSPasteboard` in the background crashes within seconds.
+    @MainActor
+    func testReadingWhileTabbitUsesTheClipboardIsSafe() async {
+        let board = makePasteboard()
+        defer { board.releaseGlobally() }
+        write("what the user copied", to: board)
+        let name = board.name
+        let end = ContinuousClock.now + .seconds(2)
+        let reads = Task.detached {
+            var texts: [String: Int] = [:]
+            while ContinuousClock.now < end {
+                guard let reader = BackgroundClipboard(name: name),
+                      let text = ClipboardExcerpt.read(from: reader, revision: 0) else { continue }
+                texts[text, default: 0] += 1
+            }
+            return texts
+        }
+        while ContinuousClock.now < end {
+            // What a paste does on the main thread.
+            let saved = PasteboardSnapshot(of: board)
+            write("a suggestion pasted by Tabbit", to: board)
+            saved.restore(to: board)
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        let texts = await reads.value
+        XCTAssertNotNil(texts[Self.label + "what the user copied"])
+        XCTAssertTrue(Set(texts.keys).isSubset(of: [Self.label + "what the user copied", Self.label + "a suggestion pasted by Tabbit"]))
+        XCTAssertEqual(board.string(forType: .string), "what the user copied")
+    }
+
+    @MainActor
+    func testTheBackgroundReaderSeesWhatNSPasteboardSees() throws {
+        let board = makePasteboard()
+        defer { board.releaseGlobally() }
+        let marked = NSPasteboardItem()
+        marked.setString("Zürich", forType: .string)
+        marked.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        let second = NSPasteboardItem()
+        second.setString("Bern", forType: .string)
+        board.clearContents()
+        board.writeObjects([marked, second])
+
+        let reader = try XCTUnwrap(BackgroundClipboard(name: board.name, revision: 7))
+        XCTAssertEqual(reader.changeCount, 7)
+        XCTAssertEqual(reader.string(forType: .string), board.string(forType: .string))
+        XCTAssertFalse(ClipboardExcerpt.isReadable(reader.types), "a mark on any item counts")
+        write("something else", to: board)
+        XCTAssertNotEqual(reader.changeCount, 7)
+        XCTAssertTrue(ClipboardExcerpt.isReadable(reader.types))
+    }
+
     @MainActor
     func testACopyMadeInABlockedAppIsLeftAlone() async {
         let board = makePasteboard()
