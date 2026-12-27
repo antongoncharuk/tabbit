@@ -7,6 +7,7 @@ final class RewriteKeyCommandTests: XCTestCase {
         _ keyCode: UInt16,
         _ characters: String?,
         _ modifiers: NSEvent.ModifierFlags = [],
+        held: Bool = false,
         editing: Bool = false,
         result: Bool = false,
         retry: Bool = false,
@@ -16,7 +17,7 @@ final class RewriteKeyCommandTests: XCTestCase {
     ) -> RewriteKeyCommand? {
         RewriteKeyCommand.command(
             keyCode: keyCode, characters: characters, modifiers: modifiers,
-            isEditingText: editing, hasResult: result, canRetry: retry, isNaming: naming, presets: presets, languages: languages
+            isRepeat: held, isEditingText: editing, hasResult: result, canRetry: retry, isNaming: naming, presets: presets, languages: languages
         )
     }
 
@@ -67,6 +68,12 @@ final class RewriteKeyCommandTests: XCTestCase {
     func testEscapeLeavesTheNamingFirst() {
         XCTAssertEqual(command(53, "\u{1b}", editing: true, naming: true), .cancelNaming)
         XCTAssertEqual(command(53, "\u{1b}", naming: true), .cancelNaming)
+    }
+
+    func testHoldingReturnDoesNothingMore() {
+        XCTAssertEqual(command(36, "\r", held: true, result: true), .ignore, "the first press may have saved a preset")
+        XCTAssertEqual(command(76, "\u{3}", held: true, editing: true, result: true), .ignore)
+        XCTAssertNil(command(0, "a", held: true, editing: true), "other keys repeat in a text field")
     }
 
     func testEscapeAlwaysCloses() {

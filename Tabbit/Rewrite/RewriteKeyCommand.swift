@@ -14,6 +14,8 @@ enum RewriteKeyCommand: Equatable {
     case cancelNaming
     /// Printable characters typed outside the instruction field start a custom instruction.
     case typeInstruction(String)
+    /// Return held down: saving a preset with it must not go on to run the instruction or replace the selection.
+    case ignore
 
     private enum KeyCode {
         static let escape: UInt16 = 53
@@ -22,7 +24,8 @@ enum RewriteKeyCommand: Equatable {
     }
 
     /// - Parameters:
-    ///   - isEditingText: the instruction field has focus; it then gets every key except Esc.
+    ///   - isRepeat: the key is being held down.
+    ///   - isEditingText: a text field has focus; it then gets every key except Esc and a held Return.
     ///   - hasResult: a finished rewrite is showing, so Replace and Copy are available.
     ///   - canRetry: an instruction has run before.
     ///   - isNaming: the "Save as preset" name row is open.
@@ -32,6 +35,7 @@ enum RewriteKeyCommand: Equatable {
         keyCode: UInt16,
         characters: String?,
         modifiers: NSEvent.ModifierFlags,
+        isRepeat: Bool = false,
         isEditingText: Bool,
         hasResult: Bool,
         canRetry: Bool,
@@ -40,6 +44,8 @@ enum RewriteKeyCommand: Equatable {
         languages: [WritingLanguage]? = nil
     ) -> RewriteKeyCommand? {
         if keyCode == KeyCode.escape { return isNaming ? .cancelNaming : .close }
+        let isReturn = keyCode == KeyCode.returnKey || keyCode == KeyCode.keypadEnter
+        if isReturn, isRepeat { return .ignore }
         if isEditingText { return nil }
 
         let flags = modifiers.intersection([.command, .option, .control, .shift])
@@ -52,7 +58,7 @@ enum RewriteKeyCommand: Equatable {
         }
         guard flags.isDisjoint(with: [.command, .control, .option]) else { return nil }
 
-        if keyCode == KeyCode.returnKey || keyCode == KeyCode.keypadEnter {
+        if isReturn {
             return hasResult ? .replace : nil
         }
         guard let characters, !characters.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }

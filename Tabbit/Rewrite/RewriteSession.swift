@@ -31,7 +31,8 @@ final class RewriteSession {
     private(set) var lastInstruction: RewriteInstruction?
     /// Text of the "Describe a change…" field.
     var customInstruction = ""
-    /// Bumped when the instruction field should take keyboard focus (the user started typing in the panel).
+    /// Bumped when the instruction field should take keyboard focus (the user started typing in the panel, or is done
+    /// naming a preset).
     private(set) var instructionFocusRequest = 0
     /// The preset being named from the instruction field ("Save as preset"); nil while the name row is closed.
     private var presetDraft: RewritePresetEditing.Draft?
@@ -169,7 +170,7 @@ final class RewriteSession {
     }
 
     func cancelNamingPreset() {
-        presetDraft = nil
+        endNamingPreset()
     }
 
     /// Adds the instruction under the typed name at the end of the user's list. It shows the next time the panel opens.
@@ -180,12 +181,19 @@ final class RewriteSession {
             return
         }
         savePresets(saved)
-        presetDraft = nil
+        endNamingPreset()
         showsPresetSaved = true
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             self?.showsPresetSaved = false
         }
+    }
+
+    /// Closes the name row. The keyboard goes back to the instruction, or Return would replace the selection with an
+    /// older result instead of running the instruction.
+    private func endNamingPreset() {
+        presetDraft = nil
+        instructionFocusRequest += 1
     }
 
     // MARK: Generation
