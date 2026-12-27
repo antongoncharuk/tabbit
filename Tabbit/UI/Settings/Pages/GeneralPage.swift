@@ -212,7 +212,7 @@ private struct ScreenContextRow: View {
 
 private struct ClipboardContextRow: View {
     @Binding var isOn: Bool
-    @State private var canRead = ClipboardAccess.canReadQuietly()
+    @State private var needsPermission = ClipboardAccess.needsPermission()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -220,7 +220,7 @@ private struct ClipboardContextRow: View {
                 title: "Use recent clipboard text",
                 subtitle: "Use the latest text you copy for up to five minutes. Copied secrets can appear in suggestions. Tabbit keeps no clipboard history.",
                 isOn: $isOn)
-            if isOn && !canRead {
+            if isOn && needsPermission {
                 HStack {
                     Text("macOS doesn't let \(Brand.name) read what you copy yet. Allow it in System Settings › Privacy & Security › Paste from Other Apps.")
                         .font(.system(size: 12))
@@ -241,7 +241,7 @@ private struct ClipboardContextRow: View {
         // macOS does not say when the answer changes in System Settings.
         .task {
             while !Task.isCancelled {
-                canRead = ClipboardAccess.canReadQuietly()
+                needsPermission = ClipboardAccess.needsPermission()
                 try? await Task.sleep(for: .seconds(1))
             }
         }

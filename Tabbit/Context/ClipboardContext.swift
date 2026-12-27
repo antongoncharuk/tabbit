@@ -47,6 +47,10 @@ final class ClipboardContext {
         let offLimits = isOffLimits()
         freshness.observe(pasteboard.changeCount, at: .now, isOffLimits: offLimits || wasOffLimits)
         wasOffLimits = offLimits
+        // Right after the copy, so macOS's first alert does not come up later in the middle of a sentence.
+        if freshness.recent(at: .now) != nil, ClipboardAccess.isAskOpen(pasteboard) {
+            Task { [pasteboard] in await ClipboardAccess.askIfNeeded(pasteboard) }
+        }
     }
 
     func excerpt() async -> String? {
@@ -151,29 +155,59 @@ struct ClipboardFreshness {
 enum ClipboardAccess {
     static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Pasteboard")!
 
-    static func canReadQuietly(_ pasteboard: NSPasteboard = .general) -> Bool {
+    /// Whether Tabbit asked macOS for copied text since it started.
+    @MainActor private static var hasAsked = false
+    @MainActor private static var isAsking = false
+
+    @MainActor
+    static func canReadQuietly(_ pasteboard: NSPasteboard) -> Bool {
         guard #available(macOS 15.4, *) else { return true }
-        return allowsQuietReading(pasteboard.accessBehavior)
+        return allowsQuietReading(pasteboard.accessBehavior, hasAsked: hasAsked)
     }
 
-    /// `.default` is the state before macOS ever asked. Its first alert turns it into `.ask`, so once `askIfNeeded`
-    /// has read, a `.default` that is left means this Mac does not ask.
+    /// `.default` is the state before macOS ever showed its alert. The first alert turns it into `.ask`, so a
+    /// `.default` that is left after Tabbit asked for text means this Mac does not ask.
     @available(macOS 15.4, *)
-    static func allowsQuietReading(_ behavior: NSPasteboard.AccessBehavior) -> Bool {
+    static func allowsQuietReading(_ behavior: NSPasteboard.AccessBehavior, hasAsked: Bool) -> Bool {
         switch behavior {
-        case .default, .alwaysAllow: return true
+        case .default: return hasAsked
+        case .alwaysAllow: return true
         case .ask, .alwaysDeny: return false
         @unknown default: return false
         }
     }
 
-    /// Call when the user turns the switch on. If macOS still has its one first alert to show, it comes up then and not
-    /// at the next copy. What is read here is dropped.
-    static func askIfNeeded() async {
-        guard #available(macOS 15.4, *), NSPasteboard.general.accessBehavior == .default else { return }
-        await Task.detached(priority: .userInitiated) {
-            _ = BackgroundClipboard(name: .general).flatMap { ClipboardExcerpt.read(from: $0, revision: 0) }
+    /// The user has to allow reading in System Settings first.
+    static func needsPermission(_ pasteboard: NSPasteboard = .general) -> Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        return pasteboard.accessBehavior != .default && pasteboard.accessBehavior != .alwaysAllow
+    }
+
+    /// macOS may still have its one first alert to show.
+    @MainActor
+    static func isAskOpen(_ pasteboard: NSPasteboard) -> Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        return !hasAsked && pasteboard.accessBehavior == .default
+    }
+
+    /// Brings that first alert up now, if there is one: when the user turns the switch on, or right after the first
+    /// copy when there was no text to ask for before.
+    @MainActor
+    static func askIfNeeded(_ pasteboard: NSPasteboard = .general) async {
+        guard isAskOpen(pasteboard), !isAsking else { return }
+        isAsking = true
+        let name = pasteboard.name
+        hasAsked = await Task.detached(priority: .userInitiated) {
+            BackgroundClipboard(name: name).map(requestText) ?? false
         }.value
+        isAsking = false
+    }
+
+    /// Asks for the text and drops it. False when there is none Tabbit would read, so macOS was not asked either.
+    static func requestText(from source: ClipboardSource) -> Bool {
+        guard ClipboardExcerpt.isReadable(source.types) else { return false }
+        _ = source.string(forType: .string)
+        return true
     }
 }
 

@@ -285,10 +285,25 @@ final class ClipboardContextTests: XCTestCase {
 
     func testTabbitOnlyReadsWhenMacOSWillNotAsk() throws {
         guard #available(macOS 15.4, *) else { throw XCTSkip("macOS 15.4 and later") }
-        XCTAssertTrue(ClipboardAccess.allowsQuietReading(.default))
-        XCTAssertTrue(ClipboardAccess.allowsQuietReading(.alwaysAllow))
-        XCTAssertFalse(ClipboardAccess.allowsQuietReading(.ask))
-        XCTAssertFalse(ClipboardAccess.allowsQuietReading(.alwaysDeny))
+        XCTAssertFalse(ClipboardAccess.allowsQuietReading(.default, hasAsked: false), "the first alert may still come")
+        XCTAssertTrue(ClipboardAccess.allowsQuietReading(.default, hasAsked: true))
+        for hasAsked in [false, true] {
+            XCTAssertTrue(ClipboardAccess.allowsQuietReading(.alwaysAllow, hasAsked: hasAsked))
+            XCTAssertFalse(ClipboardAccess.allowsQuietReading(.ask, hasAsked: hasAsked))
+            XCTAssertFalse(ClipboardAccess.allowsQuietReading(.alwaysDeny, hasAsked: hasAsked))
+        }
+    }
+
+    func testAskingStaysOpenUntilThereIsTextToAskFor() {
+        let board = FakeClipboard()
+        for types in [nil, [], [.png], [.string, .init("org.nspasteboard.ConcealedType")]] as [[NSPasteboard.PasteboardType]?] {
+            board.types = types
+            XCTAssertFalse(ClipboardAccess.requestText(from: board))
+        }
+        XCTAssertEqual(board.reads, 0)
+        board.types = [.string]
+        XCTAssertTrue(ClipboardAccess.requestText(from: board))
+        XCTAssertEqual(board.reads, 1)
     }
 
     func testTheSwitchCanBeFoundInSettings() {
