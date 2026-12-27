@@ -3,7 +3,7 @@ import Observation
 
 /// The pages of the settings window, in sidebar order.
 enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
-    case general, statistics, style, rewrite, aboutMe, models, permissions, keyboard, shortcuts, blocklist, support, about
+    case general, statistics, style, aboutMe, rewrite, models, permissions, keyboard, shortcuts, blocklist, support, about
 
     var id: String { rawValue }
 
