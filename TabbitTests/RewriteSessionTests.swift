@@ -62,13 +62,13 @@ final class RewriteSessionTests: XCTestCase {
         backend.pieces = ["Here is the rewritten text:\n", "\"Could you send", " the Q3 numbers?\"", "\n"]
         let session = makeSession(backend)
 
-        session.choose(.professional)
+        session.choose(.tone(.professional))
         XCTAssertEqual(session.phase, .streaming(""))
         await waitUntilSettled(session)
 
         XCTAssertEqual(session.phase, .done("Could you send the Q3 numbers?"))
         XCTAssertEqual(session.result, "Could you send the Q3 numbers?")
-        XCTAssertEqual(session.activeTone, .professional)
+        XCTAssertEqual(session.activePreset, .tone(.professional))
         let call = backend.calls.first
         XCTAssertEqual(call?.system, RewritePrompts.system(for: RewriteInstruction(tone: .professional, custom: nil)!, writerName: ""))
         XCTAssertEqual(call?.user, RewritePrompts.user(text: original))
@@ -81,7 +81,7 @@ final class RewriteSessionTests: XCTestCase {
         let session = makeSession(backend)
         session.customInstruction = "no greeting"
 
-        session.choose(.shorter)
+        session.choose(.tone(.shorter))
         await waitUntilSettled(session)
 
         XCTAssertEqual(session.lastInstruction, RewriteInstruction(tone: .shorter, custom: "no greeting"))
@@ -109,7 +109,7 @@ final class RewriteSessionTests: XCTestCase {
         let backend = ScriptedRewriteBackend()
         backend.pieces = ["First."]
         let session = makeSession(backend)
-        session.choose(.casual)
+        session.choose(.tone(.casual))
         await waitUntilSettled(session)
 
         backend.pieces = ["Second."]
@@ -127,7 +127,7 @@ final class RewriteSessionTests: XCTestCase {
         backend.failure = ModelCrashed()
         let session = makeSession(backend)
 
-        session.choose(.friendly)
+        session.choose(.tone(.friendly))
         await waitUntilSettled(session)
 
         guard case .failed(let message) = session.phase else {
@@ -142,7 +142,7 @@ final class RewriteSessionTests: XCTestCase {
         backend.pieces = ["  \n", "\"\""]
         let session = makeSession(backend)
 
-        session.choose(.simplify)
+        session.choose(.tone(.simplify))
         await waitUntilSettled(session)
 
         guard case .failed = session.phase else { return XCTFail("Expected a failure, got \(session.phase)") }
@@ -153,7 +153,7 @@ final class RewriteSessionTests: XCTestCase {
         unready.isReady = false
         for backend in [nil, unready] {
             let session = makeSession(backend)
-            session.choose(.professional)
+            session.choose(.tone(.professional))
             guard case .failed(let message) = session.phase else { return XCTFail("Expected a failure") }
             XCTAssertTrue(message.contains("Settings › Models"))
         }
@@ -175,7 +175,7 @@ extension RewriteSessionTests {
         backend.pieces = ["Could you send the Q3 numbers? Best, Maya"]
         let session = RewriteSession(originalText: original, sourceAppName: "Mail", backend: { backend },
                                      writerName: "Maya")
-        session.choose(.professional)
+        session.choose(.tone(.professional))
         await waitUntilSettled(session)
         let system = try XCTUnwrap(backend.calls.first?.system)
         XCTAssertTrue(system.contains("The user's name is Maya."))
@@ -202,7 +202,7 @@ extension RewriteSessionTests {
         XCTAssertEqual(call?.maxTokens, RewritePrompts.maxTokens(forOriginal: original, instruction: instruction))
         XCTAssertEqual(session.result, "Kannst du die Q3-Zahlen schicken?")
         XCTAssertEqual(session.activeLanguage, .german)
-        XCTAssertNil(session.activeTone)
+        XCTAssertEqual(session.activePreset, .translate)
         XCTAssertEqual(session.lastInstruction?.label, "Deutsch")
     }
 
@@ -303,7 +303,7 @@ extension RewriteSessionTests {
         guard case .failed(let message) = session.phase else { return XCTFail("Expected a failure, got \(session.phase)") }
         XCTAssertEqual(message, "Couldn’t translate this time. The model stopped unexpectedly.")
 
-        session.choose(.friendly)
+        session.choose(.tone(.friendly))
         await waitUntilSettled(session)
         guard case .failed(let rewriteMessage) = session.phase else { return XCTFail("Expected a failure, got \(session.phase)") }
         XCTAssertEqual(rewriteMessage, "Couldn’t rewrite this time. The model stopped unexpectedly.")
@@ -318,5 +318,109 @@ extension RewriteSessionTests {
 
         guard case .failed(let message) = session.phase else { return XCTFail("Expected a failure, got \(session.phase)") }
         XCTAssertTrue(message.contains("pick another language"), message)
+    }
+}
+
+// MARK: - Presets
+
+extension RewriteSessionTests {
+    private func makeSession(_ backend: ScriptedRewriteBackend, store: PresetStore) -> RewriteSession {
+        RewriteSession(originalText: original, sourceAppName: "Mail", backend: { backend }, writerName: "",
+                       savedPresets: { store.list }, savePresets: { store.list = $0 })
+    }
+
+    @MainActor
+    private final class PresetStore {
+        var list: [RewritePreset]
+        init(_ list: [RewritePreset] = RewritePreset.defaults) { self.list = list }
+    }
+
+    func testRunningACustomPresetAndTryingAgain() async {
+        let backend = ScriptedRewriteBackend()
+        backend.pieces = ["Roses are red."]
+        let preset = RewritePreset(id: .custom(UUID()), ownName: "Poem", ownPrompt: "Make it rhyme.")
+        let store = PresetStore([preset] + RewritePreset.defaults)
+        let session = makeSession(backend, store: store)
+
+        session.choose(preset.id)
+        await waitUntilSettled(session)
+        XCTAssertEqual(session.result, "Roses are red.")
+        XCTAssertEqual(session.activePreset, preset.id)
+        XCTAssertEqual(session.lastInstruction?.label, "Poem")
+        XCTAssertTrue(backend.calls.first?.system.hasSuffix("Task: Make it rhyme.") ?? false)
+
+        session.retry()
+        await waitUntilSettled(session)
+        XCTAssertEqual(backend.calls.count, 2)
+        XCTAssertEqual(backend.calls[0].system, backend.calls[1].system)
+        XCTAssertEqual(backend.calls[0].maxTokens, backend.calls[1].maxTokens)
+    }
+
+    func testThePanelKeepsThePresetsItOpenedWith() {
+        let store = PresetStore(RewritePresetEditing.settingHidden(true, for: .tone(.casual), in: RewritePreset.defaults))
+        let backend = ScriptedRewriteBackend()
+        let session = makeSession(backend, store: store)
+        XCTAssertFalse(session.presets.contains { $0.id == .tone(.casual) }, "hidden presets do not show")
+        let shown = session.presets
+        store.list = []
+        XCTAssertEqual(session.presets, shown)
+
+        session.choose(.tone(.casual))
+        XCTAssertTrue(backend.calls.isEmpty, "a preset that does not show cannot run")
+        session.choose(.translate)
+        XCTAssertTrue(session.isPickingLanguage)
+    }
+
+    func testSavingTheInstructionAsAPreset() {
+        let store = PresetStore()
+        let session = makeSession(ScriptedRewriteBackend(), store: store)
+        XCTAssertFalse(session.canSaveAsPreset, "nothing to save yet")
+        session.startNamingPreset()
+        XCTAssertFalse(session.isNamingPreset)
+
+        session.customInstruction = " Make it rhyme. "
+        XCTAssertTrue(session.canSaveAsPreset)
+        session.startNamingPreset()
+        XCTAssertNil(session.presetProblem, "an empty name is not a mistake yet")
+        session.saveAsPreset()
+        XCTAssertEqual(session.presetProblem, .emptyName)
+        session.presetName = "casual"
+        XCTAssertEqual(session.presetProblem, .nameTaken("Casual"))
+        session.saveAsPreset()
+        XCTAssertEqual(store.list, RewritePreset.defaults)
+
+        session.presetName = "Poem"
+        session.saveAsPreset()
+        XCTAssertFalse(session.isNamingPreset)
+        XCTAssertTrue(session.showsPresetSaved)
+        XCTAssertEqual(store.list.last?.name, "Poem")
+        XCTAssertEqual(store.list.last?.prompt, "Make it rhyme.")
+        XCTAssertFalse(store.list.contains { $0.prompt.contains(original) || $0.name.contains(original) }, "the selection is never stored")
+        XCTAssertEqual(session.presets, RewritePreset.defaults, "it shows the next time the panel opens")
+        XCTAssertEqual(session.customInstruction, " Make it rhyme. ", "the instruction stays")
+    }
+
+    func testCancellingTheNamingStoresNothing() {
+        let store = PresetStore()
+        let session = makeSession(ScriptedRewriteBackend(), store: store)
+        session.customInstruction = "Make it rhyme."
+        session.startNamingPreset()
+        session.presetName = "Poem"
+        session.cancelNamingPreset()
+        XCTAssertFalse(session.isNamingPreset)
+        XCTAssertFalse(session.showsPresetSaved)
+        XCTAssertEqual(store.list, RewritePreset.defaults)
+        session.startNamingPreset()
+        XCTAssertEqual(session.presetName, "", "naming starts over")
+    }
+
+    func testAFullListSaysSoRightAway() {
+        let store = PresetStore(RewritePreset.defaults + (1...20).map {
+            RewritePreset(id: .custom(UUID()), ownName: "P\($0)", ownPrompt: "x")
+        })
+        let session = makeSession(ScriptedRewriteBackend(), store: store)
+        session.customInstruction = "Make it rhyme."
+        session.startNamingPreset()
+        XCTAssertEqual(session.presetProblem, .tooMany)
     }
 }

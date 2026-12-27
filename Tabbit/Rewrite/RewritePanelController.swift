@@ -52,7 +52,7 @@ final class RewritePanelController: NSObject, NSWindowDelegate {
         self.panel = panel
 
         panel.makeKeyAndOrderFront(nil)
-        // Keep keyboard focus off the instruction field so number keys pick tones; typing still lands in it.
+        // Keep keyboard focus off the instruction field so number keys pick presets; typing still lands in it.
         panel.makeFirstResponder(nil)
         firstResponderObservation = panel.observe(\.firstResponder) { [weak self] panel, _ in
             MainActor.assumeIsolated { self?.firstResponderChanged(in: panel) }
@@ -127,16 +127,21 @@ final class RewritePanelController: NSObject, NSWindowDelegate {
             isEditingText: panel.firstResponder is NSText,
             hasResult: session.result != nil,
             canRetry: session.lastInstruction != nil && !session.isStreaming,
+            isNaming: session.isNamingPreset,
+            presets: session.presets,
             languages: session.isPickingLanguage ? session.offeredLanguages : nil
         )
+        // Holding Return to save a preset must not go on to replace the selection.
+        if command == .replace, event.isARepeat { return true }
         switch command {
-        case .chooseTone(let tone): session.choose(tone)
+        case .choosePreset(let id): session.choose(id)
         case .toggleLanguages: session.toggleLanguages()
         case .chooseLanguage(let language): session.translate(into: language)
         case .replace: actions.replace()
         case .copy: actions.copy()
         case .retry: session.retry()
         case .close: actions.close()
+        case .cancelNaming: session.cancelNamingPreset()
         case .typeInstruction(let characters):
             placesCaretAtEndOnFocus = true
             session.typeIntoInstruction(characters)

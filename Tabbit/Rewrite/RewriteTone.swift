@@ -127,8 +127,6 @@ struct RewriteInstruction: Equatable {
 enum RewriteTranslation {
     static let title = "Translate"
     static let symbolName = "globe"
-    /// The number key of the Translate chip: the one after the tones (8).
-    static var shortcutNumber: Int { RewriteTone.allCases.count + 1 }
 
     /// The language chips for a selection, in order (number keys 1…): every language except the selection's own,
     /// the last one used first, then `WritingLanguage.allCases` order. All five when the selection's language is unknown.

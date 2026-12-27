@@ -168,28 +168,6 @@ private struct ShortcutEditor: View {
     }
 }
 
-private struct FieldLabel: View {
-    var text: String
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.secondary)
-    }
-}
-
-/// One thing wrong with the shortcut, in red, like the other settings pages.
-private struct ProblemLine: View {
-    var text: String
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12))
-            .foregroundStyle(Theme.destructive)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 #Preview("Shortcuts") {
     ShortcutsPage()
         .frame(width: 620, height: 640)

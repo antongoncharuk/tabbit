@@ -17,11 +17,11 @@ struct RewriteKeycap: View {
     }
 }
 
-/// A chip with an optional icon, a title and its number key: a tone, Translate or a language.
+/// A chip with an optional icon, a title and its number key, if it has one: a preset, Translate or a language.
 struct RewriteChip: View {
     let title: String
     var symbolName: String?
-    let number: Int
+    let number: Int?
     let isActive: Bool
     let action: () -> Void
 
@@ -38,18 +38,22 @@ struct RewriteChip: View {
                 }
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
-                RewriteKeycap(label: "\(number)")
+                    .lineLimit(1)
+                if let number {
+                    RewriteKeycap(label: "\(number)")
+                }
             }
             .padding(.leading, 8)
-            .padding(.trailing, 5)
+            .padding(.trailing, number == nil ? 8 : 5)
             .padding(.vertical, 5)
+            .frame(minHeight: 25)
             .background(background)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .accessibilityLabel(title)
-        .accessibilityHint("Number key \(number)")
+        .accessibilityHint(number.map { "Number key \($0)" } ?? "")
     }
 
     private var background: some View {
@@ -101,7 +105,7 @@ struct RewriteShimmer: View {
     }
 }
 
-/// Lays chips out left to right and wraps onto new rows.
+/// Lays chips out left to right and wraps onto new rows. A chip wider than a row is cut to it.
 struct RewriteFlowLayout: Layout {
     var spacing: CGFloat = 6
 
@@ -117,7 +121,7 @@ struct RewriteFlowLayout: Layout {
         for row in arrange(subviews, maxWidth: bounds.width) {
             var x = bounds.minX
             for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = size(of: subviews[index], maxWidth: bounds.width)
                 subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
@@ -131,11 +135,16 @@ struct RewriteFlowLayout: Layout {
         var height: CGFloat = 0
     }
 
+    private func size(of subview: Subviews.Element, maxWidth: CGFloat) -> CGSize {
+        let ideal = subview.sizeThatFits(.unspecified)
+        return ideal.width <= maxWidth ? ideal : subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+    }
+
     private func arrange(_ subviews: Subviews, maxWidth: CGFloat) -> [Row] {
         var rows: [Row] = []
         var current = Row()
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = size(of: subviews[index], maxWidth: maxWidth)
             let widthWithItem = current.indices.isEmpty ? size.width : current.width + spacing + size.width
             if widthWithItem > maxWidth, !current.indices.isEmpty {
                 rows.append(current)

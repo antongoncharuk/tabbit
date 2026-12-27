@@ -154,7 +154,9 @@ final class RewriteController {
             sourceLanguage: LanguageDetection.detect(selection: text),
             lastLanguage: preferences.translateLanguage,
             swissSpelling: preferences.swissSpelling,
-            rememberLanguage: { [preferences] in preferences.translateLanguage = $0 }
+            rememberLanguage: { [preferences] in preferences.translateLanguage = $0 },
+            savedPresets: { [preferences] in preferences.rewritePresets },
+            savePresets: { [preferences] in preferences.rewritePresets = $0 }
         )
         self.session = session
         let anchor = field.flatMap(RewriteSelectionGeometry.selectionRect(in:)) ?? RewriteSelectionGeometry.mouseRect

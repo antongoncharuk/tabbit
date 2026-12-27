@@ -10,21 +10,23 @@ final class RewriteKeyCommandTests: XCTestCase {
         editing: Bool = false,
         result: Bool = false,
         retry: Bool = false,
+        naming: Bool = false,
+        presets: [RewritePreset] = RewritePreset.defaults,
         languages: [WritingLanguage]? = nil
     ) -> RewriteKeyCommand? {
         RewriteKeyCommand.command(
             keyCode: keyCode, characters: characters, modifiers: modifiers,
-            isEditingText: editing, hasResult: result, canRetry: retry, languages: languages
+            isEditingText: editing, hasResult: result, canRetry: retry, isNaming: naming, presets: presets, languages: languages
         )
     }
 
     private let langs: [WritingLanguage] = [.german, .french, .italian, .spanish]
 
     func testNumberKeysPickTones() {
-        XCTAssertEqual(command(18, "1"), .chooseTone(.professional))
-        XCTAssertEqual(command(26, "7"), .chooseTone(.simplify))
+        XCTAssertEqual(command(18, "1"), .choosePreset(.tone(.professional)))
+        XCTAssertEqual(command(26, "7"), .choosePreset(.tone(.simplify)))
         // AZERTY: digits need Shift.
-        XCTAssertEqual(command(19, "2", .shift), .chooseTone(.casual))
+        XCTAssertEqual(command(19, "2", .shift), .choosePreset(.tone(.casual)))
         XCTAssertEqual(command(28, "8"), .toggleLanguages, "8 is Translate, the key after the tones")
         XCTAssertEqual(command(25, "9"), .typeInstruction("9"))
     }
@@ -40,6 +42,31 @@ final class RewriteKeyCommandTests: XCTestCase {
         XCTAssertNil(command(18, "1", editing: true, languages: langs))
         XCTAssertEqual(command(36, "\r", result: true, languages: langs), .replace)
         XCTAssertEqual(command(23, "5", languages: WritingLanguage.allCases), .chooseLanguage(.spanish))
+    }
+
+    func testNumbersFollowThePresetsThatShow() {
+        let custom = RewritePreset.ID.custom(UUID())
+        let presets = [RewritePreset(id: custom, ownName: "Boss", ownPrompt: "Make it polite."),
+                       RewritePreset(id: .translate), RewritePreset(id: .tone(.simplify))]
+        XCTAssertEqual(command(18, "1", presets: presets), .choosePreset(custom))
+        XCTAssertEqual(command(19, "2", presets: presets), .toggleLanguages)
+        XCTAssertEqual(command(20, "3", presets: presets), .choosePreset(.tone(.simplify)))
+        XCTAssertEqual(command(21, "4", presets: presets), .typeInstruction("4"), "a freed number types")
+        XCTAssertEqual(command(18, "1", presets: []), .typeInstruction("1"), "with everything hidden, digits are text")
+        XCTAssertEqual(command(29, "0", presets: presets), .typeInstruction("0"))
+    }
+
+    func testTheKeyBackFromTheLanguagesNeverHidesALanguage() {
+        let first = [RewritePreset(id: .translate), RewritePreset(id: .tone(.casual))]
+        XCTAssertEqual(command(18, "1", presets: first, languages: langs), .chooseLanguage(.german), "languages come first")
+        XCTAssertEqual(command(23, "5", presets: first, languages: langs), .toggleLanguages, "the number after the last language")
+        XCTAssertEqual(command(23, "5", presets: first, languages: WritingLanguage.allCases), .chooseLanguage(.spanish))
+        XCTAssertEqual(command(22, "6", presets: first, languages: WritingLanguage.allCases), .toggleLanguages)
+    }
+
+    func testEscapeLeavesTheNamingFirst() {
+        XCTAssertEqual(command(53, "\u{1b}", editing: true, naming: true), .cancelNaming)
+        XCTAssertEqual(command(53, "\u{1b}", naming: true), .cancelNaming)
     }
 
     func testEscapeAlwaysCloses() {

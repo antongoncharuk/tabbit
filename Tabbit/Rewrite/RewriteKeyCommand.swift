@@ -2,14 +2,16 @@ import AppKit
 
 /// What a key press means while the rewrite panel is key. Pure mapping, unit-tested.
 enum RewriteKeyCommand: Equatable {
-    case chooseTone(RewriteTone)
-    /// The Translate chip's number key: shows the language row, or the tones again.
+    case choosePreset(RewritePreset.ID)
+    /// The Translate chip's number key: shows the language row, or the presets again.
     case toggleLanguages
     case chooseLanguage(WritingLanguage)
     case replace
     case copy
     case retry
     case close
+    /// Esc while a preset is being named: only the naming stops.
+    case cancelNaming
     /// Printable characters typed outside the instruction field start a custom instruction.
     case typeInstruction(String)
 
@@ -23,7 +25,9 @@ enum RewriteKeyCommand: Equatable {
     ///   - isEditingText: the instruction field has focus; it then gets every key except Esc.
     ///   - hasResult: a finished rewrite is showing, so Replace and Copy are available.
     ///   - canRetry: an instruction has run before.
-    ///   - languages: the language chips in order while they show; nil while the tones show.
+    ///   - isNaming: the "Save as preset" name row is open.
+    ///   - presets: the presets in the panel, in order.
+    ///   - languages: the language chips in order while they show; nil while the presets show.
     static func command(
         keyCode: UInt16,
         characters: String?,
@@ -31,9 +35,11 @@ enum RewriteKeyCommand: Equatable {
         isEditingText: Bool,
         hasResult: Bool,
         canRetry: Bool,
+        isNaming: Bool = false,
+        presets: [RewritePreset],
         languages: [WritingLanguage]? = nil
     ) -> RewriteKeyCommand? {
-        if keyCode == KeyCode.escape { return .close }
+        if keyCode == KeyCode.escape { return isNaming ? .cancelNaming : .close }
         if isEditingText { return nil }
 
         let flags = modifiers.intersection([.command, .option, .control, .shift])
@@ -51,12 +57,12 @@ enum RewriteKeyCommand: Equatable {
         }
         guard let characters, !characters.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         if let number = Int(characters) {
-            if number == RewriteTranslation.shortcutNumber { return .toggleLanguages }
             if let languages {
-                // The tones are hidden: their numbers pick languages, or type like any other key.
+                // The presets do not show: their numbers pick languages, or type like any other key.
                 if languages.indices.contains(number - 1) { return .chooseLanguage(languages[number - 1]) }
-            } else if let tone = RewriteTone(shortcutNumber: number) {
-                return .chooseTone(tone)
+                if number == RewritePresetKeys.backNumber(in: presets, languageCount: languages.count) { return .toggleLanguages }
+            } else if let preset = RewritePresetKeys.preset(for: number, in: presets) {
+                return preset.id == .translate ? .toggleLanguages : .choosePreset(preset.id)
             }
         }
         let isPrintable = characters.unicodeScalars.allSatisfy {
