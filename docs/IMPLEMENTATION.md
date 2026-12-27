@@ -30,7 +30,7 @@ The Xcode project is generated from `project.yml`. Sources are picked up by fold
 | `Inference/` | llama.cpp + Apple Intelligence backends, prompts, model catalog and downloads | `LlamaBackend`, `AppleIntelligenceBackend`, `InferenceService`, `ModelStore` |
 | `Engine/` | The suggestion loop: debounce, gating, streaming, accept/reject, typos, vocabulary, phrases, toggles | `CompletionEngine` |
 | `Context/` | Window title, web page text (AX), on-screen text (ScreenCaptureKit + Vision) | `ContextService` |
-| `Rewrite/` | ⌥` rewrite panel: tones, Translate (the four languages the selection is not in, by `LanguageDetection.detect(selection:)`; the last one used first), a custom instruction; `RewriteOutputCleaner` strips preambles, notes and quotes (a stricter mode for translations) | `RewriteController`, `RewriteSession`, `RewritePrompts`, `RewriteTranslation` |
+| `Rewrite/` | ⌥` rewrite panel: the user's presets (`Preferences.rewritePresets`; the seven tones and Translate until changed), Translate (the four languages the selection is not in, by `LanguageDetection.detect(selection:)`; the last one used first), a custom instruction; `RewriteOutputCleaner` strips preambles, notes and quotes (a stricter mode for translations) | `RewriteController`, `RewriteSession`, `RewritePrompts`, `RewriteTranslation`, `RewritePreset` (with `RewritePresetRules`, `RewritePresetKeys`, `RewritePresetEditing`) |
 | `Stats/` | Counts-only statistics and the Statistics page | `StatsStore` (also `StatsUndoRecording`), `StatisticsPage`, `TodayStatsCard` |
 | `Intents/` | Shortcuts actions (App Intents, run in-process): pause/resume/toggle, pause for N minutes, per-app on/off, rewrite text, translate text (`TranslateTextIntent`), today's stats, open settings | `TabbitShortcuts` (`AppShortcutsProvider`), `IntentServices` (the one adapter to app state). Every intent runs on the main actor and changes state only through `Preferences` + `AppServices.settingsChanged()` |
 | `UI/Mascot/` | The living bunny: logo rig, moods, gestures, eye styles, menu bar frames; live bunnies stop drawing off screen | `TabbitMarkRig`, `BunnyView`, `BunnyMood`, `BunnyAnimator`, `BunnyRenderer`, `BunnyStyle`, `WindowVisibilityReader`, `MascotClap`, `MenuBarClapAnimator` |
@@ -127,6 +127,27 @@ writes every step (light and dark, each lesson with the earlier ones ticked, plu
 the mood sheet (full size, onboarding corner size, on the tile, menu bar) as PNGs (`TABBIT_MASCOT_SHEET` does the same for mood stills
 and gesture sequences via `MascotTests`).
 
+## Rewrite presets
+
+`Preferences.rewritePresets` (key `rewritePresets`, one JSON list, only in this Mac's UserDefaults) holds the panel's
+choices in order: the built-in tones, Translate and the user's own presets (`RewritePreset`). Settings › Rewrite edits it.
+
+- Nothing is stored while the list equals `RewritePreset.defaults`. A built-in stores only what the user changed (its
+  name, prompt, hidden), so a later version can still improve a prompt nobody edited, and a tone added later shows up at the end.
+- `RewritePresetRules` has the limits (name 1–30 characters, prompt 1–500, 20 custom presets, names unique ignoring
+  case) and reads the stored list entry by entry: a damaged one never drops the rest.
+- Number keys follow what shows (`RewritePresetKeys`): the first nine get 1–9, hiding one frees its number. In the
+  language row the languages come first; Translate's own key goes back, or the one after the last language when a language needs it.
+- `RewriteSession.presets` is a snapshot from when the panel opened, so keys never move under the user. A preset saved
+  from the instruction field ("Save as preset") shows the next time. Only the instruction is stored, never the selection.
+- A tone nobody edited runs with exactly the prompt, label and token budget of `RewriteInstruction(tone:custom:)`; one
+  that is only renamed changes its label and nothing else. A prompt the user wrote is treated like a typed instruction:
+  it may ask for another language and gets at least that budget.
+- The Shortcuts actions (`IntentRewriteTone`) and the onboarding practice always use the built-in tones as shipped.
+
+Review renders: `TEST_RUNNER_TABBIT_REWRITE_RENDER=/folder xcodebuild … test -only-testing:TabbitTests/RewritePresetsRenderTests`
+writes the page and the panel, light and dark.
+
 ## Your name
 
 `Preferences.userName` (key `userName`, default empty): trimmed, whitespace collapsed, at most 40 characters and 120
@@ -153,7 +174,7 @@ one rule for the instruction-tuned model: use the name only where the writer wou
 
 - Coordinates in `FieldSnapshot` are Quartz global (top-left origin). Convert with `CGRect.appKitRect(fromQuartz:)`.
 - Never read, store or suggest in secure fields (`FieldSnapshot.isSecure`).
-- Typed text never touches disk except what was learned or added. Stats store numbers and app names only; learned or added words (`Preferences.learnedWords`), learned or added phrases (`Preferences.learnedPhrases`) and the user's name are the only stored text. Word and phrase sightings stay in memory, and so do the suggestions turned down in the focused field (`SuggestionRejections`: Esc, an undone accept, or typed over twice and kept), forgotten in another field or app and when Tabbit pauses or stops.
+- Typed text never touches disk except what was learned or added. Stats store numbers and app names only; learned or added words (`Preferences.learnedWords`), learned or added phrases (`Preferences.learnedPhrases`), the user's name, the About me details, the text shortcuts (`Preferences.textShortcuts`) and the rewrite presets (`Preferences.rewritePresets`) are the only stored text. Word and phrase sightings stay in memory, and so do the suggestions turned down in the focused field (`SuggestionRejections`: Esc, an undone accept, or typed over twice and kept), forgotten in another field or app and when Tabbit pauses or stops.
 - No network except model downloads and Sparkle update checks.
 - UI-facing code is `@MainActor`. Model work runs off the main thread.
 - Anything that animates respects Reduce Motion (`accessibilityReduceMotion` / `accessibilityDisplayShouldReduceMotion`).
