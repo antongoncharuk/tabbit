@@ -20,6 +20,8 @@ export const BREW_CMD = "brew tap platret/tap && brew trust platret/tap && brew 
 /** Shown under every download button. */
 export const REQUIREMENTS = "Free · macOS 14+ · Apple silicon";
 export const AUTHOR_URL = "https://alexplatret.com";
+/** Tips for Alex. Tabbit is free with or without one. Also in .github/FUNDING.yml and the README. */
+export const KOFI_URL = "https://ko-fi.com/platret";
 /** Alex on X. */
 export const X_URL = "https://x.com/alexplatret";
 

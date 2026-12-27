@@ -20,7 +20,7 @@ Tabbit is a free, open-source AI autocomplete for Mac. Press <kbd>Tab</kbd> to t
   <a href="https://tabbit.alexplatret.com"><img alt="Website" src="https://img.shields.io/badge/website-tabbit.alexplatret.com-f3efe2?style=flat-square&labelColor=1d1c1a"></a>
 </p>
 
-**[Website](https://tabbit.alexplatret.com)** &nbsp;·&nbsp; **[Download Tabbit.dmg](https://github.com/platret/tabbit/releases/latest/download/Tabbit.dmg)** &nbsp;·&nbsp; **[Homebrew](#install)** &nbsp;·&nbsp; **[Build from source](#build-from-source)** &nbsp;·&nbsp; **[Report a bug](https://github.com/platret/tabbit/issues/new?template=bug_report.yml)**
+**[Website](https://tabbit.alexplatret.com)** &nbsp;·&nbsp; **[Download Tabbit.dmg](https://github.com/platret/tabbit/releases/latest/download/Tabbit.dmg)** &nbsp;·&nbsp; **[Homebrew](#install)** &nbsp;·&nbsp; **[Build from source](#build-from-source)** &nbsp;·&nbsp; **[Report a bug](https://github.com/platret/tabbit/issues/new?template=bug_report.yml)** &nbsp;·&nbsp; **[Buy me a coffee](https://ko-fi.com/platret)**
 
 <br>
 
@@ -353,6 +353,10 @@ Have an idea? Open a [feature request](https://github.com/platret/tabbit/issues/
 ## Contributing
 
 Bug reports, ideas and pull requests are all welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Found a security issue? See [SECURITY.md](SECURITY.md) and report it privately.
+
+## Support Tabbit
+
+Tabbit is free and stays free: nothing is locked behind a tip. If it saves you some typing and you want to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/platret). A star on this repo or a good bug report helps just as much.
 
 ## Credits
 

@@ -10,7 +10,7 @@ import lernspurIcon from "../assets/more/lernspur.webp?no-inline";
 import sideEyeIcon from "../assets/more/side-eye.webp?no-inline";
 import WetPaint from "../../components/design/WetPaint";
 import { Wordmark } from "../components/Brand";
-import { AUTHOR_URL, BACKSTAGE_URL, DISCUSSIONS_URL, FEED_PATH, NEW_TAB, tabFor, GITHUB_URL, LERNSPUR_URL, LICENSE_URL, NEW_ISSUE_URL, RELEASES_URL, SECURITY_URL, SIDE_EYE_URL, X_URL } from "../lib/links";
+import { AUTHOR_URL, BACKSTAGE_URL, DISCUSSIONS_URL, FEED_PATH, NEW_TAB, tabFor, GITHUB_URL, KOFI_URL, LERNSPUR_URL, LICENSE_URL, NEW_ISSUE_URL, RELEASES_URL, SECURITY_URL, SIDE_EYE_URL, X_URL } from "../lib/links";
 import { VERSION } from "../site/facts";
 import "./Footer.css";
 
@@ -48,6 +48,7 @@ const COLUMNS = [
       { label: "Report a bug", href: NEW_ISSUE_URL },
       { label: "Ask for a feature", href: NEW_ISSUE_URL },
       { label: "Security", href: SECURITY_URL },
+      { label: "Buy me a coffee", href: KOFI_URL },
     ],
   },
 ];
