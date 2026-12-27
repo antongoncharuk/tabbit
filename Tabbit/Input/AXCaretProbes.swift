@@ -36,11 +36,14 @@ extension AXElement {
         return !(caret == range.upperBound && caret > range.lowerBound && previousCharacterIsNewline)
     }
 
-    /// The caret from text markers, a zero-width rect at the caret, or nil.
+    /// The caret from text markers, a zero-width rect at the caret, or nil. `hasMarkers` tells an app without
+    /// text markers from one that has them and only gave no usable caret this time.
     ///
     /// WebKit, Chromium and Electron editors answer this where `AXBoundsForRange` returns zero rects.
     /// The marker lives on the editor or one of its parents, so up to `maxDepth` elements are tried,
     /// stopping at the web area. Native fields have no markers: pass `maxDepth: 1` there, one failing call.
+    /// The first element with markers has the last word: Chromium answers from the page's one selection whichever
+    /// element is asked, so its parents would only repeat the miss.
     ///
     /// - Parameters:
     ///   - accept: Validates a candidate rect; `isCaret` is true for the empty caret range and
@@ -50,19 +53,19 @@ extension AXElement {
         maxDepth: Int,
         hasTimeLeft: () -> Bool = { true },
         accept: (_ rect: CGRect, _ isCaret: Bool) -> Bool
-    ) -> CGRect? {
+    ) -> (rect: CGRect?, hasMarkers: Bool) {
         var current: AXElement? = self
         for depth in 0..<max(maxDepth, 1) {
-            guard let element = current, depth == 0 || hasTimeLeft() else { return nil }
+            guard let element = current, depth == 0 || hasTimeLeft() else { return (nil, false) }
             let attributes = element.values([AXExtraAttribute.selectedTextMarkerRange, kAXRoleAttribute, kAXParentAttribute])
             if let raw = attributes[AXExtraAttribute.selectedTextMarkerRange],
                CFGetTypeID(raw) == AXTextMarkerRangeGetTypeID() {
-                return element.caret(inMarkerRange: unsafeDowncast(raw, to: AXTextMarkerRange.self), accept: accept)
+                return (element.caret(inMarkerRange: unsafeDowncast(raw, to: AXTextMarkerRange.self), accept: accept), true)
             }
-            if AXCast.string(attributes[kAXRoleAttribute]) == AXExtraAttribute.webAreaRole { return nil }
+            if AXCast.string(attributes[kAXRoleAttribute]) == AXExtraAttribute.webAreaRole { return (nil, false) }
             current = AXCast.element(attributes[kAXParentAttribute])
         }
-        return nil
+        return (nil, false)
     }
 
     private func caret(inMarkerRange range: AXTextMarkerRange, accept: (CGRect, Bool) -> Bool) -> CGRect? {

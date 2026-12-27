@@ -352,8 +352,8 @@ final class AXFocusReader: FocusReading {
     /// 5. The frame of a small field, only in apps that draw their own text (approximate). Large canvases get
     ///    nothing rather than a far-off anchor, and other apps keep "no caret" (so Tab stays theirs).
     ///
-    /// Steps 2 and 3 are skipped with a selection, after failing in this element in the last few seconds, and
-    /// once `fallbackBudget` is spent.
+    /// Steps 2 and 3 are skipped with a selection, for a while after failing in this element
+    /// (`CaretProbeHistory`), and once `fallbackBudget` is spent.
     private func caretAnchor(
         _ element: AXElement,
         snapshot: FieldSnapshot,
@@ -387,12 +387,14 @@ final class AXFocusReader: FocusReading {
 
         if probeHistory.shouldTry(.textMarker, in: element.raw, now: clock()) {
             let walksParents = family != .native || AppCatalog.isBrowser(snapshot.appBundleID)
-            let rect = element.textMarkerCaret(
+            let found = element.textMarkerCaret(
                 maxDepth: walksParents ? Self.maxTextMarkerDepth : 1,
                 hasTimeLeft: hasTimeLeft,
                 accept: { rect, isCaret in resolver.isPlausible(rect, shape: isCaret ? .caret : .character) })
-            probeHistory.record(.textMarker, succeeded: rect != nil, in: element.raw, now: clock())
-            if let rect {
+            // An app too slow to answer within the budget is paused at once, like one without text markers.
+            probeHistory.record(.textMarker, succeeded: found.rect != nil, isSupported: found.hasMarkers && hasTimeLeft(),
+                                in: element.raw, now: clock())
+            if let rect = found.rect {
                 let anchor = CaretAnchor(rect: rect, source: .textMarker)
                 rememberIfPrecise(anchor, element: element, snapshot: snapshot, text: text)
                 return anchor
