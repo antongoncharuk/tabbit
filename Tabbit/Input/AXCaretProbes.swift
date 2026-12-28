@@ -36,8 +36,7 @@ extension AXElement {
         return !(caret == range.upperBound && caret > range.lowerBound && previousCharacterIsNewline)
     }
 
-    /// The caret from text markers, a zero-width rect at the caret, or nil. `hasMarkers` tells an app without
-    /// text markers from one that has them and only gave no usable caret this time.
+    /// The caret from text markers: a zero-width rect at the caret, or else the piece of text it is in.
     ///
     /// WebKit, Chromium and Electron editors answer this where `AXBoundsForRange` returns zero rects.
     /// The marker lives on the editor or one of its parents, so up to `maxDepth` elements are tried,
@@ -47,46 +46,116 @@ extension AXElement {
     ///
     /// - Parameters:
     ///   - accept: Validates a candidate rect; `isCaret` is true for the empty caret range and
-    ///     false for the character before it.
-    ///   - hasTimeLeft: Checked before each parent, so a slow app cannot stall typing for the whole walk.
+    ///     false for the character before it. Gets the error too, so it can note why there was no rect.
+    ///   - hasTimeLeft: Checked before each parent and each further question, so a slow app cannot stall typing.
     func textMarkerCaret(
         maxDepth: Int,
         hasTimeLeft: () -> Bool = { true },
-        accept: (_ rect: CGRect, _ isCaret: Bool) -> Bool
-    ) -> (rect: CGRect?, hasMarkers: Bool) {
+        accept: (_ rect: CGRect?, _ error: AXError, _ isCaret: Bool) -> Bool
+    ) -> TextMarkerAnswer {
         var current: AXElement? = self
         for depth in 0..<max(maxDepth, 1) {
-            guard let element = current, depth == 0 || hasTimeLeft() else { return (nil, false) }
+            guard let element = current, depth == 0 || hasTimeLeft() else { return TextMarkerAnswer() }
             let attributes = element.values([AXExtraAttribute.selectedTextMarkerRange, kAXRoleAttribute, kAXParentAttribute])
             if let raw = attributes[AXExtraAttribute.selectedTextMarkerRange],
                CFGetTypeID(raw) == AXTextMarkerRangeGetTypeID() {
-                return (element.caret(inMarkerRange: unsafeDowncast(raw, to: AXTextMarkerRange.self), accept: accept), true)
+                return element.caret(inMarkerRange: unsafeDowncast(raw, to: AXTextMarkerRange.self), field: self,
+                                     hasTimeLeft: hasTimeLeft, accept: accept)
             }
-            if AXCast.string(attributes[kAXRoleAttribute]) == AXExtraAttribute.webAreaRole { return (nil, false) }
+            if AXCast.string(attributes[kAXRoleAttribute]) == AXExtraAttribute.webAreaRole { return TextMarkerAnswer() }
             current = AXCast.element(attributes[kAXParentAttribute])
         }
-        return (nil, false)
+        return TextMarkerAnswer()
     }
 
-    private func caret(inMarkerRange range: AXTextMarkerRange, accept: (CGRect, Bool) -> Bool) -> CGRect? {
+    private func caret(
+        inMarkerRange range: AXTextMarkerRange,
+        field: AXElement,
+        hasTimeLeft: () -> Bool,
+        accept: (CGRect?, AXError, Bool) -> Bool
+    ) -> TextMarkerAnswer {
+        var found = TextMarkerAnswer(hasMarkers: true)
         // A real selection has no single caret.
         if let length = AXCast.int(parameterized(AXExtraAttribute.lengthForTextMarkerRange, parameter: range)), length != 0 {
-            return nil
+            return found
         }
-        if let rect = AXCast.rect(parameterized(AXExtraAttribute.boundsForTextMarkerRange, parameter: range)),
-           accept(rect, true) {
-            return CGRect(x: rect.minX, y: rect.minY, width: 1, height: rect.height)
+        let box = markerBounds(range)
+        if accept(box.rect, box.error, true), let rect = box.rect {
+            found.rect = CGRect(x: rect.minX, y: rect.minY, width: 1, height: rect.height)
+            return found
         }
         // The empty range gave a line box or nothing: use the right edge of the character before the caret.
         let caret = AXTextMarkerRangeCopyEndMarker(range)
-        guard let previous = parameterized(AXExtraAttribute.previousTextMarker, parameter: caret),
-              let pair = parameterized(AXExtraAttribute.textMarkerRangeForUnorderedMarkers,
-                                       parameter: [previous, caret] as CFArray),
-              let character = AXCast.string(parameterized(AXExtraAttribute.stringForTextMarkerRange, parameter: pair)),
-              character.last?.isNewline == false,
-              let rect = AXCast.rect(parameterized(AXExtraAttribute.boundsForTextMarkerRange, parameter: pair)),
-              accept(rect, false)
-        else { return nil }
-        return CGRect(x: rect.maxX, y: rect.minY, width: 1, height: rect.height)
+        if let previous = parameterized(AXExtraAttribute.previousTextMarker, parameter: caret),
+           let pair = parameterized(AXExtraAttribute.textMarkerRangeForUnorderedMarkers,
+                                    parameter: [previous, caret] as CFArray),
+           let character = AXCast.string(parameterized(AXExtraAttribute.stringForTextMarkerRange, parameter: pair)),
+           character.last?.isNewline == false {
+            let box = markerBounds(pair)
+            if accept(box.rect, box.error, false), let rect = box.rect {
+                found.rect = CGRect(x: rect.maxX, y: rect.minY, width: 1, height: rect.height)
+                return found
+            }
+        }
+        found.run = textRun(at: caret, field: field, hasTimeLeft: hasTimeLeft)
+        return found
     }
+
+    private func markerBounds(_ range: CFTypeRef) -> (rect: CGRect?, error: AXError) {
+        let answer = answer(AXExtraAttribute.boundsForTextMarkerRange, parameter: range)
+        return (AXCast.rect(answer.value), answer.error)
+    }
+
+    /// The piece of text that holds the caret marker, inside `field`. Its frame comes from the page's layout, so
+    /// Chromium gives it even while it has no boxes for characters. nil when the caret is not in a piece of text: next to
+    /// a picture or a mention, or in a plain text area, which is one element.
+    private func textRun(at caret: AXTextMarker, field: AXElement, hasTimeLeft: () -> Bool) -> TextRun? {
+        guard hasTimeLeft(),
+              let run = AXCast.element(parameterized(AXExtraAttribute.elementForTextMarker, parameter: caret)),
+              !CFEqual(run.raw, field.raw), hasTimeLeft()
+        else { return nil }
+        let attributes = run.values([kAXRoleAttribute, kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute])
+        guard let origin = AXCast.point(attributes[kAXPositionAttribute]), let size = AXCast.size(attributes[kAXSizeAttribute])
+        else { return nil }
+        let frame = CGRect(origin: origin, size: size)
+        let text = AXCast.string(attributes[kAXValueAttribute]) ?? ""
+        switch AXCast.string(attributes[kAXRoleAttribute]) {
+        case kAXGroupRole:
+            // A paragraph with nothing in it. One with children has the caret beside a mention or a picture instead.
+            guard text.isEmpty, AXCast.elements(attributes[kAXChildrenAttribute]).isEmpty else { return nil }
+            return TextRun(frame: frame, before: "", after: "")
+        case kAXStaticTextRole:
+            guard !text.isEmpty, hasTimeLeft(),
+                  let whole = parameterized(AXExtraAttribute.textMarkerRangeForElement, parameter: run.raw),
+                  CFGetTypeID(whole) == AXTextMarkerRangeGetTypeID(),
+                  let head = parameterized(
+                    AXExtraAttribute.textMarkerRangeForUnorderedMarkers,
+                    parameter: [AXTextMarkerRangeCopyStartMarker(unsafeDowncast(whole, to: AXTextMarkerRange.self)), caret] as CFArray),
+                  let before = AXCast.string(parameterized(AXExtraAttribute.stringForTextMarkerRange, parameter: head)),
+                  text.hasPrefix(before)
+            else { return nil }
+            return TextRun(frame: frame, before: before, after: String(text.dropFirst(before.count)))
+        default:
+            return nil
+        }
+    }
+}
+
+/// What `AXElement.textMarkerCaret` found.
+struct TextMarkerAnswer {
+    /// The exact caret, 1 pt wide.
+    var rect: CGRect?
+    /// Tells an app without text markers from one that has them and only gave no usable caret this time.
+    var hasMarkers = false
+    /// Without an exact caret: the piece of text the caret is in.
+    var run: TextRun?
+}
+
+/// A stretch of text in one style, or an empty line (no text), with the caret in it.
+struct TextRun {
+    var frame: CGRect
+    var before: String
+    var after: String
+
+    var isEmptyLine: Bool { before.isEmpty && after.isEmpty }
 }

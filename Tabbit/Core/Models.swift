@@ -96,11 +96,12 @@ enum CaretSource: String, Equatable, CaseIterable {
     case previousCharacter
     /// Left edge of the character after the caret; may be on the next line when that character is a newline.
     case nextCharacter
-    /// The caret's line from `AXRangeForLine`; x estimated by measuring the line's text before the caret.
+    /// The caret's line from `AXRangeForLine`, or the one-line piece of text or empty line a text marker is in; x
+    /// estimated by measuring the text before the caret.
     case line
     /// The last exact caret in the same field, moved by the width of what was typed since.
     case lastKnown
-    /// The frame of a small (one to three line) field. Only says which field, not where in it.
+    /// The frame of a small (one to three line) field or paragraph. Only says which one, not where in it.
     case elementFrame
 
     /// Exact enough to draw grey text at the caret and the mascot at the start of the line.

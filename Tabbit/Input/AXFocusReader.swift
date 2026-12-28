@@ -146,7 +146,9 @@ final class AXFocusReader: FocusReading {
 
         let font = font(element, window: text.window)
         snapshot.fontSize = font?.size
-        let anchor = caretAnchor(element, snapshot: snapshot, text: text, fontName: font?.name, family: app.family)
+        var trace = CaretTrace()
+        let anchor = caretAnchor(element, snapshot: snapshot, text: text, fontName: font?.name, family: app.family,
+                                 budget: Self.fallbackBudget, trace: &trace)
         snapshot.caretRect = anchor?.rect
         snapshot.caretSource = anchor?.source ?? .exact
         // Only a caret-sized rect tells the font size; a line box may be a whole paragraph.
@@ -154,7 +156,7 @@ final class AXFocusReader: FocusReading {
             snapshot.fontSize = anchor.rect.height * Self.fontSizePerLineHeight
         }
         if anchor == nil {
-            Self.logger.debug("No caret anchor: role=\(role ?? "nil", privacy: .public) subrole=\(subrole ?? "nil", privacy: .public)")
+            Self.logger.debug("No caret anchor: role=\(role ?? "nil", privacy: .public) subrole=\(subrole ?? "nil", privacy: .public) family=\(String(describing: app.family), privacy: .public) lookups=\(trace.summary, privacy: .public)")
         }
         return snapshot
     }
@@ -349,19 +351,25 @@ final class AXFocusReader: FocusReading {
     /// 2. Text markers (exact; WebKit, Chromium and Electron rich editors).
     /// 3. The caret's line, x measured from the line's start (approximate).
     /// 4. The last exact caret moved by what was typed since (approximate).
-    /// 5. The frame of a small field, only in apps that draw their own text (approximate). Large canvases get
+    /// 5. The piece of text the text marker is in, or the empty line (approximate).
+    /// 6. The frame of a small field, only in apps that draw their own text (approximate). Large canvases get
     ///    nothing rather than a far-off anchor, and other apps keep "no caret" (so Tab stays theirs).
     ///
     /// Steps 2 and 3 are skipped with a selection, for a while after failing in this element
-    /// (`CaretProbeHistory`), and once `fallbackBudget` is spent.
+    /// (`CaretProbeHistory`), and once `budget` is spent. `trace` notes how each step ended.
     private func caretAnchor(
         _ element: AXElement,
         snapshot: FieldSnapshot,
         text: TextAroundCaret,
         fontName: String?,
-        family: AppFamily
+        family: AppFamily,
+        budget: TimeInterval,
+        trace: inout CaretTrace
     ) -> CaretAnchor? {
         let window = text.window
+        // Copied back at the end: closures cannot hold an `inout`.
+        var notes = CaretTrace()
+        defer { trace = notes }
         let resolver = CaretRectResolver(
             screens: Self.quartzScreenFrames(),
             fieldFrame: snapshot.fieldFrame,
@@ -374,7 +382,12 @@ final class AXFocusReader: FocusReading {
             previousCharacterIsNewline: text.before.last?.isNewline ?? false,
             previousCharacterIsTab: text.before.last == "\t",
             nextCharacterIsTab: text.after.first == "\t",
-            bounds: { element.bounds(for: $0) }) {
+            bounds: { range in
+                let answer = element.boundsAnswer(for: range)
+                notes.note(range.isEmpty ? .range : .character, rect: answer.rect, error: answer.error,
+                           shape: range.isEmpty ? .caret : .character, resolver: resolver)
+                return answer.rect
+            }) {
             rememberIfPrecise(anchor, element: element, snapshot: snapshot, text: text)
             return anchor
         }
@@ -382,18 +395,31 @@ final class AXFocusReader: FocusReading {
         guard window.selection.isEmpty else { return nil }
 
         let clock = { ProcessInfo.processInfo.systemUptime }
-        let deadline = clock() + Self.fallbackBudget
+        let deadline = clock() + budget
         let hasTimeLeft = { clock() < deadline }
 
-        if probeHistory.shouldTry(.textMarker, in: element.raw, now: clock()) {
+        let measuringFont = Self.measuringFont(name: fontName, size: snapshot.fontSize ?? Self.defaultFontSize)
+        let measure: (String) -> CGFloat = { TextMeasurer.width(of: $0, font: measuringFont) }
+        var runAnchor: CaretAnchor?
+        if !probeHistory.shouldTry(.textMarker, in: element.raw, now: clock()) {
+            notes.note(.marker, .paused)
+        } else {
             let walksParents = family != .native || AppCatalog.isBrowser(snapshot.appBundleID)
             let found = element.textMarkerCaret(
                 maxDepth: walksParents ? Self.maxTextMarkerDepth : 1,
                 hasTimeLeft: hasTimeLeft,
-                accept: { rect, isCaret in resolver.isPlausible(rect, shape: isCaret ? .caret : .character) })
+                accept: { rect, error, isCaret in
+                    notes.note(isCaret ? .marker : .markerCharacter, rect: rect, error: error,
+                               shape: isCaret ? .caret : .character, resolver: resolver)
+                })
+            if !found.hasMarkers { notes.note(.marker, hasTimeLeft() ? .unsupported : .outOfTime) }
+            if let run = found.run {
+                runAnchor = resolver.runAnchor(run, measure: measure)
+                notes.note(.textRun, runAnchor == nil ? .unusable : .found(run.frame.size))
+            }
             // An app too slow to answer within the budget is paused at once, like one without text markers.
-            probeHistory.record(.textMarker, succeeded: found.rect != nil, isSupported: found.hasMarkers && hasTimeLeft(),
-                                in: element.raw, now: clock())
+            probeHistory.record(.textMarker, succeeded: found.rect != nil || runAnchor != nil,
+                                isSupported: found.hasMarkers && hasTimeLeft(), in: element.raw, now: clock())
             if let rect = found.rect {
                 let anchor = CaretAnchor(rect: rect, source: .textMarker)
                 rememberIfPrecise(anchor, element: element, snapshot: snapshot, text: text)
@@ -401,9 +427,11 @@ final class AXFocusReader: FocusReading {
             }
         }
 
-        let measuringFont = Self.measuringFont(name: fontName, size: snapshot.fontSize ?? Self.defaultFontSize)
-        let measure: (String) -> CGFloat = { TextMeasurer.width(of: $0, font: measuringFont) }
-        if hasTimeLeft(), probeHistory.shouldTry(.line, in: element.raw, now: clock()) {
+        if !hasTimeLeft() {
+            notes.note(.line, .outOfTime)
+        } else if !probeHistory.shouldTry(.line, in: element.raw, now: clock()) {
+            notes.note(.line, .paused)
+        } else {
             var anchor: CaretAnchor?
             if let line = element.caretLine(caret: window.caret, previousCharacterIsNewline: text.before.last?.isNewline ?? false) {
                 let measured = Self.measureLine(
@@ -418,6 +446,7 @@ final class AXFocusReader: FocusReading {
                         caretAtLineEnd: snapshot.isCaretAtLineEnd)
                 }
             }
+            notes.note(.line, anchor.map { .found($0.rect.size) } ?? .unusable)
             probeHistory.record(.line, succeeded: anchor != nil, in: element.raw, now: clock())
             if let anchor { return anchor }
         }
@@ -427,13 +456,17 @@ final class AXFocusReader: FocusReading {
             textBeforeCaret: text.before, textAfterCaret: text.after,
             fieldFrame: snapshot.fieldFrame, measure: measure),
            resolver.isPlausible(rect, shape: .caret) {
+            notes.note(.lastKnown, .found(rect.size))
             return CaretAnchor(rect: rect, source: .lastKnown)
         }
+        if let runAnchor { return runAnchor }
 
         guard Self.allowsFieldFrameAnchor(bundleID: snapshot.appBundleID, fieldLength: window.length,
                                           isReadable: text.isReadable) else { return nil }
         let lineHeight = (snapshot.fontSize ?? Self.defaultFontSize) / Self.fontSizePerLineHeight
-        return resolver.elementAnchor(lineHeight: lineHeight)
+        let anchor = resolver.elementAnchor(lineHeight: lineHeight)
+        notes.note(.fieldFrame, anchor.map { .found($0.rect.size) } ?? .unusable)
+        return anchor
     }
 
     /// Whether a small field's own frame may stand in for a caret nobody reports: in apps that draw their own text,

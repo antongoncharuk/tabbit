@@ -18,6 +18,8 @@ enum AXExtraAttribute {
     static let stringForTextMarkerRange = "AXStringForTextMarkerRange"
     static let previousTextMarker = "AXPreviousTextMarkerForTextMarker"
     static let textMarkerRangeForUnorderedMarkers = "AXTextMarkerRangeForUnorderedTextMarkers"
+    static let elementForTextMarker = "AXUIElementForTextMarker"
+    static let textMarkerRangeForElement = "AXTextMarkerRangeForUIElement"
 }
 
 /// A thin, crash-proof wrapper over `AXUIElement`.
@@ -79,18 +81,27 @@ struct AXElement {
     }
 
     func parameterized(_ attribute: String, parameter: CFTypeRef) -> CFTypeRef? {
+        answer(attribute, parameter: parameter).value
+    }
+
+    /// The value and how the call ended, for the caret lookups that report why they failed.
+    func answer(_ attribute: String, parameter: CFTypeRef) -> (value: CFTypeRef?, error: AXError) {
         var value: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(raw, attribute as CFString, parameter, &value) == .success
-        else { return nil }
-        return value
+        let error = AXUIElementCopyParameterizedAttributeValue(raw, attribute as CFString, parameter, &value)
+        return (error == .success ? value : nil, error)
     }
 
     func string(for range: Range<Int>) -> String? {
         AXCast.string(parameterized(kAXStringForRangeParameterizedAttribute, range: range))
     }
 
-    func bounds(for range: Range<Int>) -> CGRect? {
-        AXCast.rect(parameterized(kAXBoundsForRangeParameterizedAttribute, range: range))
+    func bounds(for range: Range<Int>) -> CGRect? { boundsAnswer(for: range).rect }
+
+    func boundsAnswer(for range: Range<Int>) -> (rect: CGRect?, error: AXError) {
+        var cfRange = CFRange(location: range.lowerBound, length: range.count)
+        guard let parameter = AXValueCreate(.cfRange, &cfRange) else { return (nil, .illegalArgument) }
+        let answer = answer(kAXBoundsForRangeParameterizedAttribute, parameter: parameter)
+        return (AXCast.rect(answer.value), answer.error)
     }
 
     func attributedString(for range: Range<Int>) -> NSAttributedString? {
