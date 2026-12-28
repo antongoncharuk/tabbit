@@ -1,3 +1,4 @@
+import ApplicationServices
 import Darwin
 import Foundation
 
@@ -28,9 +29,15 @@ struct AskedElectronApps {
         return stored[String(pid)] == start
     }
 
-    /// Also drops the apps that have quit since.
-    func insert(_ pid: pid_t) {
-        guard let start = startTime(pid) else { return }
+    /// Remembers an app that took the request, and drops the apps that have quit since.
+    ///
+    /// One that was too busy to answer may have lost it, so it is asked again after a restart of Tabbit: a question
+    /// too many in VS Code is better than an app without suggestions until it quits. One that does not know the
+    /// attribute (Teams) shows nothing when it is asked again.
+    ///
+    /// - Parameter answer: What setting `AXManualAccessibility` returned.
+    func didAsk(_ pid: pid_t, answer: AXError) {
+        guard answer == .success, let start = startTime(pid) else { return }
         var apps = stored.filter { entry in pid_t(entry.key).flatMap(startTime) == entry.value }
         apps[String(pid)] = start
         defaults.set(apps, forKey: Self.key)

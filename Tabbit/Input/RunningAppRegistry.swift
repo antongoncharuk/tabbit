@@ -71,9 +71,7 @@ final class RunningAppRegistry {
         if answers[0] != .success {
             answers.append(app.set(AXExtraAttribute.enhancedUserInterface, to: kCFBooleanTrue))
         }
-        // An app too busy to answer takes the request late. One that does not know the attribute (Teams) shows nothing
-        // when it is asked again.
-        if family == .electron, answers[0] == .success || answers[0] == .cannotComplete { askedElectronApps.insert(pid) }
+        if family == .electron { askedElectronApps.didAsk(pid, answer: answers[0]) }
         webAnswers[pid] = answers
         webRequests.didAsk(pid, isLost: answers.last == .cannotComplete, now: now)
     }

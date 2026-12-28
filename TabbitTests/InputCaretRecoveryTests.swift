@@ -131,18 +131,22 @@ final class InputCaretRecoveryTests: XCTestCase {
         func afterARestart() -> AskedElectronApps { AskedElectronApps(defaults: defaults, startTime: { started[$0] }) }
 
         XCTAssertFalse(afterARestart().contains(7))
-        afterARestart().insert(7)
+        for lost in [AXError.cannotComplete, .attributeUnsupported, .notImplemented] {
+            afterARestart().didAsk(7, answer: lost)
+            XCTAssertFalse(afterARestart().contains(7), "it may not have taken the request")
+        }
+        afterARestart().didAsk(7, answer: .success)
         XCTAssertTrue(afterARestart().contains(7))
         XCTAssertFalse(afterARestart().contains(8), "per process")
 
         started[7] = 3000
         XCTAssertFalse(afterARestart().contains(7), "the app was restarted, or another one got its number")
-        afterARestart().insert(8)
+        afterARestart().didAsk(8, answer: .success)
         XCTAssertEqual(defaults.dictionary(forKey: AskedElectronApps.key)?.keys.sorted(), ["8"], "apps that quit are dropped")
 
         started[8] = nil
         XCTAssertFalse(afterARestart().contains(8))
-        afterARestart().insert(9)
+        afterARestart().didAsk(9, answer: .success)
         XCTAssertFalse(afterARestart().contains(9), "no start time, nothing to tell it apart by")
     }
 
