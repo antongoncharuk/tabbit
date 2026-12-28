@@ -135,6 +135,38 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 3000), "a caret shows it was taken")
     }
 
+    /// Every Tabbit update restarts it while VS Code stays open. A second request there reads as a screen reader.
+    func testAnAppAskedBeforeARestartIsRemembered() throws {
+        let suite = "AskedElectronAppsTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var started: [pid_t: TimeInterval] = [7: 1000.25, 8: 2000]
+        func afterARestart() -> AskedElectronApps { AskedElectronApps(defaults: defaults, startTime: { started[$0] }) }
+
+        XCTAssertFalse(afterARestart().contains(7))
+        afterARestart().insert(7)
+        XCTAssertTrue(afterARestart().contains(7))
+        XCTAssertFalse(afterARestart().contains(8), "per process")
+
+        started[7] = 3000
+        XCTAssertFalse(afterARestart().contains(7), "the app was restarted, or another one got its number")
+        afterARestart().insert(8)
+        XCTAssertEqual(defaults.dictionary(forKey: AskedElectronApps.key)?.keys.sorted(), ["8"], "apps that quit are dropped")
+
+        started[8] = nil
+        XCTAssertFalse(afterARestart().contains(8))
+        afterARestart().insert(9)
+        XCTAssertFalse(afterARestart().contains(9), "no start time, nothing to tell it apart by")
+    }
+
+    func testAProcessHasOneStartTime() throws {
+        let start = try XCTUnwrap(AskedElectronApps.startTime(of: getpid()))
+        XCTAssertEqual(AskedElectronApps.startTime(of: getpid()), start)
+        XCTAssertLessThan(start, Date().timeIntervalSince1970)
+        XCTAssertGreaterThan(start, Date().timeIntervalSince1970 - 86_400)
+        XCTAssertNil(AskedElectronApps.startTime(of: -1))
+    }
+
     /// VS Code switches to its screen reader mode when it is asked while its accessibility is already on.
     func testAnElectronAppIsNotAskedAgainWithoutProof() {
         var requests = WebAccessibilityRequests()

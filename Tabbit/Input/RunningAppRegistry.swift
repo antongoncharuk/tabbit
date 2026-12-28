@@ -15,11 +15,13 @@ final class RunningAppRegistry {
 
     private var apps: [pid_t: AppInfo] = [:]
     private var webRequests = WebAccessibilityRequests()
+    private let askedElectronApps: AskedElectronApps
     /// The answers to the last request, for the "Not working here?" report.
     private var webAnswers: [pid_t: [AXError]] = [:]
     private var terminationObserver: NSObjectProtocol?
 
-    init() {
+    init(askedElectronApps: AskedElectronApps = AskedElectronApps()) {
+        self.askedElectronApps = askedElectronApps
         terminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
         ) { [weak self] notification in
@@ -47,7 +49,8 @@ final class RunningAppRegistry {
     /// Chromium and Electron only build their accessibility tree for assistive apps, so ask once per process, and
     /// again (now and then, see `WebAccessibilityRequests`) when the app shows that it is off.
     ///
-    /// Electron understands `AXManualAccessibility`, which has no side effects. Chromium browsers (Chrome 159 says
+    /// Electron understands `AXManualAccessibility`, which has no side effects the first time; a request to one that is
+    /// already on reads as a screen reader, so those asked before Tabbit restarted count as asked. Chromium browsers (Chrome 159 says
     /// "unsupported"), and apps that host Chromium in another process (the new Microsoft Teams, on
     /// Edge WebView2), only react to `AXEnhancedUserInterface`, the flag VoiceOver sets. Teams and Chrome answer "not
     /// implemented" to it yet build the tree, so of that answer only "too busy" counts. The flag makes some
@@ -59,12 +62,18 @@ final class RunningAppRegistry {
         let family = family(for: pid)
         guard family != .native else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        if family == .electron, webRequests.requests[pid] == nil, askedElectronApps.contains(pid) {
+            webRequests.didAsk(pid, isLost: false, now: now)
+        }
         guard webRequests.shouldAsk(pid, family: family, isMissing: isMissing, now: now) else { return }
         let app = AXElement.application(pid)
         var answers = [app.set(AXExtraAttribute.manualAccessibility, to: kCFBooleanTrue)]
         if answers[0] != .success {
             answers.append(app.set(AXExtraAttribute.enhancedUserInterface, to: kCFBooleanTrue))
         }
+        // An app too busy to answer takes the request late. One that does not know the attribute (Teams) shows nothing
+        // when it is asked again.
+        if family == .electron, answers[0] == .success || answers[0] == .cannotComplete { askedElectronApps.insert(pid) }
         webAnswers[pid] = answers
         webRequests.didAsk(pid, isLost: answers.last == .cannotComplete, now: now)
     }
@@ -92,8 +101,9 @@ final class RunningAppRegistry {
     func webAccessibilitySummary(pid: pid_t) -> String {
         if family(for: pid) == .native { return "not used" }
         guard let request = webRequests.requests[pid] else { return "not asked" }
+        guard let answers = webAnswers[pid] else { return "asked before Tabbit restarted" }
         let seconds = Int(max(ProcessInfo.processInfo.systemUptime - request.askedAt, 0))
-        let codes = (webAnswers[pid] ?? []).map { String($0.rawValue) }.joined(separator: ", ")
+        let codes = answers.map { String($0.rawValue) }.joined(separator: ", ")
         return "asked \(request.count) \(request.count == 1 ? "time" : "times"), last \(seconds) s ago (\(codes))"
     }
 
