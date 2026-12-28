@@ -89,12 +89,15 @@ final class FakeInserter: TextInserting {
     private let focus: FakeFocus
     private(set) var inserted: [String] = []
     private(set) var deletedCounts: [Int] = []
+    /// Text with a line break has to be pasted, and macOS does not let Tabbit read the clipboard.
+    var refusesLineBreaks = false
 
     init(focus: FakeFocus) {
         self.focus = focus
     }
 
     func insert(_ text: String, into field: FieldSnapshot) -> Bool {
+        if refusesLineBreaks, text.contains(where: \.isNewline) { return false }
         inserted.append(text)
         focus.before += text
         return true

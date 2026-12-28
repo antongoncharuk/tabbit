@@ -1276,9 +1276,14 @@ final class CompletionEngine {
     /// The model is not asked right after: an expansion (an address, bank details) is often the end of what the
     /// user writes, so the next suggestion waits for the next key they type.
     private func applyShortcut(_ expansion: ShortcutExpansion, in field: FieldSnapshot) {
-        guard inserter.deleteBackward(expansion.trigger.count, in: field),
-              inserter.insert(expansion.text, into: field) else {
+        guard inserter.deleteBackward(expansion.trigger.count, in: field) else {
             logger.error("Could not expand a text shortcut")
+            forgetUndo()
+            return
+        }
+        guard inserter.insert(expansion.text, into: field) else {
+            logger.error("Could not expand a text shortcut; putting the trigger back")
+            inserter.insert(expansion.trigger, into: field)
             forgetUndo()
             return
         }

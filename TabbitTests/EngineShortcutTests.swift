@@ -46,6 +46,18 @@ final class EngineShortcutTests: XCTestCase {
         XCTAssertEqual(h.press(EngineHarness.tab), .passThrough, "nothing left to accept")
     }
 
+    func testTheTriggerComesBackWhenTheExpansionCannotBeInserted() async {
+        let h = makeHarness()
+        h.inserter.refusesLineBreaks = true
+        h.type("Hi ;home")
+        await h.waitUntil("the shortcut shows") { h.presenter.isVisible }
+        XCTAssertEqual(h.press(EngineHarness.tab), .swallow)
+        await h.waitUntil("tried") { h.inserter.inserted == [";home"] }
+        XCTAssertEqual(h.inserter.deletedCounts, [5])
+        XCTAssertEqual(h.focus.before, "Hi ;home")
+        XCTAssertTrue(h.stats.accepted.isEmpty)
+    }
+
     func testBacktickDoesTheSame() async {
         let h = makeHarness()
         h.type("Hi ;addr")
