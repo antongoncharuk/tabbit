@@ -44,6 +44,19 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertFalse(text.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
     }
 
+    func testAnEmptyListItemHasItsCaretAfterTheBullet() {
+        // Chrome, measured: Down from the end of a paragraph (caret at 452, 194) to an empty bullet at 217, 229.
+        let frame = CGRect(x: 217, y: 229, width: 400, height: 18)
+        let item = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 199, y: 229, width: 18, height: 18))
+        XCTAssertTrue(item.isEmptyLine)
+        XCTAssertEqual(item.frame, frame, "the bullet hangs in the margin")
+        XCTAssertTrue(item.rulesOut(CGRect(x: 452, y: 194, width: 1, height: 18)))
+        XCTAssertEqual(TextRun.emptyListItem(frame: frame, bullet: nil).frame, frame)
+        // `list-style-position: inside`: the bullet is part of the line.
+        let inside = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 217, y: 229, width: 14, height: 18))
+        XCTAssertEqual(inside.frame, CGRect(x: 231, y: 229, width: 386, height: 18))
+    }
+
     func testACaretInAOneLinePieceIsAsFarAlongAsItsText() {
         let frame = CGRect(x: 49, y: 401, width: 200, height: 19)
         let end = run(frame, before: "lorem ipsum")

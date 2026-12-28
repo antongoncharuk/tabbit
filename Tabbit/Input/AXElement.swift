@@ -11,6 +11,8 @@ enum AXExtraAttribute {
     /// The attribute VoiceOver sets; Chromium builds its tree when it sees it.
     static let enhancedUserInterface = "AXEnhancedUserInterface"
     static let webAreaRole = "AXWebArea"
+    /// The bullet or number in front of a list item, in Chromium.
+    static let listMarkerRole = "AXListMarker"
     // Text markers: WebKit and Chromium's caret API for rich editors (no SDK constants).
     static let selectedTextMarkerRange = "AXSelectedTextMarkerRange"
     static let lengthForTextMarkerRange = "AXLengthForTextMarkerRange"

@@ -135,9 +135,19 @@ extension AXElement {
         let text = AXCast.string(attributes[kAXValueAttribute]) ?? ""
         switch AXCast.string(attributes[kAXRoleAttribute]) {
         case kAXGroupRole:
-            // A paragraph with nothing in it. One with children has the caret beside a mention or a picture instead.
-            guard text.isEmpty, AXCast.elements(attributes[kAXChildrenAttribute]).isEmpty else { return nil }
-            return TextRun(frame: frame, before: "", after: "")
+            // A paragraph with nothing in it, or a list item with only its bullet. One with other children has the caret
+            // beside a mention or a picture instead.
+            let children = AXCast.elements(attributes[kAXChildrenAttribute])
+            guard text.isEmpty, children.count <= 1 else { return nil }
+            guard let child = children.first else { return TextRun(frame: frame, before: "", after: "") }
+            guard hasTimeLeft() else { return nil }
+            let marker = child.values([kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute])
+            guard AXCast.string(marker[kAXRoleAttribute]) == AXExtraAttribute.listMarkerRole else { return nil }
+            var bullet: CGRect?
+            if let origin = AXCast.point(marker[kAXPositionAttribute]), let size = AXCast.size(marker[kAXSizeAttribute]) {
+                bullet = CGRect(origin: origin, size: size)
+            }
+            return .emptyListItem(frame: frame, bullet: bullet)
         case kAXStaticTextRole:
             guard !text.isEmpty, hasTimeLeft(),
                   let whole = parameterized(AXExtraAttribute.textMarkerRangeForElement, parameter: run.raw),
@@ -174,6 +184,16 @@ struct TextRun {
     var after: String
 
     var isEmptyLine: Bool { before.isEmpty && after.isEmpty }
+
+    /// A list item without text: its line starts after the `bullet` when that is inside the item's frame. Usually the
+    /// bullet hangs in the margin to the left of it.
+    static func emptyListItem(frame: CGRect, bullet: CGRect?) -> TextRun {
+        var line = frame
+        if let bullet, bullet.minX >= frame.minX, bullet.maxX < frame.maxX {
+            line = CGRect(x: bullet.maxX, y: frame.minY, width: frame.maxX - bullet.maxX, height: frame.height)
+        }
+        return TextRun(frame: line, before: "", after: "")
+    }
 
     /// Whether the app says the caret is on an empty line that `estimate` is not on. The text before the caret reads the
     /// same at the end of a line and on the empty line after it, so the remembered caret alone cannot tell them apart.
