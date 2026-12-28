@@ -1,7 +1,7 @@
 import ApplicationServices
 import CoreGraphics
 
-/// How each caret lookup of one read ended, for the log: fixed words, box
+/// How each caret lookup of one read ended, for the log and the "Not working here?" report: fixed words, box
 /// sizes in whole points and Accessibility error codes. Never text from the field.
 struct CaretTrace: Equatable {
     /// The lookups in the order `AXFocusReader` tries them.
@@ -35,6 +35,15 @@ struct CaretTrace: Equatable {
     }
 
     private(set) var outcomes: [Lookup: Outcome] = [:]
+
+    /// True when the app has the caret's text but every box of it came back without a height: Chromium with its text
+    /// geometry switched off (see `WebAccessibilityRequests`).
+    var hasNoGeometry: Bool {
+        guard case .rejected(.noHeight, _)? = outcomes[.marker] else { return false }
+        return ![Lookup.range, .character, .markerCharacter].contains { lookup in
+            if case .found? = outcomes[lookup] { return true } else { return false }
+        }
+    }
 
     /// Keeps the first outcome of a lookup, which decided it; later questions only check it.
     mutating func note(_ lookup: Lookup, _ outcome: Outcome) {

@@ -57,6 +57,52 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertNil(run(CGRect(x: 49, y: 700, width: 592, height: 18), before: "abc"))
     }
 
+    func testAFieldWithoutGeometryMayUseItsFrame() {
+        XCTAssertTrue(AXFocusReader.allowsFieldFrameAnchor(bundleID: "com.google.Chrome", fieldLength: 5, hasNoGeometry: true))
+        XCTAssertFalse(AXFocusReader.allowsFieldFrameAnchor(bundleID: "com.google.Chrome", fieldLength: 5, isReadable: false,
+                                                            hasNoGeometry: true))
+        XCTAssertNil(resolver().elementAnchor(lineHeight: 20), "a tall one still gets nothing")
+    }
+
+    // MARK: Asking the app again
+
+    func testAnAppIsAskedOnceWhileNothingIsMissing() {
+        var requests = WebAccessibilityRequests()
+        XCTAssertTrue(requests.shouldAsk(7, isMissing: false, now: 100))
+        requests.didAsk(7, isLost: false, now: 100)
+        XCTAssertFalse(requests.shouldAsk(7, isMissing: false, now: 10_000))
+        XCTAssertTrue(requests.shouldAsk(8, isMissing: false, now: 100), "per process")
+        requests.forget(7)
+        XCTAssertTrue(requests.shouldAsk(7, isMissing: false, now: 101))
+    }
+
+    /// Chromium starts its two seconds over with every request, so asking on each keystroke would never switch it on.
+    func testAMissingGeometryIsAskedForAgainButNotOnEveryKeystroke() {
+        var requests = WebAccessibilityRequests()
+        requests.didAsk(7, isLost: false, now: 100)
+        XCTAssertTrue(requests.isSwitchingOn(7, now: 102))
+        XCTAssertFalse(requests.shouldAsk(7, isMissing: true, now: 102))
+        XCTAssertTrue(requests.shouldAsk(7, isMissing: true, now: 105))
+        XCTAssertFalse(requests.isSwitchingOn(7, now: 105))
+        requests.didAsk(7, isLost: false, now: 105)
+        XCTAssertFalse(requests.shouldAsk(7, isMissing: true, now: 114))
+        XCTAssertTrue(requests.shouldAsk(7, isMissing: true, now: 115), "the gap doubles while it does not help")
+        XCTAssertEqual(requests.requests[7]?.count, 2)
+        for _ in 0..<20 { requests.didAsk(7, isLost: false, now: 200) }
+        XCTAssertEqual(requests.requests[7]?.gap, WebAccessibilityRequests.longestGap)
+        requests.didWork(7)
+        XCTAssertTrue(requests.shouldAsk(7, isMissing: true, now: 205), "a caret in between starts over")
+    }
+
+    func testARequestTheAppWasTooBusyForIsRepeated() {
+        var requests = WebAccessibilityRequests()
+        requests.didAsk(7, isLost: true, now: 100)
+        XCTAssertFalse(requests.shouldAsk(7, isMissing: false, now: 101))
+        XCTAssertTrue(requests.shouldAsk(7, isMissing: false, now: 105))
+        requests.didAsk(7, isLost: false, now: 105)
+        XCTAssertFalse(requests.shouldAsk(7, isMissing: false, now: 1000))
+    }
+
     // MARK: Trace
 
     func testTheTraceSaysHowEachLookupEnded() {
@@ -78,6 +124,21 @@ final class InputCaretRecoveryTests: XCTestCase {
         var odd = CaretTrace()
         odd.note(.range, .rejected(.invalid, CGSize(width: CGFloat.infinity, height: -.greatestFiniteMagnitude)))
         XCTAssertEqual(odd.summary, "range ?x? not a rect")
+    }
+
+    func testNoGeometryMeansEveryBoxIsEmpty() {
+        func trace(marker: CGRect, character: CGRect) -> CaretTrace {
+            var trace = CaretTrace()
+            trace.note(.marker, rect: marker, error: .success, shape: .caret, resolver: resolver())
+            trace.note(.markerCharacter, rect: character, error: .success, shape: .character, resolver: resolver())
+            return trace
+        }
+        let empty = CGRect(x: 22, y: 139, width: 0, height: 0)
+        XCTAssertTrue(trace(marker: empty, character: empty).hasNoGeometry)
+        XCTAssertFalse(trace(marker: empty, character: CGRect(x: 262, y: 401, width: 9, height: 19)).hasNoGeometry)
+        // The box of an empty line, or of the line beside a mention.
+        XCTAssertFalse(trace(marker: CGRect(x: 49, y: 383, width: 600, height: 18), character: empty).hasNoGeometry)
+        XCTAssertFalse(CaretTrace().hasNoGeometry)
     }
 
     func testEachRuleNamesItsReason() {

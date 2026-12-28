@@ -1,7 +1,8 @@
 import AppKit
+import ApplicationServices
 
 /// Per-process facts Tabbit needs on every keystroke, cached by pid:
-/// bundle ID, name, `AppFamily`, and whether its web accessibility has been switched on.
+/// bundle ID, name, `AppFamily`, and when its web accessibility was asked for.
 @MainActor
 final class RunningAppRegistry {
     struct AppInfo {
@@ -13,7 +14,9 @@ final class RunningAppRegistry {
     static let shared = RunningAppRegistry()
 
     private var apps: [pid_t: AppInfo] = [:]
-    private var accessibilityEnabled: Set<pid_t> = []
+    private var webRequests = WebAccessibilityRequests()
+    /// The answers to the last request, for the "Not working here?" report.
+    private var webAnswers: [pid_t: [AXError]] = [:]
     private var terminationObserver: NSObjectProtocol?
 
     init() {
@@ -41,30 +44,61 @@ final class RunningAppRegistry {
 
     func family(for pid: pid_t) -> AppFamily { info(for: pid)?.family ?? .native }
 
-    /// Chromium and Electron only build their accessibility tree for assistive apps, so ask once per process.
+    /// Chromium and Electron only build their accessibility tree for assistive apps, so ask once per process, and
+    /// again (now and then, see `WebAccessibilityRequests`) when the app shows that it is off.
     ///
-    /// Electron understands `AXManualAccessibility`, which has no side effects. Recent Chromium browsers
-    /// accept it too; older ones, and apps that host Chromium in another process (the new Microsoft Teams, on
-    /// Edge WebView2), only react to `AXEnhancedUserInterface`, the flag VoiceOver sets. Teams answers "not
-    /// implemented" to it yet builds the tree, so the result of that call is not checked. The flag makes some
+    /// Electron understands `AXManualAccessibility`, which has no side effects. Chromium browsers (Chrome 159 says
+    /// "unsupported"), and apps that host Chromium in another process (the new Microsoft Teams, on
+    /// Edge WebView2), only react to `AXEnhancedUserInterface`, the flag VoiceOver sets. Teams and Chrome answer "not
+    /// implemented" to it yet build the tree, so of that answer only "too busy" counts. The flag makes some
     /// apps animate window moves and resizes (window managers see it), so it is only the fallback, and never
     /// set on native apps, which expose their text without it.
-    func enableWebAccessibilityIfNeeded(pid: pid_t) {
-        guard !accessibilityEnabled.contains(pid) else { return }
-        accessibilityEnabled.insert(pid)
+    ///
+    /// - Parameter isMissing: The app has a field's text but no geometry for it (`AXFocusReader.isGeometryOff`).
+    func enableWebAccessibilityIfNeeded(pid: pid_t, isMissing: Bool = false) {
+        guard family(for: pid) != .native else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard webRequests.shouldAsk(pid, isMissing: isMissing, now: now) else { return }
         let app = AXElement.application(pid)
-        switch family(for: pid) {
-        case .native:
-            break
-        case .electron, .chromiumBrowser:
-            if app.set(AXExtraAttribute.manualAccessibility, to: kCFBooleanTrue) != .success {
-                app.set(AXExtraAttribute.enhancedUserInterface, to: kCFBooleanTrue)
-            }
+        var answers = [app.set(AXExtraAttribute.manualAccessibility, to: kCFBooleanTrue)]
+        if answers[0] != .success {
+            answers.append(app.set(AXExtraAttribute.enhancedUserInterface, to: kCFBooleanTrue))
         }
+        webAnswers[pid] = answers
+        webRequests.didAsk(pid, isLost: answers.last == .cannotComplete, now: now)
+    }
+
+    /// For a web app without a focused element, which is also what one looks like right after its accessibility was
+    /// switched off. Chromium and Electron turn the basic part on, and nothing if it is on, when asked for the app's
+    /// role; the field then shows that its text geometry is missing, and `enableWebAccessibilityIfNeeded` asks for that.
+    func wakeWebAccessibility(pid: pid_t) {
+        guard family(for: pid) != .native else { return }
+        _ = AXElement.application(pid).string(kAXRoleAttribute)
+    }
+
+    /// The app gave an exact caret, so its web accessibility is on.
+    func webAccessibilityWorked(pid: pid_t) {
+        webRequests.didWork(pid)
+    }
+
+    /// The app was asked a moment ago and may not have its text boxes yet.
+    func isSwitchingOnWebAccessibility(pid: pid_t) -> Bool {
+        webRequests.isSwitchingOn(pid, now: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// For the "Not working here?" report, e.g. "asked 2 times, last 14 s ago (-25205, -25208)". The codes are the raw
+    /// `AXError` of `AXManualAccessibility`, then of `AXEnhancedUserInterface` when that was needed.
+    func webAccessibilitySummary(pid: pid_t) -> String {
+        if family(for: pid) == .native { return "not used" }
+        guard let request = webRequests.requests[pid] else { return "not asked" }
+        let seconds = Int(max(ProcessInfo.processInfo.systemUptime - request.askedAt, 0))
+        let codes = (webAnswers[pid] ?? []).map { String($0.rawValue) }.joined(separator: ", ")
+        return "asked \(request.count) \(request.count == 1 ? "time" : "times"), last \(seconds) s ago (\(codes))"
     }
 
     private func forget(_ pid: pid_t) {
         apps[pid] = nil
-        accessibilityEnabled.remove(pid)
+        webRequests.forget(pid)
+        webAnswers[pid] = nil
     }
 }
