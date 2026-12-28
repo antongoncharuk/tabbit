@@ -60,8 +60,9 @@ export function PrivacyPage() {
         <li>
           Text you copied in the last five minutes, but only if you turn on Settings → General → Use recent clipboard text. It is off by default. The
           start of it, up to about 300 characters, goes to the model as a hint. Tabbit keeps no clipboard history. It skips files, anything a password
-          manager marks as secret, copies made in an app on your blocklist, and a password, code or link copied on its own. It can&rsquo;t spot a secret
-          inside a longer text, or tell which website a copy came from, so a copied secret can show up in a suggestion.
+          manager marks as secret, copies made in an app on your blocklist, and a code, link or random-looking password copied on its own. It can&rsquo;t spot a
+          password made of ordinary letters or words or a secret inside a longer text, or tell which website a copy came from, so a
+          copied secret can show up in a suggestion.
         </li>
       </ul>
       <p>All of this is held in memory while you write, and let go.</p>

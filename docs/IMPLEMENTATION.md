@@ -182,8 +182,8 @@ thread and for at most 100 ms, and is not kept, stored, logged or put in the che
   text still fit.
 - Skipped: files, what password managers mark, copies from another device, copies made in a blocked app or in Tabbit's
   own windows (the front app is looked at once a second and at every app switch), and copies without a plain word (a
-  password, a code, a key or a link on its own). A secret inside a longer copy is not recognised, and neither is the
-  website a copy came from.
+  code, a key, a link or a password with digits or symbols on its own). A password of letters only, a passphrase and a
+  secret inside a longer copy are not recognised, and neither is the website a copy came from.
 - Tabbit's own changes (`AXTextInserter.paste`, `RewriteSelectionCopier`, a copied rewrite) are reported to
   `ClipboardContext`: Tabbit's text never counts as a copy, and the user's keeps the rest of its five minutes. New
   code that writes to the general pasteboard has to do the same.
