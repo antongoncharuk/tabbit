@@ -282,7 +282,8 @@ private struct PresetEditor: View {
     var onCancel: () -> Void
     var onSave: () -> Void
 
-    @FocusState private var isNameFocused: Bool
+    private enum Field { case name, prompt }
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         let problems = draft.visibleProblems(in: existing)
@@ -299,7 +300,13 @@ private struct PresetEditor: View {
                         .font(.system(size: 13))
                         .frame(maxWidth: 260)
                         .labelsHidden()
-                        .focused($isNameFocused)
+                        .focused($focusedField, equals: .name)
+                        // Tab would skip the text box below and go to the settings search.
+                        .onKeyPress(keys: [.tab]) { press in
+                            guard press.modifiers.isEmpty else { return .ignored }
+                            focusedField = .prompt
+                            return .handled
+                        }
                         .accessibilityLabel("Name")
                 }
 
@@ -307,6 +314,7 @@ private struct PresetEditor: View {
                     FieldLabel(text: "Prompt")
                     TextEditor(text: $draft.prompt)
                         .font(.system(size: 13))
+                        .focused($focusedField, equals: .prompt)
                         .scrollContentBackground(.hidden)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 6)
@@ -346,7 +354,7 @@ private struct PresetEditor: View {
             .padding(Theme.rowHorizontalPadding)
         }
         // A turn later, because the field cannot always take the focus while it is still being added.
-        .onAppear { DispatchQueue.main.async { isNameFocused = true } }
+        .onAppear { DispatchQueue.main.async { focusedField = .name } }
     }
 }
 
