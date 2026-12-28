@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything the "Not working here?" report says about one app, gathered by `DiagnosticCollector`.
-/// Versions, settings and the checks of `FocusProbe`: no text from fields, no window titles, no web addresses
+/// Versions, settings and the checks and measurements of `FocusProbe`: no text from fields, no window titles, no web addresses
 /// and no document names.
 struct DiagnosticSnapshot: Equatable {
     var tabbitVersion: String
@@ -40,6 +40,7 @@ enum DiagnosticReport {
     static let keys = [
         "Tabbit", "macOS", "Mac", "App", "Bundle ID", "App version", "Tabbit family",
         "Focused element", "Role", "Subrole", "Editable", "Selected range", "Text readable", "Caret",
+        "Text selected", "Caret lookups", "Web accessibility",
         "Secure field", "In a web page", "App blocked", "Site blocked",
         "Suggestions", "Provider", "Model", "Model state", "Server", "Accessibility", "Input Monitoring",
     ]
@@ -65,6 +66,9 @@ enum DiagnosticReport {
             ("Selected range", yesNo(probe.hasSelectedRange)),
             ("Text readable", textReadable(probe)),
             ("Caret", probe.caretSource.map { "found (\($0.rawValue))" } ?? "not found"),
+            ("Text selected", probe.hasSelection.map(yesNo) ?? "not checked"),
+            ("Caret lookups", probe.caretTrace?.summary ?? "not tried"),
+            ("Web accessibility", probe.webAccessibility ?? "not checked"),
             ("Secure field", yesNo(probe.isSecure)),
             ("In a web page", yesNo(probe.isInWebPage)),
             ("App blocked", yesNo(snapshot.appBlocked)),

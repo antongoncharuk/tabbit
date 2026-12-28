@@ -127,7 +127,8 @@ export function PrivacyPage() {
 
       <h2>Bug reports</h2>
       <p>
-        &ldquo;Not working here?&rdquo; in the menu bar makes a report with versions, the app&rsquo;s name and yes/no checks, never your text. Tabbit sends
+        &ldquo;Not working here?&rdquo; in the menu bar makes a report with versions, the app&rsquo;s name, yes/no checks and how looking for
+        the text cursor went (box sizes and error codes), never your text. Tabbit sends
         nothing itself: you copy the report, or open it as a GitHub issue in your browser and edit it before you submit.
       </p>
 

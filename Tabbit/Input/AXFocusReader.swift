@@ -24,6 +24,8 @@ final class AXFocusReader: FocusReading {
     static let maxTextMarkerDepth = 6
     /// Most time spent on the slow caret fallbacks in one read; the main thread also runs the event tap.
     static let fallbackBudget: TimeInterval = 0.06
+    /// The same for the "Not working here?" check, which runs once and not while typing.
+    static let checkupBudget: TimeInterval = 0.5
     private static let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Input")
 
     private static let fieldAttributes: [String] = [
@@ -88,8 +90,8 @@ final class AXFocusReader: FocusReading {
 
     /// Reads the focused `element` of app `pid` into a snapshot; nil when it is not an editable text field or
     /// has no caret. Notes what it finds on the way in `probe` (when one is passed) for the diagnostic report:
-    /// role names and yes/no checks only. `readsText` gets the page's host (nil outside a web page) and may stop
-    /// before the field's text is read: the snapshot then comes back with no text and no caret.
+    /// role names, yes/no checks and how the caret lookups ended. `readsText` gets the page's host (nil outside a
+    /// web page) and may stop before the field's text is read: the snapshot then comes back with no text and no caret.
     private func readField(
         _ element: AXElement,
         pid: pid_t,
@@ -157,7 +159,9 @@ final class AXFocusReader: FocusReading {
         snapshot.fontSize = font?.size
         var trace = CaretTrace()
         let anchor = caretAnchor(element, snapshot: snapshot, text: text, fontName: font?.name, family: app.family,
-                                 budget: Self.fallbackBudget, trace: &trace)
+                                 budget: probe == nil ? Self.fallbackBudget : Self.checkupBudget, trace: &trace)
+        probe?.caretTrace = trace
+        probe?.hasSelection = !selection.isEmpty
         snapshot.caretRect = anchor?.rect
         snapshot.caretSource = anchor?.source ?? .exact
         // Only a caret-sized rect tells the font size; a line box may be a whole paragraph.
@@ -224,10 +228,14 @@ final class AXFocusReader: FocusReading {
 
     /// The "Not working here?" check of app `pid`'s focused element. Asks the app itself rather than the
     /// system-wide focus, because Tabbit's own window may be in front by now. Runs the same read as `snapshot()`,
-    /// but only checks, role names and a character count leave this method; never any text. In a blocked app
+    /// but only checks, role names, box sizes and a character count leave this method; never any text. In a blocked app
     /// (`appBlocked`) or on a blocked site the field's text is not read at all, and a blocked app's web content
-    /// is not switched on for Accessibility.
+    /// is not switched on for Accessibility. It asks every caret lookup, also one that is paused while typing, and
+    /// leaves the pauses of typing as they are.
     func probe(pid: pid_t, isBlockedHost: (String) -> Bool, appBlocked: Bool = false) -> FocusProbe {
+        let typingHistory = probeHistory
+        probeHistory = CaretProbeHistory()
+        defer { probeHistory = typingHistory }
         webAppPID = pid
         if !appBlocked { apps.enableWebAccessibilityIfNeeded(pid: pid) }
         var probe = readProbe(pid: pid, isBlockedHost: isBlockedHost, appBlocked: appBlocked)
@@ -236,6 +244,7 @@ final class AXFocusReader: FocusReading {
             apps.wakeWebAccessibility(pid: pid)
             probe = readProbe(pid: pid, isBlockedHost: isBlockedHost, appBlocked: appBlocked)
         }
+        probe.webAccessibility = apps.info(for: pid) == nil ? nil : apps.webAccessibilitySummary(pid: pid)
         return probe
     }
 
@@ -250,11 +259,14 @@ final class AXFocusReader: FocusReading {
         let found = notes ?? FocusProbe(elementFound: true)
         // A field that was not read still tells whether its page is blocked.
         let pageHost = field == nil && isBrowser(app) ? host(containing: element) : nil
-        return FocusProbe.from(
+        var probe = FocusProbe.from(
             field: field, role: found.role, subrole: found.subrole,
             isEditable: found.isEditable, hasSelectedRange: found.hasSelectedRange,
             isSecure: found.isSecure, textReadable: found.textReadable,
             host: pageHost, textSkipped: found.textSkipped, isBlockedHost: isBlockedHost)
+        probe.caretTrace = found.caretTrace
+        probe.hasSelection = found.hasSelection
+        return probe
     }
 
     /// Browsers known by name, and Chromium browsers recognised from their bundle.

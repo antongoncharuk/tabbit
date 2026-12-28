@@ -236,7 +236,7 @@ const TROUBLE: [string, ReactNode][] = [
   [
     "The app does not share its text",
     <>
-      Choose &ldquo;Not working here?&rdquo; in the bunny&rsquo;s menu. It writes a report with versions, the app&rsquo;s name and yes/no checks, never
+      Choose &ldquo;Not working here?&rdquo; in the bunny&rsquo;s menu. It writes a report with versions, the app&rsquo;s name and a few checks, never
       your text. You copy it or open it as a GitHub issue; Tabbit sends nothing.
     </>,
   ],

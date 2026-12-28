@@ -109,6 +109,9 @@ final class CheckupReportTests: XCTestCase {
             "Selected range: yes",
             "Text readable: yes (83 characters)",
             "Caret: found (textMarker)",
+            "Text selected: not checked",
+            "Caret lookups: not tried",
+            "Web accessibility: not checked",
             "Secure field: no",
             "In a web page: yes",
             "App blocked: no",
@@ -144,6 +147,25 @@ final class CheckupReportTests: XCTestCase {
         let probe = probe(field(caret: nil))
         XCTAssertNil(probe.caretSource)
         XCTAssertTrue(DiagnosticReport.text(for: snapshot(probe)).contains("Caret: not found"))
+    }
+
+    /// A report about a missing caret says which lookups were tried and how each ended.
+    func testAMissingCaretComesWithItsReasons() {
+        var probe = probe(field(caret: nil))
+        var trace = CaretTrace()
+        trace.note(.range, .rejected(.noHeight, .zero))
+        trace.note(.marker, .noAnswer(AXError.cannotComplete.rawValue))
+        trace.note(.line, .paused)
+        probe.caretTrace = trace
+        probe.hasSelection = false
+        probe.webAccessibility = "asked 2 times, last 14 s ago (-25205, -25208)"
+        let text = DiagnosticReport.text(for: snapshot(probe))
+        for line in ["Caret: not found", "Text selected: no",
+                     "Caret lookups: range 0x0 no height; marker timed out; line paused",
+                     "Web accessibility: asked 2 times, last 14 s ago (-25205, -25208)"] {
+            XCTAssertTrue(text.contains(line), text)
+        }
+        XCTAssertEqual(text.components(separatedBy: "\n").count, DiagnosticReport.keys.count)
     }
 
     func testSecureFieldsAreNeverCountedOrRead() {

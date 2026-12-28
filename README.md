@@ -159,7 +159,7 @@ Tabbit is built so your writing stays yours.
 - **Settings are just settings.** The writing style you pick for an app stores the app and the style, nothing else. The language you write in is worked out on your Mac and never saved.
 - **Sensitive fields are skipped.** Password fields and one-time-code fields are never read.
 - **No account, no analytics, no tracking.**
-- **Reports are yours to send.** The "Not working here?" report holds versions, the app's name and yes/no checks, never your text. Tabbit sends nothing: you copy it, or open it as a GitHub issue in your browser and edit it before you submit.
+- **Reports are yours to send.** The "Not working here?" report holds versions, the app's name, yes/no checks and how looking for the text cursor went (box sizes and error codes), never your text. Tabbit sends nothing: you copy it, or open it as a GitHub issue in your browser and edit it before you submit.
 - **Network is used for two things only:** downloading the model you pick, and checking for app updates.
 
 More detail: [what Tabbit reads, keeps and sends](https://tabbit.alexplatret.com/privacy/).
