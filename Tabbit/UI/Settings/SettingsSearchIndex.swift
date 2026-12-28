@@ -30,6 +30,7 @@ enum SettingsSearchIndex {
         .init(title: "Suggestion style", page: .general, keywords: ["bubble", "pill", "inline", "ghost", "floating", "look", "appearance"]),
         .init(title: "Use what's on screen", page: .general, keywords: ["screen", "context", "ocr", "screen recording"]),
         .init(title: "Use the web page", page: .general, keywords: ["browser", "page", "context", "website"]),
+        .init(title: "Use recent clipboard text", page: .general, keywords: ["copy", "copied", "paste", "pasteboard", "context"]),
         .init(title: "Fix typos", page: .general, keywords: ["spelling", "typo", "correct", "autocorrect"]),
         .init(title: "Swiss spelling", page: .general, keywords: ["language", "languages", "german", "deutsch", "swiss", "switzerland", "ss", "eszett", "spelling"]),
         .init(title: "Languages", page: .general, keywords: ["language", "german", "french", "italian", "spanish", "deutsch", "français", "detect"]),
