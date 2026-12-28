@@ -19,7 +19,9 @@ switches it on once per app, and again when it sees that: at most every 5 second
 takes Chromium 2 to 3 seconds to come back. Until then a short line, paragraph or field gets the bubble under it, and a tall
 plain text box gets nothing.
 
-An empty line in a rich editor has no caret box either, only one as wide as the line. The caret is then at its start.
+An empty line in a rich editor has no caret box either, only one as wide as the line. The caret is then taken to be at its
+start. On a centred or right-aligned empty line that is wrong until the first letter: Chromium does not tell Mac apps how a
+line is aligned.
 
 The **Caret lookups** line of the "Not working here?" report shows which it was:
 
