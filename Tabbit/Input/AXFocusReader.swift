@@ -24,6 +24,8 @@ final class AXFocusReader: FocusReading {
     static let maxTextMarkerDepth = 6
     /// Most time spent on the slow caret fallbacks in one read; the main thread also runs the event tap.
     static let fallbackBudget: TimeInterval = 0.06
+    /// The same for the "Not working here?" check, which runs once and not while typing.
+    static let checkupBudget: TimeInterval = 0.5
     private static let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Input")
 
     private static let fieldAttributes: [String] = [
@@ -44,6 +46,12 @@ final class AXFocusReader: FocusReading {
     private var caretMemory = CaretMemory()
     /// Slow caret probes that failed recently in the focused element, skipped for a while.
     private var probeHistory = CaretProbeHistory()
+    /// The element that last gave an exact caret.
+    private var elementWithGeometry: AXUIElement?
+    /// The element whose text geometry is known to be switched off, until it gives an exact caret.
+    private var elementWithoutGeometry: AXUIElement?
+    /// The app being read, whose web accessibility is asked for. The field itself can belong to another process (Teams).
+    private var webAppPID: pid_t = 0
     /// The last element whose label was read, and that label (`fieldLabel(of:)`).
     private var labelCache: (element: AXUIElement, label: String?)?
 
@@ -68,19 +76,22 @@ final class AXFocusReader: FocusReading {
 
     func snapshot() -> FieldSnapshot? {
         guard let frontmost = NSWorkspace.shared.frontmostApplication else { return nil }
+        webAppPID = frontmost.processIdentifier
         apps.enableWebAccessibilityIfNeeded(pid: frontmost.processIdentifier)
 
-        guard let element = focusedElement(fallbackPID: frontmost.processIdentifier),
-              let pid = element.pid, let app = apps.info(for: pid)
-        else { return nil }
+        guard let element = focusedElement(fallbackPID: frontmost.processIdentifier) else {
+            apps.wakeWebAccessibility(pid: frontmost.processIdentifier)
+            return nil
+        }
+        guard let pid = element.pid, let app = apps.info(for: pid) else { return nil }
         var noProbe: FocusProbe?
         return readField(element, pid: pid, app: app, probe: &noProbe, readsText: { _ in true })
     }
 
     /// Reads the focused `element` of app `pid` into a snapshot; nil when it is not an editable text field or
     /// has no caret. Notes what it finds on the way in `probe` (when one is passed) for the diagnostic report:
-    /// role names and yes/no checks only. `readsText` gets the page's host (nil outside a web page) and may stop
-    /// before the field's text is read: the snapshot then comes back with no text and no caret.
+    /// role names, yes/no checks and how the caret lookups ended. `readsText` gets the page's host (nil outside a
+    /// web page) and may stop before the field's text is read: the snapshot then comes back with no text and no caret.
     private func readField(
         _ element: AXElement,
         pid: pid_t,
@@ -146,7 +157,11 @@ final class AXFocusReader: FocusReading {
 
         let font = font(element, window: text.window)
         snapshot.fontSize = font?.size
-        let anchor = caretAnchor(element, snapshot: snapshot, text: text, fontName: font?.name, family: app.family)
+        var trace = CaretTrace()
+        let anchor = caretAnchor(element, snapshot: snapshot, text: text, fontName: font?.name, family: app.family,
+                                 budget: probe == nil ? Self.fallbackBudget : Self.checkupBudget, trace: &trace)
+        probe?.caretTrace = trace
+        probe?.hasSelection = !selection.isEmpty
         snapshot.caretRect = anchor?.rect
         snapshot.caretSource = anchor?.source ?? .exact
         // Only a caret-sized rect tells the font size; a line box may be a whole paragraph.
@@ -154,7 +169,7 @@ final class AXFocusReader: FocusReading {
             snapshot.fontSize = anchor.rect.height * Self.fontSizePerLineHeight
         }
         if anchor == nil {
-            Self.logger.debug("No caret anchor: role=\(role ?? "nil", privacy: .public) subrole=\(subrole ?? "nil", privacy: .public)")
+            Self.logger.debug("No caret anchor: role=\(role ?? "nil", privacy: .public) subrole=\(subrole ?? "nil", privacy: .public) family=\(String(describing: app.family), privacy: .public) lookups=\(trace.summary, privacy: .public)")
         }
         return snapshot
     }
@@ -191,7 +206,10 @@ final class AXFocusReader: FocusReading {
     func glance() -> FieldGlance? {
         guard let frontmost = NSWorkspace.shared.frontmostApplication else { return nil }
         apps.enableWebAccessibilityIfNeeded(pid: frontmost.processIdentifier)
-        guard let element = focusedElement(fallbackPID: frontmost.processIdentifier) else { return nil }
+        guard let element = focusedElement(fallbackPID: frontmost.processIdentifier) else {
+            apps.wakeWebAccessibility(pid: frontmost.processIdentifier)
+            return nil
+        }
         let attributes = element.values(Self.glanceAttributes)
         let role = AXCast.string(attributes[kAXRoleAttribute])
         let subrole = AXCast.string(attributes[kAXSubroleAttribute])
@@ -210,11 +228,27 @@ final class AXFocusReader: FocusReading {
 
     /// The "Not working here?" check of app `pid`'s focused element. Asks the app itself rather than the
     /// system-wide focus, because Tabbit's own window may be in front by now. Runs the same read as `snapshot()`,
-    /// but only checks, role names and a character count leave this method; never any text. In a blocked app
+    /// but only checks, role names, box sizes and a character count leave this method; never any text. In a blocked app
     /// (`appBlocked`) or on a blocked site the field's text is not read at all, and a blocked app's web content
-    /// is not switched on for Accessibility.
+    /// is not switched on for Accessibility. It asks every caret lookup, also one that is paused while typing, and
+    /// leaves the pauses of typing as they are.
     func probe(pid: pid_t, isBlockedHost: (String) -> Bool, appBlocked: Bool = false) -> FocusProbe {
+        let typingHistory = probeHistory
+        probeHistory = CaretProbeHistory()
+        defer { probeHistory = typingHistory }
+        webAppPID = pid
         if !appBlocked { apps.enableWebAccessibilityIfNeeded(pid: pid) }
+        var probe = readProbe(pid: pid, isBlockedHost: isBlockedHost, appBlocked: appBlocked)
+        if !appBlocked, !probe.elementFound {
+            // A web app whose accessibility was switched off has a focused element again right after this.
+            apps.wakeWebAccessibility(pid: pid)
+            probe = readProbe(pid: pid, isBlockedHost: isBlockedHost, appBlocked: appBlocked)
+        }
+        probe.webAccessibility = apps.info(for: pid) == nil ? nil : apps.webAccessibilitySummary(pid: pid)
+        return probe
+    }
+
+    private func readProbe(pid: pid_t, isBlockedHost: (String) -> Bool, appBlocked: Bool) -> FocusProbe {
         guard let element = AXElement.application(pid).element(kAXFocusedUIElementAttribute) else { return FocusProbe() }
         let elementPID = element.pid ?? pid
         guard let app = apps.info(for: elementPID) else { return FocusProbe(elementFound: true) }
@@ -225,11 +259,14 @@ final class AXFocusReader: FocusReading {
         let found = notes ?? FocusProbe(elementFound: true)
         // A field that was not read still tells whether its page is blocked.
         let pageHost = field == nil && isBrowser(app) ? host(containing: element) : nil
-        return FocusProbe.from(
+        var probe = FocusProbe.from(
             field: field, role: found.role, subrole: found.subrole,
             isEditable: found.isEditable, hasSelectedRange: found.hasSelectedRange,
             isSecure: found.isSecure, textReadable: found.textReadable,
             host: pageHost, textSkipped: found.textSkipped, isBlockedHost: isBlockedHost)
+        probe.caretTrace = found.caretTrace
+        probe.hasSelection = found.hasSelection
+        return probe
     }
 
     /// Browsers known by name, and Chromium browsers recognised from their bundle.
@@ -349,19 +386,26 @@ final class AXFocusReader: FocusReading {
     /// 2. Text markers (exact; WebKit, Chromium and Electron rich editors).
     /// 3. The caret's line, x measured from the line's start (approximate).
     /// 4. The last exact caret moved by what was typed since (approximate).
-    /// 5. The frame of a small field, only in apps that draw their own text (approximate). Large canvases get
-    ///    nothing rather than a far-off anchor, and other apps keep "no caret" (so Tab stays theirs).
+    /// 5. The piece of text the text marker is in, or the empty line (approximate).
+    /// 6. The frame of a small field, only in apps that draw their own text or whose text geometry is switched off
+    ///    (approximate). Large canvases get nothing rather than a far-off anchor, and other apps keep "no caret"
+    ///    (so Tab stays theirs).
     ///
-    /// Steps 2 and 3 are skipped with a selection, after failing in this element in the last few seconds, and
-    /// once `fallbackBudget` is spent.
+    /// Steps 2 and 3 are skipped with a selection, for a while after failing in this element
+    /// (`CaretProbeHistory`), and once `budget` is spent. `trace` notes how each step ended.
     private func caretAnchor(
         _ element: AXElement,
         snapshot: FieldSnapshot,
         text: TextAroundCaret,
         fontName: String?,
-        family: AppFamily
+        family: AppFamily,
+        budget: TimeInterval,
+        trace: inout CaretTrace
     ) -> CaretAnchor? {
         let window = text.window
+        // Copied back at the end: closures cannot hold an `inout`.
+        var notes = CaretTrace()
+        defer { trace = notes }
         let resolver = CaretRectResolver(
             screens: Self.quartzScreenFrames(),
             fieldFrame: snapshot.fieldFrame,
@@ -374,7 +418,12 @@ final class AXFocusReader: FocusReading {
             previousCharacterIsNewline: text.before.last?.isNewline ?? false,
             previousCharacterIsTab: text.before.last == "\t",
             nextCharacterIsTab: text.after.first == "\t",
-            bounds: { element.bounds(for: $0) }) {
+            bounds: { range in
+                let answer = element.boundsAnswer(for: range)
+                notes.note(range.isEmpty ? .range : .character, rect: answer.rect, error: answer.error,
+                           shape: range.isEmpty ? .caret : .character, resolver: resolver)
+                return answer.rect
+            }) {
             rememberIfPrecise(anchor, element: element, snapshot: snapshot, text: text)
             return anchor
         }
@@ -382,28 +431,60 @@ final class AXFocusReader: FocusReading {
         guard window.selection.isEmpty else { return nil }
 
         let clock = { ProcessInfo.processInfo.systemUptime }
-        let deadline = clock() + Self.fallbackBudget
+        let deadline = clock() + budget
         let hasTimeLeft = { clock() < deadline }
 
-        if probeHistory.shouldTry(.textMarker, in: element.raw, now: clock()) {
+        let measuringFont = Self.measuringFont(name: fontName, size: snapshot.fontSize ?? Self.defaultFontSize)
+        let measure: (String) -> CGFloat = { TextMeasurer.width(of: $0, font: measuringFont) }
+        var runAnchor: CaretAnchor?
+        if !probeHistory.shouldTry(.textMarker, in: element.raw, now: clock()) {
+            notes.note(.marker, .paused)
+        } else {
             let walksParents = family != .native || AppCatalog.isBrowser(snapshot.appBundleID)
-            let rect = element.textMarkerCaret(
+            let found = element.textMarkerCaret(
                 maxDepth: walksParents ? Self.maxTextMarkerDepth : 1,
                 hasTimeLeft: hasTimeLeft,
-                accept: { rect, isCaret in resolver.isPlausible(rect, shape: isCaret ? .caret : .character) })
-            probeHistory.record(.textMarker, succeeded: rect != nil, in: element.raw, now: clock())
-            if let rect {
+                accept: { rect, error, isCaret in
+                    notes.note(isCaret ? .marker : .markerCharacter, rect: rect, error: error,
+                               shape: isCaret ? .caret : .character, resolver: resolver)
+                })
+            if !found.hasMarkers {
+                notes.note(.marker, .miss(isTimedOut: found.isTimedOut, otherwise: hasTimeLeft() ? .unsupported : .outOfTime))
+            }
+            if let run = found.run {
+                runAnchor = resolver.runAnchor(run, measure: measure)
+                notes.note(.textRun, runAnchor == nil ? .unusable : .found(run.frame.size))
+            }
+            if notes.hasNoGeometry, Self.isGeometryOff(
+                family: apps.family(for: webAppPID), run: found.run,
+                hadCaret: elementWithGeometry.map { CFEqual($0, element.raw) } ?? false) {
+                elementWithoutGeometry = element.raw
+                apps.enableWebAccessibilityIfNeeded(pid: webAppPID, isMissing: true)
+            }
+            // An app too slow to answer within the budget is paused at once, like one without text markers. One that
+            // is only just switching its text geometry on is asked again on the next read.
+            let isSettling = notes.hasNoGeometry && hasTimeLeft() && apps.isSwitchingOnWebAccessibility(pid: webAppPID)
+            if !isSettling {
+                probeHistory.record(.textMarker, succeeded: found.rect != nil || runAnchor != nil,
+                                    isSupported: found.hasMarkers && hasTimeLeft(), in: element.raw, now: clock())
+            }
+            if let rect = found.rect {
                 let anchor = CaretAnchor(rect: rect, source: .textMarker)
                 rememberIfPrecise(anchor, element: element, snapshot: snapshot, text: text)
                 return anchor
             }
         }
 
-        let measuringFont = Self.measuringFont(name: fontName, size: snapshot.fontSize ?? Self.defaultFontSize)
-        let measure: (String) -> CGFloat = { TextMeasurer.width(of: $0, font: measuringFont) }
-        if hasTimeLeft(), probeHistory.shouldTry(.line, in: element.raw, now: clock()) {
+        if !hasTimeLeft() {
+            notes.note(.line, .outOfTime)
+        } else if !probeHistory.shouldTry(.line, in: element.raw, now: clock()) {
+            notes.note(.line, .paused)
+        } else {
             var anchor: CaretAnchor?
-            if let line = element.caretLine(caret: window.caret, previousCharacterIsNewline: text.before.last?.isNewline ?? false) {
+            var isTimedOut = false
+            let line = element.caretLine(
+                caret: window.caret, previousCharacterIsNewline: text.before.last?.isNewline ?? false, isTimedOut: &isTimedOut)
+            if let line {
                 let measured = Self.measureLine(
                     before: Self.lineText(before: text.before, lineStart: line.range.lowerBound, caret: window.caret),
                     after: Self.lineText(after: text.after, caret: window.caret, lineEnd: line.range.upperBound),
@@ -416,6 +497,8 @@ final class AXFocusReader: FocusReading {
                         caretAtLineEnd: snapshot.isCaretAtLineEnd)
                 }
             }
+            notes.note(.line, anchor.map { .found($0.rect.size) }
+                ?? .miss(isTimedOut: line == nil && isTimedOut, otherwise: .unusable))
             probeHistory.record(.line, succeeded: anchor != nil, in: element.raw, now: clock())
             if let anchor { return anchor }
         }
@@ -425,20 +508,42 @@ final class AXFocusReader: FocusReading {
             textBeforeCaret: text.before, textAfterCaret: text.after,
             fieldFrame: snapshot.fieldFrame, measure: measure),
            resolver.isPlausible(rect, shape: .caret) {
+            notes.note(.lastKnown, .found(rect.size))
             return CaretAnchor(rect: rect, source: .lastKnown)
         }
+        if let runAnchor { return runAnchor }
 
-        guard Self.allowsFieldFrameAnchor(bundleID: snapshot.appBundleID, fieldLength: window.length,
-                                          isReadable: text.isReadable) else { return nil }
+        guard Self.allowsFieldFrameAnchor(
+            bundleID: snapshot.appBundleID, fieldLength: window.length, isReadable: text.isReadable,
+            hasNoGeometry: elementWithoutGeometry.map { CFEqual($0, element.raw) } ?? false) else { return nil }
         let lineHeight = (snapshot.fontSize ?? Self.defaultFontSize) / Self.fontSizePerLineHeight
-        return resolver.elementAnchor(lineHeight: lineHeight)
+        let anchor = resolver.elementAnchor(lineHeight: lineHeight)
+        notes.note(.fieldFrame, anchor.map { .found($0.rect.size) } ?? .unusable)
+        return anchor
+    }
+
+    /// Whether an element that has its text but only empty boxes for it belongs to a web app whose text geometry is
+    /// switched off, rather than to one that never has any (a code editor's hidden input). Asking an Electron app
+    /// again while it is on tells it that a screen reader runs, and VS Code changes how it works then. So it
+    /// takes proof there: a piece of text that is laid out but has no boxes, or a caret this element gave before.
+    nonisolated static func isGeometryOff(family: AppFamily, run: TextRun?, hadCaret: Bool) -> Bool {
+        switch family {
+        case .native: return false
+        case .chromiumBrowser: return true
+        case .electron:
+            if let run, !run.isEmptyLine, run.frame.height > 0 { return true }
+            return hadCaret
+        }
     }
 
     /// Whether a small field's own frame may stand in for a caret nobody reports: in apps that draw their own text,
     /// and in any empty field. An empty field starts where typing goes, and only an About me offer can show there
     /// (everything else needs text before the caret). A field whose text could not be read is not known to be empty.
-    nonisolated static func allowsFieldFrameAnchor(bundleID: String, fieldLength: Int, isReadable: Bool = true) -> Bool {
-        AppCatalog.allowsFieldFrameAnchor(bundleID) || (isReadable && fieldLength == 0)
+    /// Also in a web field that has its text but no boxes for it (`hasNoGeometry`): a bubble under it until the caret is back.
+    nonisolated static func allowsFieldFrameAnchor(
+        bundleID: String, fieldLength: Int, isReadable: Bool = true, hasNoGeometry: Bool = false
+    ) -> Bool {
+        AppCatalog.allowsFieldFrameAnchor(bundleID) || (isReadable && (fieldLength == 0 || hasNoGeometry))
     }
 
     /// The app's font when it is installed here, else the system font at the same size.
@@ -448,6 +553,9 @@ final class AXFocusReader: FocusReading {
 
     private func rememberIfPrecise(_ anchor: CaretAnchor, element: AXElement, snapshot: FieldSnapshot, text: TextAroundCaret) {
         guard anchor.source.isPrecise else { return }
+        apps.webAccessibilityWorked(pid: webAppPID)
+        elementWithGeometry = element.raw
+        elementWithoutGeometry = nil
         caretMemory.remember(
             element: element.raw, rect: anchor.rect, caret: text.window.caret,
             textBeforeCaret: text.before, textAfterCaret: text.after, fieldFrame: snapshot.fieldFrame)

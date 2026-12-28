@@ -314,6 +314,39 @@ final class InputCaretFallbackTests: XCTestCase {
         XCTAssertTrue(history.shouldTry(.line, in: element, now: 103.5))
     }
 
+    /// The engine reads the field again every `resync` until it shows the typed text. A probe that came too early on
+    /// the first read must be asked again on each of the others.
+    func testASupportedProbeIsAskedOnEveryReadOfOneRequest() {
+        let timing = CompletionEngine.Timing()
+        XCTAssertEqual(timing.resync, .milliseconds(30))
+        XCTAssertEqual(CaretProbeHistory.supportedMisses, timing.resyncAttempts + 1)
+        var history = CaretProbeHistory()
+        for attempt in 0..<timing.resyncAttempts {
+            let now = 100 + 0.03 * Double(attempt)
+            XCTAssertTrue(history.shouldTry(.textMarker, in: element, now: now))
+            history.record(.textMarker, succeeded: false, isSupported: true, in: element, now: now)
+        }
+        XCTAssertTrue(history.shouldTry(.textMarker, in: element, now: 100.09), "the editor has settled")
+    }
+
+    func testASupportedProbeThatKeepsMissingIsPaused() {
+        var history = CaretProbeHistory()
+        // After the pause it gets the same number of tries again, not just one.
+        for start in [100, 100 + CaretProbeHistory.retryInterval] {
+            for _ in 0..<CaretProbeHistory.supportedMisses {
+                XCTAssertTrue(history.shouldTry(.textMarker, in: element, now: start))
+                history.record(.textMarker, succeeded: false, isSupported: true, in: element, now: start)
+            }
+            XCTAssertFalse(history.shouldTry(.textMarker, in: element, now: start + 2.5))
+        }
+    }
+
+    func testAProbeTheAppDoesNotSupportIsPausedAtOnce() {
+        var history = CaretProbeHistory()
+        history.record(.textMarker, succeeded: false, in: element, now: 100)
+        XCTAssertFalse(history.shouldTry(.textMarker, in: element, now: 102.5))
+    }
+
     func testForgetDropsTheEstimate() {
         var memory = memory()
         memory.forget()

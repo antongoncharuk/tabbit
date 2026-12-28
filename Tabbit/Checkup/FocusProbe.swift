@@ -1,7 +1,7 @@
 import Foundation
 
 /// What Tabbit can tell about the focused field of an app, for the "Not working here?" report: yes/no checks,
-/// the field's Accessibility role names and a character count. It never holds text from the field, its window
+/// the field's Accessibility role names, a character count and how the caret lookups ended. It never holds text from the field, its window
 /// or its page; `from(field:…)` takes what it needs from a snapshot and drops the rest.
 struct FocusProbe: Equatable {
     /// The app reports a focused element at all.
@@ -18,6 +18,12 @@ struct FocusProbe: Equatable {
     var textLength: Int?
     /// How the caret was found, or nil when it was not.
     var caretSource: CaretSource?
+    /// How each caret lookup ended: fixed words, box sizes and error codes. nil when the caret was not looked for.
+    var caretTrace: CaretTrace?
+    /// Some text is selected, so there is no single caret. nil when it was not checked.
+    var hasSelection: Bool?
+    /// How often and when a Chromium or Electron app was asked for its text, and its answers. nil without an app.
+    var webAccessibility: String?
     /// The field is on a web page in a browser.
     var isInWebPage = false
     /// That page's site is on the user's blocklist.

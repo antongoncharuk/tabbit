@@ -120,8 +120,10 @@ struct CaretMemory {
 
 /// Which slow caret probes recently failed in the focused element, so they are not repeated on every
 /// keystroke (each can wait out the Accessibility timeout on the main thread). A failed probe is tried again
-/// after `retryInterval`, or at once in another element. A probe that has answered in this element is always
-/// tried: one miss there is a hiccup (an editor still settling after a keystroke), not a missing feature.
+/// after `retryInterval`, or at once in another element. When the app does have what the probe asks for and only
+/// gave no caret this time, it takes `supportedMisses` misses to pause the probe: the editor may not have laid out
+/// the typed text yet, and the engine reads again a moment later. A probe that has answered in this element is
+/// always tried: one miss there is a hiccup (an editor still settling after a keystroke), not a missing feature.
 struct CaretProbeHistory {
     enum Probe: Hashable, CaseIterable {
         case textMarker
@@ -129,32 +131,49 @@ struct CaretProbeHistory {
     }
 
     static let retryInterval: TimeInterval = 3
+    /// As many as the engine reads the field for one request (`CompletionEngine.Timing.resyncAttempts` and the first
+    /// read), so a first read that came too early does not cost the whole request.
+    static let supportedMisses = 4
 
     private var element: AXUIElement?
-    private var failedAt: [Probe: TimeInterval] = [:]
+    /// When each failed probe may be tried again.
+    private var retryAt: [Probe: TimeInterval] = [:]
+    /// Misses of supported probes since the last pause.
+    private var misses: [Probe: Int] = [:]
     private var answered: Set<Probe> = []
 
     /// - Parameter now: Seconds on a monotonic clock (`ProcessInfo.systemUptime`).
     mutating func shouldTry(_ probe: Probe, in element: AXUIElement, now: TimeInterval) -> Bool {
         focus(element)
-        guard !answered.contains(probe), let failed = failedAt[probe] else { return true }
-        return now - failed >= Self.retryInterval
+        guard !answered.contains(probe), let retry = retryAt[probe] else { return true }
+        return now >= retry
     }
 
-    mutating func record(_ probe: Probe, succeeded: Bool, in element: AXUIElement, now: TimeInterval) {
+    /// - Parameter isSupported: For a failure: the app has what the probe asks for, it just gave no caret this time.
+    mutating func record(_ probe: Probe, succeeded: Bool, isSupported: Bool = false, in element: AXUIElement, now: TimeInterval) {
         focus(element)
         if succeeded {
             answered.insert(probe)
-            failedAt[probe] = nil
-        } else {
-            failedAt[probe] = now
+            retryAt[probe] = nil
+            misses[probe] = nil
+            return
         }
+        if isSupported {
+            let count = misses[probe, default: 0] + 1
+            guard count >= Self.supportedMisses else {
+                misses[probe] = count
+                return
+            }
+        }
+        misses[probe] = nil
+        retryAt[probe] = now + Self.retryInterval
     }
 
     private mutating func focus(_ element: AXUIElement) {
         if let current = self.element, CFEqual(current, element) { return }
         self.element = element
-        failedAt = [:]
+        retryAt = [:]
+        misses = [:]
         answered = []
     }
 }

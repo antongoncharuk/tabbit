@@ -140,6 +140,35 @@ struct CaretRectResolver {
         return CaretAnchor(atX: x, line: lineRect, source: .line)
     }
 
+    /// A caret from the piece of text it is in, for web editors that give no usable box at the caret itself.
+    ///
+    /// The frame of a piece of text is tight around it, so in a one-line piece the caret sits as far along the frame
+    /// as the text before it is along the whole text, whatever the font. An empty line is as wide as its editor and the
+    /// caret is taken to be at its start. A piece of two or three lines only says which lines, so the suggestion
+    /// goes under it; anything taller gives nothing.
+    func runAnchor(_ run: TextRun, measure: (String) -> CGFloat) -> CaretAnchor? {
+        if run.isEmptyLine {
+            return isPlausible(run.frame, shape: .line) ? CaretAnchor(atX: run.frame.minX, line: run.frame, source: .line) : nil
+        }
+        let widthBefore = measure(run.before)
+        let width = widthBefore + measure(run.after)
+        if isPlausible(run.frame, shape: .line), width > 0, !mayBeWrapped(run.frame) {
+            return CaretAnchor(atX: run.frame.minX + run.frame.width * (widthBefore / width), line: run.frame, source: .line)
+        }
+        // Only the part of a scrolled editor that shows counts, so the piece has to lie inside the field.
+        guard let fieldFrame, fieldFrame.insetBy(dx: -Self.fieldSlack, dy: -Self.fieldSlack).contains(run.frame) else { return nil }
+        let lineHeight = (fontSize ?? AXFocusReader.defaultFontSize) / AXFocusReader.fontSizePerLineHeight
+        return CaretRectResolver(screens: screens, fieldFrame: run.frame).elementAnchor(lineHeight: lineHeight)
+    }
+
+    /// Two lines of text at 100% zoom are as tall as one at 200%. The width does not tell them apart: a piece that starts
+    /// in the middle of a line and wraps has a frame far wider than its text, as a zoomed one has. So both count as
+    /// wrapped, and the suggestion goes under them. Without a font size, `maxUnknownFontLineHeight` decides.
+    private func mayBeWrapped(_ frame: CGRect) -> Bool {
+        guard let fontSize, fontSize >= 8 else { return false }
+        return frame.height >= fontSize * 2
+    }
+
     /// The whole frame of a small field (at most `maxElementFrameLines` lines of `lineHeight`), as the anchor
     /// of last resort. nil for large canvases: anchoring to a page corner would put the suggestion far from the text.
     func elementAnchor(lineHeight: CGFloat) -> CaretAnchor? {
@@ -152,32 +181,51 @@ struct CaretRectResolver {
         return CaretAnchor(rect: CGRect(x: field.minX, y: field.minY, width: 1, height: field.height), source: .elementFrame)
     }
 
+    /// Why a rect is not a caret, character or line of the field. The raw values go into the log and the
+    /// "Not working here?" report.
+    enum Rejection: String {
+        case invalid = "not a rect"
+        /// What Chromium answers for every character while its text geometry is switched off.
+        case noHeight = "no height"
+        case tooLow = "too low"
+        case tooTall = "too tall"
+        case atOrigin = "at 0,0"
+        case tooWide = "too wide"
+        case offScreen = "off screen"
+        case wholeField = "same as field"
+        case outsideField = "outside field"
+    }
+
     /// True when `rect` can be a caret, character or line of the field.
-    func isPlausible(_ rect: CGRect, shape: Shape = .line) -> Bool {
+    func isPlausible(_ rect: CGRect, shape: Shape = .line) -> Bool { rejection(of: rect, shape: shape) == nil }
+
+    /// The first rule that says `rect` is not a caret, character or line of the field; nil when it can be one.
+    func rejection(of rect: CGRect, shape: Shape = .line) -> Rejection? {
         // `size`, not `width`/`height`: those are standardized and would hide a negative size.
-        guard Self.isFinite(rect), rect.size.width >= 0, rect.size.height >= 0,
-              Self.lineHeightRange.contains(rect.height)
-        else { return false }
+        guard Self.isFinite(rect), rect.size.width >= 0, rect.size.height >= 0 else { return .invalid }
+        if rect.height == 0 { return .noHeight }
+        if rect.height < Self.lineHeightRange.lowerBound { return .tooLow }
+        if rect.height > Self.lineHeightRange.upperBound { return .tooTall }
         // (0, 0) is what several apps answer when they have no answer.
-        guard rect.origin != .zero else { return false }
+        guard rect.origin != .zero else { return .atOrigin }
         switch shape {
         case .caret:
-            guard rect.width <= Self.maxCaretWidth else { return false }
+            guard rect.width <= Self.maxCaretWidth else { return .tooWide }
         case .character:
-            guard rect.width <= max(rect.height * Self.maxCharacterWidthPerHeight, Self.maxCaretWidth) else { return false }
+            guard rect.width <= max(rect.height * Self.maxCharacterWidthPerHeight, Self.maxCaretWidth) else { return .tooWide }
         case .tab:
             break
         case .line:
-            guard rect.height <= maxLineHeight else { return false }
+            guard rect.height <= maxLineHeight else { return .tooTall }
         }
-        guard isOnScreen(rect) else { return false }
+        guard isOnScreen(rect) else { return .offScreen }
         if let fieldFrame, fieldFrame.width > 0, fieldFrame.height > 0 {
             // The element answering with its own frame is not a caret or a line.
-            if Self.isSameRect(rect, fieldFrame) { return false }
+            if Self.isSameRect(rect, fieldFrame) { return .wholeField }
             let probe = CGRect(x: rect.minX, y: rect.minY, width: max(rect.width, 1), height: rect.height)
-            return fieldFrame.insetBy(dx: -Self.fieldSlack, dy: -Self.fieldSlack).intersects(probe)
+            guard fieldFrame.insetBy(dx: -Self.fieldSlack, dy: -Self.fieldSlack).intersects(probe) else { return .outsideField }
         }
-        return true
+        return nil
     }
 
     /// The tallest box accepted as one line: from a caret seen in this field when there is one (zoom included),
