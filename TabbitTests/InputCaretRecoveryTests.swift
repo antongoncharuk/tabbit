@@ -39,20 +39,22 @@ final class InputCaretRecoveryTests: XCTestCase {
         // The first letter typed there: the remembered caret is on that line and further along it.
         XCTAssertFalse(empty.rulesOut(CGRect(x: 186, y: 391, width: 1, height: 18)))
         XCTAssertFalse(empty.rulesOut(CGRect(x: 186, y: 389, width: 1, height: 22)), "another height, same line")
+        // A piece with text says nothing about the line the caret is on.
+        let text = TextRun(frame: CGRect(x: 177, y: 391, width: 600, height: 18), before: "ab", after: "")
+        XCTAssertFalse(text.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
     }
 
-    func testTheFirstLettersOnANewLineStayOnIt() {
-        // Typed while the text geometry is off: the text reads as if it went on at the end of the line above.
-        let letter = TextRun(frame: CGRect(x: 177, y: 391, width: 9, height: 18), before: "a", after: "")
-        XCTAssertTrue(letter.rulesOut(CGRect(x: 746, y: 372, width: 1, height: 18)))
-        XCTAssertEqual(resolver().runAnchor(letter, measure: measure)?.rect.minX, 186)
-        // Typing on in the same line or the same wrapped paragraph keeps the remembered caret.
-        XCTAssertFalse(letter.rulesOut(CGRect(x: 186, y: 391, width: 1, height: 18)))
-        let paragraph = TextRun(frame: CGRect(x: 177, y: 354, width: 600, height: 37), before: "ab", after: "")
-        XCTAssertFalse(paragraph.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
-        // Not laid out yet: no reason to give the remembered caret up.
-        let pending = TextRun(frame: CGRect(x: 177, y: 391, width: 0, height: 0), before: "a", after: "")
-        XCTAssertFalse(pending.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
+    func testAnEmptyListItemHasItsCaretAfterTheBullet() {
+        // Chrome, measured: Down from the end of a paragraph (caret at 452, 194) to an empty bullet at 217, 229.
+        let frame = CGRect(x: 217, y: 229, width: 400, height: 18)
+        let item = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 199, y: 229, width: 18, height: 18))
+        XCTAssertTrue(item.isEmptyLine)
+        XCTAssertEqual(item.frame, frame, "the bullet hangs in the margin")
+        XCTAssertTrue(item.rulesOut(CGRect(x: 452, y: 194, width: 1, height: 18)))
+        XCTAssertEqual(TextRun.emptyListItem(frame: frame, bullet: nil).frame, frame)
+        // `list-style-position: inside`: the bullet is part of the line.
+        let inside = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 217, y: 229, width: 14, height: 18))
+        XCTAssertEqual(inside.frame, CGRect(x: 231, y: 229, width: 386, height: 18))
     }
 
     func testACaretInAOneLinePieceIsAsFarAlongAsItsText() {
