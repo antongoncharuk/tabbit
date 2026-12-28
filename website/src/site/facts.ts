@@ -19,7 +19,7 @@
  */
 export const VERSION: string = __TABBIT_VERSION__;
 
-/** Tabbit.dmg, rounded: 14,266,628 bytes for 0.5.0 (content-length of DOWNLOAD_URL, 2026-12-28). Check it again when a
+/** Tabbit.dmg, rounded: 14,272,259 bytes for 0.5.1 (content-length of DOWNLOAD_URL, 2026-12-28). Check it again when a
  *  release changes the size by a megabyte or more. */
 export const APP_SIZE = "14 MB";
 /** The recommended and the smallest model with their downloads, as on /models/ (Tabbit/Inference/ModelCatalog.swift). */
