@@ -78,6 +78,24 @@ bundle ID comes first. Then a Chromium engine in `Contents/Frameworks` (`Electro
 how Discord is found). Last, an app that declares the Chromium extension file type (`org.chromium.extension`) is a
 Chromium browser, so new browsers built on Chromium work before anyone lists them. Everything else is native.
 
+## VS Code: "Screen reader usage detected"
+
+VS Code asks this, and shows **Screen Reader Optimized** in its status bar, when an app asks for accessibility that is
+already on. Electron tells the page at the moment of the request whether a screen reader is there, but switches on two
+seconds later: the first request says no, every later one yes. Reading `AXManualAccessibility` back does not help, it
+stays false (seen in VS Code 1.151.1 on Electron 43).
+
+So Tabbit asks each running Electron app once and remembers it across its own restarts (`AskedElectronApps`: process
+number and start time, no names). If the app's text boxes go missing later, it is asked again.
+
+The question can still show when:
+
+- another app (a dictation tool, a window manager) switched VS Code's accessibility on before Tabbit did
+- Tabbit is updated from 0.5.0 or older, which did not remember yet, while VS Code is open: once
+
+Answer **No** and VS Code keeps its normal editor. To never see it, set `editor.accessibilitySupport` to `off` in VS
+Code's settings.
+
 ## Manual check (for Alex)
 
 Do this in each app you want to mark as checked. Use a draft, a note to yourself or a search box, and never send
