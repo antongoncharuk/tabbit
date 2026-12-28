@@ -102,8 +102,7 @@ final class RewritePromptsTests: XCTestCase {
     // MARK: Translate
 
     func testTranslateIsTheKeyAfterTheTones() {
-        XCTAssertEqual(RewriteTranslation.shortcutNumber, 8)
-        XCTAssertNil(RewriteTone(shortcutNumber: RewriteTranslation.shortcutNumber))
+        XCTAssertEqual(RewritePresetKeys.number(of: .translate, in: RewritePreset.defaults), 8)
         XCTAssertEqual(RewriteTranslation.title, "Translate")
         XCTAssertNotNil(NSImage(systemSymbolName: RewriteTranslation.symbolName, accessibilityDescription: nil))
         XCTAssertEqual(WritingLanguage.allCases.map(\.nativeName), ["English", "Deutsch", "Français", "Italiano", "Español"])

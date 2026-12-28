@@ -135,6 +135,29 @@ struct SearchField: View {
     }
 }
 
+/// Small grey label above a field in an inline editor.
+struct FieldLabel: View {
+    var text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.secondary)
+    }
+}
+
+/// One thing wrong with what the user is entering, in red.
+struct ProblemLine: View {
+    var text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.destructive)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 #Preview("Controls") {
     VStack(alignment: .leading, spacing: 12) {
         HStack {

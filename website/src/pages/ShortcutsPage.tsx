@@ -76,6 +76,10 @@ export function ShortcutsPage() {
         Or choose Translate, key 8, and then a language: English, Deutsch, Français, Italiano or Español. The language you used last comes first, and
         German follows your Swiss spelling setting.
       </p>
+      <p>
+        Save an instruction you use often as a preset, with the bookmark button next to it or in Settings → Rewrite. There you can also reorder, rename,
+        edit or hide the tones. The number keys follow your order: the first nine get 1 to 9.
+      </p>
 
       <h2>About me</h2>
       <p>

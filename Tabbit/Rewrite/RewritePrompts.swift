@@ -22,7 +22,7 @@ enum RewritePrompts {
             "Rules:",
             "- Reply with the rewritten text only. No introduction, no explanation, no notes, no quotation marks around it.",
         ]
-        if instruction.custom == nil {
+        if instruction.custom == nil, instruction.preset?.ownPrompt == nil {
             lines.append("- Write in the same language as the original. Never translate.")
         } else {
             lines.append("- Write in the same language as the original unless the user's instruction asks for another language.")
@@ -73,7 +73,7 @@ enum RewritePrompts {
         // Roughly 3.5 characters per token for Latin scripts; CJK text uses more tokens per character,
         // so we round generously and rely on the cap.
         let originalTokens = Int((Double(text.count) / 3.5).rounded(.up))
-        let factor: Double
+        var factor: Double
         switch instruction.tone {
         case _ where instruction.translation != nil:
             // German and French run longer than English.
@@ -82,6 +82,8 @@ enum RewritePrompts {
         case .shorter: factor = 1.0
         default: factor = instruction.custom == nil ? 1.5 : 2.0
         }
+        // A prompt the user wrote can ask for anything, like a typed instruction.
+        if instruction.preset?.ownPrompt != nil { factor = max(factor, 2.0) }
         let budget = Int(Double(originalTokens) * factor) + 64
         return min(max(budget, 96), 2_048)
     }
@@ -92,11 +94,11 @@ enum RewritePrompts {
             guard let custom = instruction.custom else { return task }
             return task + "\nThen also apply the user's instruction: \(custom)"
         }
-        switch (instruction.tone, instruction.custom) {
-        case let (tone?, custom?):
-            return toneTask(tone) + "\nThen also apply the user's instruction: \(custom)"
-        case let (tone?, nil):
-            return toneTask(tone)
+        switch (instruction.preset?.prompt ?? instruction.tone.map(toneTask), instruction.custom) {
+        case let (task?, custom?):
+            return task + "\nThen also apply the user's instruction: \(custom)"
+        case let (task?, nil):
+            return task
         case let (nil, custom?):
             return "Apply the user's instruction: \(custom)"
         case (nil, nil):

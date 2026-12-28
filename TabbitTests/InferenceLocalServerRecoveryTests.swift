@@ -199,7 +199,7 @@ final class InferenceLocalServerRecoveryTests: XCTestCase {
         try await backend.prepare()
         let session = RewriteSession(originalText: "send the file today", sourceAppName: "Mail", backend: { backend }, writerName: "")
         var shown: [String] = []
-        session.choose(.professional)
+        session.choose(.tone(.professional))
         try await waitFor {
             if case .streaming(let text) = session.phase { shown.append(text) }
             return session.result != nil
@@ -221,7 +221,7 @@ final class InferenceLocalServerRecoveryTests: XCTestCase {
                                                 fallback: .lmStudio(["<think>Okay, the user"], chat: true)))
         try await onlyThinking.prepare()
         let second = RewriteSession(originalText: "hi", sourceAppName: "Mail", backend: { onlyThinking }, writerName: "")
-        second.choose(.professional)
+        second.choose(.tone(.professional))
         try await waitFor { if case .failed = second.phase { return true } else { return false } }
         XCTAssertEqual(second.phase, .failed(LocalServerError.thinkingOnly(.lmStudio).localizedDescription))
     }

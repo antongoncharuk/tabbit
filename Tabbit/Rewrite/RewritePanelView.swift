@@ -9,8 +9,8 @@ struct RewritePanelActions {
     static let inert = RewritePanelActions(replace: {}, copy: {}, close: {})
 }
 
-/// The rewrite panel: original excerpt, tone chips (or the Translate row's languages), a custom instruction field and
-/// the streamed result.
+/// The rewrite panel: original excerpt, the presets' chips (or the Translate row's languages), a custom instruction
+/// field that can be saved as a preset, and the streamed result.
 struct RewritePanelView: View {
     static let width: CGFloat = 392
     static let cornerRadius: CGFloat = 14
@@ -21,30 +21,24 @@ struct RewritePanelView: View {
     var onSizeChange: (CGSize) -> Void = { _ in }
 
     @FocusState private var isInstructionFocused: Bool
+    @FocusState private var isPresetNameFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             originalExcerpt
-            RewriteFlowLayout(spacing: 6) {
-                if session.isPickingLanguage {
-                    RewriteChip(title: RewriteTranslation.title, symbolName: RewriteTranslation.symbolName,
-                                number: RewriteTranslation.shortcutNumber, isActive: true) { session.toggleLanguages() }
-                    ForEach(Array(session.offeredLanguages.enumerated()), id: \.element) { index, language in
-                        RewriteChip(title: language.nativeName, symbolName: nil, number: index + 1,
-                                    isActive: session.activeLanguage == language) { session.translate(into: language) }
-                    }
-                } else {
-                    ForEach(RewriteTone.allCases) { tone in
-                        RewriteChip(title: tone.title, symbolName: tone.symbolName, number: tone.shortcutNumber,
-                                    isActive: session.activeTone == tone) { session.choose(tone) }
-                    }
-                    RewriteChip(title: RewriteTranslation.title, symbolName: RewriteTranslation.symbolName,
-                                number: RewriteTranslation.shortcutNumber,
-                                isActive: session.activeLanguage != nil) { session.toggleLanguages() }
+            // With every preset hidden there is no row at all, so no gap either.
+            if !session.presets.isEmpty {
+                chips
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                instructionField
+                if session.isNamingPreset {
+                    presetNameRow
+                } else if session.showsPresetSaved {
+                    presetSavedNote
                 }
             }
-            instructionField
             if session.phase != .choosing {
                 RewriteResultSection(session: session, actions: actions)
             }
@@ -60,6 +54,26 @@ struct RewritePanelView: View {
         // from a background GeometryReader never reached the panel on current macOS, so the result was cut off.
         .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { onSizeChange($0) })
         .onChange(of: session.instructionFocusRequest) { isInstructionFocused = true }
+    }
+
+    private var chips: some View {
+        RewriteFlowLayout(spacing: 6) {
+            if session.isPickingLanguage {
+                RewriteChip(title: RewriteTranslation.title, symbolName: RewriteTranslation.symbolName,
+                            number: RewritePresetKeys.backNumber(in: session.presets, languageCount: session.offeredLanguages.count),
+                            isActive: true) { session.toggleLanguages() }
+                ForEach(Array(session.offeredLanguages.enumerated()), id: \.element) { index, language in
+                    RewriteChip(title: language.nativeName, symbolName: nil, number: index + 1,
+                                isActive: session.activeLanguage == language) { session.translate(into: language) }
+                }
+            } else {
+                ForEach(session.presets) { preset in
+                    RewriteChip(title: preset.name, symbolName: preset.symbolName,
+                                number: RewritePresetKeys.number(of: preset.id, in: session.presets),
+                                isActive: session.activePreset == preset.id) { session.choose(preset.id) }
+                }
+            }
+        }
     }
 
     private var header: some View {
@@ -115,20 +129,83 @@ struct RewritePanelView: View {
                 .font(.system(size: 12.5))
                 .focused($isInstructionFocused)
                 .onSubmit { session.submitCustomInstruction() }
-            if !session.customInstruction.isEmpty {
+            if session.canSaveAsPreset {
+                Button(action: session.startNamingPreset) {
+                    Image(systemName: "bookmark")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 15)
+                        // Easier to hit than it looks, without making the field taller.
+                        .contentShape(Rectangle().inset(by: -5))
+                }
+                .buttonStyle(.plain)
+                .help("Save as preset")
+                .accessibilityLabel("Save as preset")
+            }
+            // While a preset is being named, Return saves it instead.
+            if !session.customInstruction.isEmpty, !session.isNamingPreset {
                 RewriteKeycap(label: "↩")
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(isInstructionFocused ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.1), lineWidth: 0.75)
-                )
-        )
+        .modifier(RewriteFieldBackground(isFocused: isInstructionFocused))
+    }
+
+    /// Names the instruction as a preset, right under it.
+    private var presetNameRow: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                HStack(spacing: 7) {
+                    Image(systemName: "bookmark")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        // As wide as the text cursor above it, so the two texts line up.
+                        .frame(width: 14)
+                    TextField("Name this preset", text: $session.presetName)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5))
+                        .focused($isPresetNameFocused)
+                        .onSubmit { session.saveAsPreset() }
+                        .accessibilityLabel("Preset name")
+                }
+                .modifier(RewriteFieldBackground(isFocused: isPresetNameFocused))
+                Button("Cancel") { session.cancelNamingPreset() }
+                Button("Save") { session.saveAsPreset() }
+                    .disabled(session.presetProblem != nil)
+            }
+            .font(.system(size: 12))
+            if let problem = session.presetProblem {
+                ProblemLine(text: problem.message)
+            }
+        }
+        // Asked for while the field is still being added, the focus often stays in the instruction field, and the name
+        // is typed over the instruction.
+        .onAppear { DispatchQueue.main.async { isPresetNameFocused = true } }
+    }
+
+    private var presetSavedNote: some View {
+        Label("Saved. You’ll see it the next time you open this panel.", systemImage: "checkmark")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .onAppear { AccessibilityNotification.Announcement("Preset saved").post() }
+    }
+}
+
+/// The rounded box around the panel's text fields.
+private struct RewriteFieldBackground: ViewModifier {
+    let isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(isFocused ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.1), lineWidth: 0.75)
+                    )
+            )
     }
 }
 
@@ -146,6 +223,7 @@ private struct RewriteResultSection: View {
                 Text(session.lastInstruction?.label ?? "")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 if session.isStreaming {
                     ProgressView()
                         .controlSize(.mini)

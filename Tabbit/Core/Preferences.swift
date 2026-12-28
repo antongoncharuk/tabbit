@@ -53,6 +53,7 @@ final class Preferences {
         undoKey = Self.decode(KeyCombo.self, defaults.data(forKey: Keys.undoKey)) ?? .escape
         acceptWithArrowKeys = defaults.object(forKey: Keys.acceptWithArrowKeys) as? Bool ?? true
         textShortcuts = TextShortcutRules.sanitized(Self.decode([TextShortcut].self, defaults.data(forKey: Keys.textShortcuts)) ?? [])
+        rewritePresets = RewritePresetRules.decoded(defaults.data(forKey: Keys.rewritePresets))
         if useClipboardContext { clipboardContext = makeClipboardContext() }
     }
 
@@ -258,7 +259,7 @@ final class Preferences {
     var blockedSites: [String] { didSet { store(blockedSites, Keys.blockedSites) } }
     var learnedWords: [String] { didSet { store(learnedWords, Keys.learnedWords) } }
     /// Phrases learned from the user's own sentences or added in Settings, oldest first. With `learnedWords`,
-    /// `userName` and the About me details, the only text Tabbit ever stores.
+    /// `userName`, the About me details, the text shortcuts and the rewrite presets, the only text Tabbit ever stores.
     var learnedPhrases: [String] { didSet { store(learnedPhrases, Keys.learnedPhrases) } }
 
     // MARK: Text shortcuts
@@ -266,6 +267,21 @@ final class Preferences {
     /// Triggers and what they expand to, entered by the user. Stored only here. The list is never put in the model's
     /// prompt and never learned from (expanded text in a field is field text like any other).
     var textShortcuts: [TextShortcut] { didSet { store(textShortcuts, Keys.textShortcuts) } }
+
+    // MARK: Rewrite presets
+
+    /// The rewrite panel's choices in order, with the names and prompts the user wrote. Stored only here, and only while
+    /// they differ from `RewritePreset.defaults`. A prompt goes to the model when its preset is picked; the list is never
+    /// logged, never in the check-up report and never learned from.
+    var rewritePresets: [RewritePreset] {
+        didSet {
+            if rewritePresets == RewritePreset.defaults {
+                defaults.removeObject(forKey: Keys.rewritePresets)
+            } else {
+                store(rewritePresets, Keys.rewritePresets)
+            }
+        }
+    }
 
     // MARK: Derived
 
@@ -364,6 +380,7 @@ final class Preferences {
         static let learnedWords = "learnedWords"
         static let learnedPhrases = "learnedPhrases"
         static let textShortcuts = "textShortcuts"
+        static let rewritePresets = "rewritePresets"
     }
 }
 

@@ -15,7 +15,7 @@
  *   Never reads           Tabbit/Input/SecureFieldDetector.swift (secure text fields for certain; one-time-code and
  *                         card fields by keywords, so "recognises"); Preferences.defaultBlockedApps; README "Blocklist"
  *   Keeps                 README "Privacy"; GeneralPage.swift (learned words, phrases, "Learn my phrases");
- *                         AboutMePage.swift (the name and the About me details);
+ *                         AboutMePage.swift (the name and the About me details); RewritePreset.swift (rewrite presets);
  *                         Preferences.swift (blockedApps, blockedSites, other settings); SettingsNavigation.swift
  *                         (pages); ModelsPage.swift
  *   Online                README "Privacy" and "Install"; ModelCatalog.swift (Hugging Face); Info.plist (Sparkle feed);
@@ -94,6 +94,10 @@ export function PrivacyPage() {
             "Settings → About me",
           ],
           ["Your text shortcuts. They are never sent to the model or learned from.", "Settings → Shortcuts"],
+          [
+            "Your rewrite presets: their names and prompts. A prompt goes to the model on your Mac when you pick the preset. Presets are never learned from, and the text you select is never saved.",
+            "Settings → Rewrite",
+          ],
           ["The writing style you picked for an app. Only the app and the style are stored.", "Settings → Style"],
           ["Statistics: counts and app names, never your text", "Settings → Statistics"],
           ["The apps and websites you switched Tabbit off for", "Settings → Blocklist"],

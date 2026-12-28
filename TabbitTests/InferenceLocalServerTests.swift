@@ -416,7 +416,7 @@ final class InferenceLocalServerTests: XCTestCase {
         let backend = LocalServerBackend(provider: .ollama, address: "", model: "llama3.2", transport: transport)
         try await backend.prepare()
         let session = RewriteSession(originalText: "send the file today", sourceAppName: "Mail", backend: { backend }, writerName: "")
-        session.choose(.professional)
+        session.choose(.tone(.professional))
         let deadline = Date().addingTimeInterval(2)
         while session.result == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(session.result, "Could you send the file today?")

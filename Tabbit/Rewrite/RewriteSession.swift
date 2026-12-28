@@ -22,17 +22,27 @@ final class RewriteSession {
     let offeredLanguages: [WritingLanguage]
     /// Settings › Swiss spelling: a translation into German is written with ss, never ß.
     let swissSpelling: Bool
-    /// The language row shows instead of the tone chips.
+    /// The presets that show, in chip order, as they were when the panel opened. Fixed for the session like the
+    /// languages, so a preset saved meanwhile never moves the number keys.
+    let presets: [RewritePreset]
+    /// The language row shows instead of the preset chips.
     private(set) var isPickingLanguage = false
     private(set) var phase: Phase
     private(set) var lastInstruction: RewriteInstruction?
     /// Text of the "Describe a change…" field.
     var customInstruction = ""
-    /// Bumped when the instruction field should take keyboard focus (the user started typing in the panel).
+    /// Bumped when the instruction field should take keyboard focus (the user started typing in the panel, or is done
+    /// naming a preset).
     private(set) var instructionFocusRequest = 0
+    /// The preset being named from the instruction field ("Save as preset"); nil while the name row is closed.
+    private var presetDraft: RewritePresetEditing.Draft?
+    /// A preset was just saved: the panel says so for a moment.
+    private(set) var showsPresetSaved = false
 
     @ObservationIgnored private let backend: () -> CompletionBackend?
     @ObservationIgnored private let rememberLanguage: @MainActor (WritingLanguage) -> Void
+    @ObservationIgnored private let savedPresets: @MainActor () -> [RewritePreset]
+    @ObservationIgnored private let savePresets: @MainActor ([RewritePreset]) -> Void
     @ObservationIgnored private var generation: Task<Void, Never>?
     @ObservationIgnored private let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Rewrite")
 
@@ -42,6 +52,8 @@ final class RewriteSession {
     ///     offers all five.
     ///   - lastLanguage: the language translated into last time (`Preferences.translateLanguage`); its chip comes first.
     ///   - rememberLanguage: saves a chosen language for the next panel.
+    ///   - savedPresets: the user's whole list (`Preferences.rewritePresets`), hidden ones included.
+    ///   - savePresets: stores that list after "Save as preset".
     init(
         originalText: String,
         sourceAppName: String?,
@@ -51,6 +63,8 @@ final class RewriteSession {
         lastLanguage: WritingLanguage? = nil,
         swissSpelling: Bool = false,
         rememberLanguage: @escaping @MainActor (WritingLanguage) -> Void = { _ in },
+        savedPresets: @escaping @MainActor () -> [RewritePreset] = { RewritePreset.defaults },
+        savePresets: @escaping @MainActor ([RewritePreset]) -> Void = { _ in },
         phase: Phase = .choosing,
         lastInstruction: RewriteInstruction? = nil
     ) {
@@ -60,12 +74,16 @@ final class RewriteSession {
         self.offeredLanguages = RewriteTranslation.offeredLanguages(source: sourceLanguage, last: lastLanguage)
         self.swissSpelling = swissSpelling
         self.rememberLanguage = rememberLanguage
+        self.presets = savedPresets().filter { !$0.isHidden }
+        self.savedPresets = savedPresets
+        self.savePresets = savePresets
         self.backend = backend
         self.phase = phase
         self.lastInstruction = lastInstruction
     }
 
-    var activeTone: RewriteTone? { lastInstruction?.tone }
+    /// The chip the result showing came from, if it is one.
+    var activePreset: RewritePreset.ID? { lastInstruction?.presetID }
     /// The language of the translation showing, if it is one.
     var activeLanguage: WritingLanguage? { lastInstruction?.translation }
 
@@ -81,12 +99,15 @@ final class RewriteSession {
 
     // MARK: Actions
 
-    /// Runs a tone, with the text of the instruction field applied on top when there is any.
-    func choose(_ tone: RewriteTone) {
-        run(RewriteInstruction(tone: tone, custom: customInstruction))
+    /// Runs a preset, with the text of the instruction field applied on top when there is any. Translate shows its
+    /// languages instead.
+    func choose(_ id: RewritePreset.ID) {
+        guard let preset = presets.first(where: { $0.id == id }) else { return }
+        guard id != .translate else { return toggleLanguages() }
+        run(RewriteInstruction(preset: preset, custom: customInstruction))
     }
 
-    /// Shows the language row, or the tones again.
+    /// Shows the language row, or the presets again.
     func toggleLanguages() {
         isPickingLanguage.toggle()
     }
@@ -116,6 +137,63 @@ final class RewriteSession {
     func cancel() {
         generation?.cancel()
         generation = nil
+    }
+
+    // MARK: Save as preset
+
+    /// The instruction field holds something to save.
+    var canSaveAsPreset: Bool { !RewritePresetRules.cleanPrompt(customInstruction).isEmpty && !isNamingPreset && !showsPresetSaved }
+
+    var isNamingPreset: Bool { presetDraft != nil }
+
+    /// Text of the name field.
+    var presetName: String {
+        get { presetDraft?.name ?? "" }
+        set { presetDraft?.name = newValue }
+    }
+
+    /// What stands in the way of saving, as far as it is worth saying already.
+    var presetProblem: RewritePresetRules.Problem? {
+        presetToSave?.visibleProblems(in: savedPresets()).first
+    }
+
+    /// The prompt is only ever the instruction field's text, never the selection.
+    private var presetToSave: RewritePresetEditing.Draft? {
+        guard var draft = presetDraft else { return nil }
+        draft.prompt = customInstruction
+        return draft
+    }
+
+    func startNamingPreset() {
+        guard canSaveAsPreset else { return }
+        presetDraft = RewritePresetEditing.Draft()
+    }
+
+    func cancelNamingPreset() {
+        endNamingPreset()
+    }
+
+    /// Adds the instruction under the typed name at the end of the user's list. It shows the next time the panel opens.
+    func saveAsPreset() {
+        guard let draft = presetToSave else { return }
+        guard let saved = RewritePresetEditing.saving(draft, into: savedPresets()) else {
+            presetDraft?.triedToSave = true
+            return
+        }
+        savePresets(saved)
+        endNamingPreset()
+        showsPresetSaved = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            self?.showsPresetSaved = false
+        }
+    }
+
+    /// Closes the name row. The keyboard goes back to the instruction, or Return would replace the selection with an
+    /// older result instead of running the instruction.
+    private func endNamingPreset() {
+        presetDraft = nil
+        instructionFocusRequest += 1
     }
 
     // MARK: Generation

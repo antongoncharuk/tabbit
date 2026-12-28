@@ -15,8 +15,8 @@ final class RewritePanelController: NSObject, NSWindowDelegate {
     private var actions: RewritePanelActions = .inert
     private var keyMonitor: Any?
     private var firstResponderObservation: NSKeyValueObservation?
-    /// Set when typing outside the field moved focus into it; the caret then goes after the typed text.
-    private var placesCaretAtEndOnFocus = false
+    /// The session's last focus request before the latest key press, see `firstResponderChanged`.
+    private var settledFocusRequest = 0
     private var anchor: CGRect = .zero
     private var side: RewritePlacement.Side = .below
 
@@ -52,18 +52,26 @@ final class RewritePanelController: NSObject, NSWindowDelegate {
         self.panel = panel
 
         panel.makeKeyAndOrderFront(nil)
-        // Keep keyboard focus off the instruction field so number keys pick tones; typing still lands in it.
+        // Keep keyboard focus off the instruction field so number keys pick presets; typing still lands in it.
         panel.makeFirstResponder(nil)
-        firstResponderObservation = panel.observe(\.firstResponder) { [weak self] panel, _ in
-            MainActor.assumeIsolated { self?.firstResponderChanged(in: panel) }
-        }
+        followFirstResponder(of: panel, for: session)
         installKeyMonitor()
+    }
+
+    /// Internal for tests, which use a window of their own.
+    func followFirstResponder(of panel: NSWindow, for session: RewriteSession) {
+        settledFocusRequest = session.instructionFocusRequest
+        firstResponderObservation = panel.observe(\.firstResponder) { [weak self, weak session] panel, _ in
+            MainActor.assumeIsolated {
+                guard let session else { return }
+                self?.firstResponderChanged(in: panel, session: session)
+            }
+        }
     }
 
     func close() {
         removeKeyMonitor()
         firstResponderObservation = nil
-        placesCaretAtEndOnFocus = false
         guard let panel else { return }
         panel.delegate = nil
         panel.orderOut(nil)
@@ -95,11 +103,12 @@ final class RewritePanelController: NSObject, NSWindowDelegate {
 
     // MARK: Keyboard
 
-    /// AppKit selects the whole field when it takes focus, so the next key would replace what was just typed.
+    /// AppKit selects the whole field when it takes focus, so the next key would replace what was just typed. When the
+    /// session asked for the focus, the caret goes after the text instead. That holds until the next key, not just for
+    /// the first field: on Return the name field takes the focus once more before the instruction field gets it.
     /// The select-all happens after the responder changes, hence the extra turn of the run loop.
-    private func firstResponderChanged(in panel: NSWindow) {
-        guard placesCaretAtEndOnFocus, let editor = panel.firstResponder as? NSTextView else { return }
-        placesCaretAtEndOnFocus = false
+    private func firstResponderChanged(in panel: NSWindow, session: RewriteSession) {
+        guard settledFocusRequest != session.instructionFocusRequest, let editor = panel.firstResponder as? NSTextView else { return }
         DispatchQueue.main.async {
             editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
         }
@@ -120,26 +129,30 @@ final class RewritePanelController: NSObject, NSWindowDelegate {
     /// Returns true when the event was a panel shortcut and must not reach the responder chain.
     private func handle(_ event: NSEvent) -> Bool {
         guard let panel, let session, event.window === panel else { return false }
+        settledFocusRequest = session.instructionFocusRequest
         let command = RewriteKeyCommand.command(
             keyCode: event.keyCode,
             characters: event.characters,
             modifiers: event.modifierFlags,
+            isRepeat: event.isARepeat,
             isEditingText: panel.firstResponder is NSText,
             hasResult: session.result != nil,
             canRetry: session.lastInstruction != nil && !session.isStreaming,
+            isNaming: session.isNamingPreset,
+            presets: session.presets,
             languages: session.isPickingLanguage ? session.offeredLanguages : nil
         )
         switch command {
-        case .chooseTone(let tone): session.choose(tone)
+        case .choosePreset(let id): session.choose(id)
         case .toggleLanguages: session.toggleLanguages()
         case .chooseLanguage(let language): session.translate(into: language)
         case .replace: actions.replace()
         case .copy: actions.copy()
         case .retry: session.retry()
         case .close: actions.close()
-        case .typeInstruction(let characters):
-            placesCaretAtEndOnFocus = true
-            session.typeIntoInstruction(characters)
+        case .cancelNaming: session.cancelNamingPreset()
+        case .typeInstruction(let characters): session.typeIntoInstruction(characters)
+        case .ignore: break
         case nil: return false
         }
         return true
