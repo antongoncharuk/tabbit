@@ -174,4 +174,10 @@ struct TextRun {
     var after: String
 
     var isEmptyLine: Bool { before.isEmpty && after.isEmpty }
+
+    /// Whether the app says the caret is on an empty line that `estimate` is not on. The text before the caret reads the
+    /// same at the end of a line and on the empty line after it, so the remembered caret alone cannot tell them apart.
+    func rulesOut(_ estimate: CGRect) -> Bool {
+        isEmptyLine && !(frame.minY..<frame.maxY).contains(estimate.midY)
+    }
 }

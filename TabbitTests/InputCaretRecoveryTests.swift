@@ -31,6 +31,19 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertNil(run(field), "the editor itself")
     }
 
+    func testAnEmptyLineOverrulesACaretRememberedOnAnotherLine() {
+        // Chrome, measured: Down from the end of a paragraph (caret at 737, 372) to the empty line under it.
+        let empty = TextRun(frame: CGRect(x: 177, y: 391, width: 600, height: 18), before: "", after: "")
+        XCTAssertTrue(empty.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
+        XCTAssertTrue(empty.rulesOut(CGRect(x: 177, y: 410, width: 1, height: 18)), "a line further down")
+        // The first letter typed there: the remembered caret is on that line and further along it.
+        XCTAssertFalse(empty.rulesOut(CGRect(x: 186, y: 391, width: 1, height: 18)))
+        XCTAssertFalse(empty.rulesOut(CGRect(x: 186, y: 389, width: 1, height: 22)), "another height, same line")
+        // A piece with text says nothing about the line the caret is on.
+        let text = TextRun(frame: CGRect(x: 177, y: 391, width: 600, height: 18), before: "ab", after: "")
+        XCTAssertFalse(text.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
+    }
+
     func testACaretInAOneLinePieceIsAsFarAlongAsItsText() {
         let frame = CGRect(x: 49, y: 401, width: 200, height: 19)
         let end = run(frame, before: "lorem ipsum")

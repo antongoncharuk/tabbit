@@ -385,7 +385,8 @@ final class AXFocusReader: FocusReading {
     /// 1. `AXBoundsForRange` at, before and after the caret (exact; one to three calls, usually one).
     /// 2. Text markers (exact; WebKit, Chromium and Electron rich editors).
     /// 3. The caret's line, x measured from the line's start (approximate).
-    /// 4. The last exact caret moved by what was typed since (approximate).
+    /// 4. The last exact caret moved by what was typed since (approximate), unless the text marker is on an empty line
+    ///    somewhere else.
     /// 5. The piece of text the text marker is in, or the empty line (approximate).
     /// 6. The frame of a small field, only in apps that draw their own text or whose text geometry is switched off
     ///    (approximate). Large canvases get nothing rather than a far-off anchor, and other apps keep "no caret"
@@ -436,6 +437,7 @@ final class AXFocusReader: FocusReading {
 
         let measuringFont = Self.measuringFont(name: fontName, size: snapshot.fontSize ?? Self.defaultFontSize)
         let measure: (String) -> CGFloat = { TextMeasurer.width(of: $0, font: measuringFont) }
+        var run: TextRun?
         var runAnchor: CaretAnchor?
         if !probeHistory.shouldTry(.textMarker, in: element.raw, now: clock()) {
             notes.note(.marker, .paused)
@@ -451,7 +453,8 @@ final class AXFocusReader: FocusReading {
             if !found.hasMarkers {
                 notes.note(.marker, .miss(isTimedOut: found.isTimedOut, otherwise: hasTimeLeft() ? .unsupported : .outOfTime))
             }
-            if let run = found.run {
+            run = found.run
+            if let run {
                 runAnchor = resolver.runAnchor(run, measure: measure)
                 notes.note(.textRun, runAnchor == nil ? .unusable : .found(run.frame.size))
             }
@@ -507,7 +510,7 @@ final class AXFocusReader: FocusReading {
             element: element.raw, caret: window.caret,
             textBeforeCaret: text.before, textAfterCaret: text.after,
             fieldFrame: snapshot.fieldFrame, measure: measure),
-           resolver.isPlausible(rect, shape: .caret) {
+           resolver.isPlausible(rect, shape: .caret), run?.rulesOut(rect) != true {
             notes.note(.lastKnown, .found(rect.size))
             return CaretAnchor(rect: rect, source: .lastKnown)
         }
