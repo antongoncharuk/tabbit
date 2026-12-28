@@ -39,9 +39,20 @@ final class InputCaretRecoveryTests: XCTestCase {
         // The first letter typed there: the remembered caret is on that line and further along it.
         XCTAssertFalse(empty.rulesOut(CGRect(x: 186, y: 391, width: 1, height: 18)))
         XCTAssertFalse(empty.rulesOut(CGRect(x: 186, y: 389, width: 1, height: 22)), "another height, same line")
-        // A piece with text says nothing about the line the caret is on.
-        let text = TextRun(frame: CGRect(x: 177, y: 391, width: 600, height: 18), before: "ab", after: "")
-        XCTAssertFalse(text.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
+    }
+
+    func testTheFirstLettersOnANewLineStayOnIt() {
+        // Typed while the text geometry is off: the text reads as if it went on at the end of the line above.
+        let letter = TextRun(frame: CGRect(x: 177, y: 391, width: 9, height: 18), before: "a", after: "")
+        XCTAssertTrue(letter.rulesOut(CGRect(x: 746, y: 372, width: 1, height: 18)))
+        XCTAssertEqual(resolver().runAnchor(letter, measure: measure)?.rect.minX, 186)
+        // Typing on in the same line or the same wrapped paragraph keeps the remembered caret.
+        XCTAssertFalse(letter.rulesOut(CGRect(x: 186, y: 391, width: 1, height: 18)))
+        let paragraph = TextRun(frame: CGRect(x: 177, y: 354, width: 600, height: 37), before: "ab", after: "")
+        XCTAssertFalse(paragraph.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
+        // Not laid out yet: no reason to give the remembered caret up.
+        let pending = TextRun(frame: CGRect(x: 177, y: 391, width: 0, height: 0), before: "a", after: "")
+        XCTAssertFalse(pending.rulesOut(CGRect(x: 737, y: 372, width: 1, height: 18)))
     }
 
     func testACaretInAOneLinePieceIsAsFarAlongAsItsText() {

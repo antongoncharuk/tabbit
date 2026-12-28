@@ -385,8 +385,8 @@ final class AXFocusReader: FocusReading {
     /// 1. `AXBoundsForRange` at, before and after the caret (exact; one to three calls, usually one).
     /// 2. Text markers (exact; WebKit, Chromium and Electron rich editors).
     /// 3. The caret's line, x measured from the line's start (approximate).
-    /// 4. The last exact caret moved by what was typed since (approximate), unless the text marker is on an empty line
-    ///    somewhere else.
+    /// 4. The last exact caret moved by what was typed since (approximate), unless the piece of text
+    ///    the text marker is in is on another line.
     /// 5. The piece of text the text marker is in, or the empty line (approximate).
     /// 6. The frame of a small field, only in apps that draw their own text or whose text geometry is switched off
     ///    (approximate). Large canvases get nothing rather than a far-off anchor, and other apps keep "no caret"
