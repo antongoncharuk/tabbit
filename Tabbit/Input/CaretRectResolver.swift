@@ -152,7 +152,7 @@ struct CaretRectResolver {
         }
         let widthBefore = measure(run.before)
         let width = widthBefore + measure(run.after)
-        if isPlausible(run.frame, shape: .line), width > 0, !isWrapped(run.frame, textWidth: width) {
+        if isPlausible(run.frame, shape: .line), width > 0, !mayBeWrapped(run.frame) {
             return CaretAnchor(atX: run.frame.minX + run.frame.width * (widthBefore / width), line: run.frame, source: .line)
         }
         // Only the part of a scrolled editor that shows counts, so the piece has to lie inside the field.
@@ -161,11 +161,12 @@ struct CaretRectResolver {
         return CaretRectResolver(screens: screens, fieldFrame: run.frame).elementAnchor(lineHeight: lineHeight)
     }
 
-    /// Two lines of text at 100% zoom are as tall as one at 200%, but only wrapped text is about as wide, measured at
-    /// the unzoomed font size, as its frame. Without a font size, `maxUnknownFontLineHeight` decides.
-    private func isWrapped(_ frame: CGRect, textWidth: CGFloat) -> Bool {
+    /// Two lines of text at 100% zoom are as tall as one at 200%. The width does not tell them apart: a piece that starts
+    /// in the middle of a line and wraps has a frame far wider than its text, as a zoomed one has. So both count as
+    /// wrapped, and the suggestion goes under them. Without a font size, `maxUnknownFontLineHeight` decides.
+    private func mayBeWrapped(_ frame: CGRect) -> Bool {
         guard let fontSize, fontSize >= 8 else { return false }
-        return frame.height >= fontSize * 2 && textWidth >= frame.width * 0.8
+        return frame.height >= fontSize * 2
     }
 
     /// The whole frame of a small field (at most `maxElementFrameLines` lines of `lineHeight`), as the anchor

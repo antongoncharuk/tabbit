@@ -49,8 +49,10 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertEqual(run(frame, before: text),
                        CaretAnchor(rect: CGRect(x: 49, y: 346, width: 1, height: 37), source: .elementFrame))
         XCTAssertEqual(run(frame, before: text, fontSize: nil)?.source, .elementFrame)
-        // The same height at 200% zoom is one line: its text is only half as wide at the unzoomed size.
-        XCTAssertEqual(run(frame, before: String(repeating: "a", count: 33))?.source, .line)
+        // After bold text or a link a short piece can start late on one line and end early on the next: its frame is as
+        // wide as the editor. The end of the frame is far from the caret then.
+        XCTAssertEqual(run(CGRect(x: 49, y: 346, width: 600, height: 42), before: String(repeating: "a", count: 28)),
+                       CaretAnchor(rect: CGRect(x: 49, y: 346, width: 1, height: 42), source: .elementFrame))
         // Too tall to say where in it, or scrolled out of the editor.
         XCTAssertNil(run(CGRect(x: 49, y: 346, width: 592, height: 130), before: text))
         XCTAssertNil(run(CGRect(x: 49, y: 700, width: 592, height: 37), before: text))
