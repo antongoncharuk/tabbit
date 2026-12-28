@@ -28,7 +28,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: website-${{ github.ref }}
+  # By number for a pull request: once merged, its "closed" run has main as its ref and would cancel the production deploy.
+  group: website-${{ github.event.pull_request.number || github.ref }}
   # Never cut a production deploy in half; superseded PR runs can go.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
