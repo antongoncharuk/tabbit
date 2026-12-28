@@ -88,7 +88,9 @@ seconds later: the first request says no, every later one yes. Reading `AXManual
 stays false (seen in VS Code 1.151.1 on Electron 43).
 
 So Tabbit asks each running Electron app once and remembers it across its own restarts (`AskedElectronApps`: process
-number and start time, no names). If the app's text boxes go missing later, it is asked again.
+number and start time, no names). An app that was too busy to answer is not remembered. If the app's text boxes go
+missing later, it is asked again. In a plain text area that only shows once Tabbit has seen a text cursor there since it
+started; until then, quitting and reopening the app helps.
 
 The question can still show when:
 
