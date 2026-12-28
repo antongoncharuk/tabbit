@@ -215,6 +215,12 @@ enum ClipboardAccess {
         return pasteboard.accessBehavior != .default && pasteboard.accessBehavior != .alwaysAllow
     }
 
+    /// The user turned reading off for Tabbit, so macOS refuses without an alert.
+    static func isDenied(_ pasteboard: NSPasteboard) -> Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        return pasteboard.accessBehavior == .alwaysDeny
+    }
+
     /// macOS may still have its one first alert to show.
     @MainActor
     static func isAskOpen(_ pasteboard: NSPasteboard) -> Bool {

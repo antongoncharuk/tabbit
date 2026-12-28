@@ -1,35 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Everything on a pasteboard at one moment, so it can be put back after we borrowed the pasteboard.
-struct RewritePasteboardSnapshot {
-    private let items: [[NSPasteboard.PasteboardType: Data]]
-
-    init(of pasteboard: NSPasteboard) {
-        items = (pasteboard.pasteboardItems ?? []).map { item in
-            var representations: [NSPasteboard.PasteboardType: Data] = [:]
-            for type in item.types {
-                representations[type] = item.data(forType: type)
-            }
-            return representations
-        }
-    }
-
-    func restore(to pasteboard: NSPasteboard) {
-        pasteboard.clearContents()
-        let restored = items.map { representations in
-            let item = NSPasteboardItem()
-            for (type, data) in representations {
-                item.setData(data, forType: type)
-            }
-            return item
-        }
-        if !restored.isEmpty {
-            pasteboard.writeObjects(restored)
-        }
-    }
-}
-
 /// Reads the selection of apps whose Accessibility tree does not expose it,
 /// by sending ⌘C and reading the pasteboard. The user's clipboard is restored afterwards.
 @MainActor
@@ -51,12 +22,12 @@ final class RewriteSelectionCopier {
         self.sendCopyCommand = sendCopyCommand
     }
 
-    /// The copied selection, or nil when the frontmost app copied nothing (no selection) within the timeout.
+    /// The copied selection, or nil when the frontmost app copied nothing (no selection) within the timeout, or
+    /// when macOS does not let Tabbit read the clipboard.
     func copySelection() async -> String? {
-        ClipboardContext.willBorrow(pasteboard)
+        guard let loan = PasteboardLoan.take(pasteboard) else { return nil }
         ClipboardContext.copyingSelection = true
         defer { ClipboardContext.copyingSelection = false }
-        let saved = RewritePasteboardSnapshot(of: pasteboard)
         let changeCountBefore = pasteboard.changeCount
         sendCopyCommand()
 
@@ -66,12 +37,13 @@ final class RewriteSelectionCopier {
         }
         guard pasteboard.changeCount != changeCountBefore else {
             ClipboardContext.mayChangeLate(pasteboard)
+            // A paste just before this one left its text there, and its own timer is off.
+            if loan.holdsOwnText { loan.giveBack(after: AXTextInserter.pasteboardRestoreDelay) }
             return nil
         }
 
         let copied = pasteboard.string(forType: .string)
-        saved.restore(to: pasteboard)
-        ClipboardContext.didRestore(pasteboard)
+        loan.giveBack()
         return copied
     }
 

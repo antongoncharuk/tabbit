@@ -3,15 +3,23 @@ import AppKit
 /// Every item and every type on a pasteboard, so a temporary paste can put the user's clipboard back exactly.
 struct PasteboardSnapshot {
     let items: [[NSPasteboard.PasteboardType: Data]]
+    /// False when there is something on the pasteboard that Tabbit was not given, as after "Don't Allow" in macOS's
+    /// alert. Restoring would then leave the user with an empty clipboard. An empty text still has data, of 0 bytes.
+    let isReadable: Bool
 
-    init(of pasteboard: NSPasteboard) {
+    /// `isDenied`: macOS refuses every read, so a pasteboard that looks empty may not be.
+    init(of pasteboard: NSPasteboard, isDenied: Bool = false) {
+        var isReadable = true
         items = (pasteboard.pasteboardItems ?? []).map { item in
             var contents: [NSPasteboard.PasteboardType: Data] = [:]
             for type in item.types {
                 if let data = item.data(forType: type) { contents[type] = data }
             }
+            if contents.isEmpty, !item.types.isEmpty { isReadable = false }
             return contents
         }
+        if items.isEmpty, isDenied || pasteboard.types?.isEmpty == false { isReadable = false }
+        self.isReadable = isReadable
     }
 
     func restore(to pasteboard: NSPasteboard) {
