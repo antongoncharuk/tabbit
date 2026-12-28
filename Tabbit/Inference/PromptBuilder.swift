@@ -212,7 +212,7 @@ struct PromptBuilder {
     }
 
     /// Cuts at a word boundary and marks the cut with an ellipsis.
-    private static func truncated(_ text: String, to maxCharacters: Int) -> String {
+    static func truncated(_ text: String, to maxCharacters: Int) -> String {
         guard text.count > maxCharacters else { return text }
         let hardCut = text.prefix(maxCharacters)
         let cut = hardCut.lastIndex(where: \.isWhitespace).map { hardCut[..<$0] } ?? hardCut

@@ -47,6 +47,8 @@ struct GeneralPage: View {
                         subtitle: "In browsers and web apps, read the text around the field (the post or thread you are replying to) through Accessibility. Stays on your Mac.",
                         isOn: $preferences.useWebPageContext)
                     CardDivider()
+                    ClipboardContextRow(isOn: $preferences.useClipboardContext)
+                    CardDivider()
                     SettingsToggleRow(
                         title: "Fix typos",
                         subtitle: "When the word before the caret looks misspelled, show the fix right after it. Tab applies it.",
@@ -205,6 +207,44 @@ private struct ScreenContextRow: View {
         .refreshesPermissions()
         // Another page: the helper card this row asked for has nothing left to point at.
         .onDisappear { PermissionDragHelper.shared.ownerLeft(.settingsGeneral) }
+    }
+}
+
+private struct ClipboardContextRow: View {
+    @Binding var isOn: Bool
+    @State private var needsPermission = ClipboardAccess.needsPermission()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsToggleRow(
+                title: "Use recent clipboard text",
+                subtitle: "Use the latest text you copy for up to five minutes. Copied secrets can appear in suggestions. Tabbit keeps no clipboard history.",
+                isOn: $isOn)
+            if isOn && needsPermission {
+                HStack {
+                    Text("macOS doesn't let \(Brand.name) read what you copy yet. Allow it in System Settings › Privacy & Security › Paste from Other Apps.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.highlight)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Open Settings") { NSWorkspace.shared.open(ClipboardAccess.settingsURL) }
+                        .buttonStyle(.soft)
+                }
+                .padding(.horizontal, Theme.rowHorizontalPadding)
+                .padding(.bottom, Theme.rowVerticalPadding)
+            }
+        }
+        .onChange(of: isOn) {
+            guard isOn else { return }
+            Task { await ClipboardAccess.askIfNeeded() }
+        }
+        // macOS does not say when the answer changes in System Settings.
+        .task {
+            while !Task.isCancelled {
+                needsPermission = ClipboardAccess.needsPermission()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 }
 

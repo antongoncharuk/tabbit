@@ -101,7 +101,7 @@ Tabbit is a free, open-source AI autocomplete for Mac. Press <kbd>Tab</kbd> to t
 - **A writing style per app.** Casual in Messages and WhatsApp, Professional in Mail and Outlook, Short in Slack and Teams. Change any app in Settings → Style.
 - **Writes in five languages.** English, German, French, Italian and Spanish: Tabbit notices which one you are writing in each text field and suggests in the same language. Swiss spelling (ss instead of ß) is on by default on Swiss Macs.
 - **Your month with Tabbit.** See how many words Tabbit wrote for you this month and about how much time that saved, then share it as a picture.
-- **Optional context.** Let Tabbit read the window title, the web page you are on, or the text on screen, so suggestions fit what you are working on. Screen text is read in memory and never saved.
+- **Optional context.** Let Tabbit read the window title, the web page you are on, or the text on screen, so suggestions fit what you are working on. Text you copied in the last five minutes can help too, if you turn that on. Screen text and copied text are read in memory and never saved.
 - **Blocklist.** Turn Tabbit off for specific apps or websites. Terminals are off by default.
 - **Menu bar controls.** Pause for a while, turn off for this app, this website or everywhere, report an app where it doesn't work, check for updates. It also shows how many words Tabbit wrote for you today.
 - **Shortcuts actions.** Pause, resume, rewrite, translate and more from the Shortcuts app, Spotlight or Siri.
@@ -159,6 +159,7 @@ Tabbit is built so your writing stays yours.
 - **Only what it learns is kept.** Statistics are counts and app names. The text it keeps is what you give it: your name, the words and phrases Tabbit has learned or you added, your text shortcuts, your rewrite presets, the details you enter in Settings → About me and your settings, stored on this Mac. The About me details are never sent to the model. Once you accept one, it is part of your text like anything you type. Phrase learning is your choice, and you can see and delete everything in Settings → General, Settings → Shortcuts and Settings → Rewrite. Your list of shortcuts is never sent to the model or learned from. Once a shortcut is expanded, the text is part of your field like anything else you write. A rewrite preset's prompt goes to the model on your Mac when you pick it; presets are never learned from, and the text you select is never saved.
 - **Settings are just settings.** The writing style you pick for an app stores the app and the style, nothing else. The language you write in is worked out on your Mac and never saved.
 - **Sensitive fields are skipped.** Password fields and one-time-code fields are never read.
+- **Copied text is off by default.** Turn on Settings → General → Use recent clipboard text, and the start of what you copied in the last five minutes goes to the model as a hint. It is read in memory and never saved.
 - **No account, no analytics, no tracking.**
 - **Reports are yours to send.** The "Not working here?" report holds versions, the app's name and yes/no checks, never your text. Tabbit sends nothing: you copy it, or open it as a GitHub issue in your browser and edit it before you submit.
 - **Network is used for two things only:** downloading the model you pick, and checking for app updates.
@@ -248,7 +249,7 @@ flowchart LR
     subgraph mac["Everything stays on your Mac"]
         direction LR
         input["<b>Input</b><br/>event tap, Accessibility"] --> engine
-        context["<b>Context</b><br/>window, web page, screen"] -.-> engine
+        context["<b>Context</b><br/>window, web page, screen,<br/>copied text (opt-in)"] -.-> engine
         intents["<b>Intents</b><br/>Shortcuts actions"] --> engine
         engine["<b>Engine</b><br/>debounce, typos, words and phrases"] <--> inference["<b>Inference</b><br/>llama.cpp, Apple Intelligence,<br/>or Ollama / LM Studio on this Mac"]
         rewrite["<b>Rewrite</b><br/>tones panel"] --> inference
@@ -274,7 +275,7 @@ Settings, the menu bar menu and onboarding live in `UI/` and talk to the rest th
 | `Overlay/` | Ghost text, mascot badge, Tab chip, mid-line bubble, typo diff |
 | `Inference/` | llama.cpp, Apple Intelligence and local server (Ollama, LM Studio) backends, prompts, model downloads |
 | `Engine/` | The suggestion loop: debounce, gating, streaming, accept and undo, typos, vocabulary and phrases |
-| `Context/` | Window title, web page text, on-screen text |
+| `Context/` | Window title, web page text, on-screen text, recently copied text (opt-in) |
 | `Rewrite/` | The ⌥` rewrite panel, tones and presets |
 | `Stats/` | Counts-only statistics |
 | `Intents/` | Shortcuts actions |

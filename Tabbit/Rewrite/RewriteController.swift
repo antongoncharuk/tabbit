@@ -233,6 +233,7 @@ final class RewriteController {
     private func writeToPasteboard(_ text: String) {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+        ClipboardContext.didReplace(pasteboard)
     }
 
     private func caretAnchor(in field: FieldSnapshot) -> CGRect? {

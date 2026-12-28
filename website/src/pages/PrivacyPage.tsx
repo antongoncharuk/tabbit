@@ -6,7 +6,9 @@
  *                         Settings → General "Use the web page" / "Use what's on screen" (GeneralPage.swift; both on by
  *                         default in Preferences.swift, screen text only with Screen Recording); the page's host
  *                         (AXFocusReader.swift kAXURLAttribute → host only; Preferences.isBlocked(host:),
- *                         WritingStyleResolver sites, ContextAssembler "Page:")
+ *                         WritingStyleResolver sites, ContextAssembler "Page:");
+ *                         Settings → General "Use recent clipboard text" (off by default in Preferences.swift;
+ *                         Tabbit/Context/ClipboardContext.swift: five minutes, 300 characters, what is skipped)
  *   Inserting             Tabbit/Input/AXTextInserter.swift and InsertionPolicy.swift (Accessibility edit, typed key
  *                         events, or ⌘V with the clipboard saved, marked transient and restored after 0.5 s);
  *                         Tabbit/Rewrite/RewriteSelectionCopier.swift (⌘C when an app doesn't expose the selection)
@@ -54,6 +56,12 @@ export function PrivacyPage() {
         <li>
           The text in the window you are writing in, but only if you allow Screen Recording for Tabbit. It is read on your Mac with on-device text
           recognition, kept in memory and never saved. Turn it off in Settings → General → Use what&rsquo;s on screen.
+        </li>
+        <li>
+          Text you copied in the last five minutes, but only if you turn on Settings → General → Use recent clipboard text. It is off by default. The
+          start of it, up to about 300 characters, goes to the model as a hint. Tabbit keeps no clipboard history. It skips files, anything a password
+          manager marks as secret, copies made in an app on your blocklist, and a password, code or link copied on its own. It can&rsquo;t spot a secret
+          inside a longer text, or tell which website a copy came from, so a copied secret can show up in a suggestion.
         </li>
       </ul>
       <p>All of this is held in memory while you write, and let go.</p>

@@ -998,8 +998,16 @@ final class CompletionEngine {
     }
 
     private func contextIfEnabled(for field: FieldSnapshot) async -> String? {
-        guard let contextCache, preferences.useScreenContext || preferences.useWebPageContext else { return nil }
-        return await contextCache.context(for: field)
+        var context: String?
+        if preferences.useScreenContext || preferences.useWebPageContext {
+            context = await contextCache?.context(for: field)
+        }
+        // Keep copied text out of the field cache so changing the clipboard or switching it off takes effect immediately.
+        guard !Task.isCancelled, let clipboard = preferences.clipboardContext,
+              RequestGate.eligibility(of: field, preferences: preferences) == nil,
+              let excerpt = await clipboard.excerpt(), preferences.clipboardContext === clipboard
+        else { return context }
+        return [excerpt, context].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// Shows the first useful text, unless the field changed while the model was thinking.

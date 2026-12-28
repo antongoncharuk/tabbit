@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// All user settings, persisted in UserDefaults. Observable, main-actor only.
@@ -15,6 +15,7 @@ final class Preferences {
         // Four: the model's confidence decides the real length within the cap. A length the user saved is kept.
         suggestionLength = defaults.object(forKey: Keys.suggestionLength) as? Int ?? 4
         triggerDelayMs = defaults.object(forKey: Keys.triggerDelayMs) as? Int ?? 0
+        useClipboardContext = defaults.bool(forKey: Keys.useClipboardContext)
         useScreenContext = defaults.object(forKey: Keys.useScreenContext) as? Bool ?? true
         useWebPageContext = defaults.object(forKey: Keys.useWebPageContext) as? Bool ?? true
         fixTypos = defaults.object(forKey: Keys.fixTypos) as? Bool ?? true
@@ -53,6 +54,7 @@ final class Preferences {
         acceptWithArrowKeys = defaults.object(forKey: Keys.acceptWithArrowKeys) as? Bool ?? true
         textShortcuts = TextShortcutRules.sanitized(Self.decode([TextShortcut].self, defaults.data(forKey: Keys.textShortcuts)) ?? [])
         rewritePresets = RewritePresetRules.decoded(defaults.data(forKey: Keys.rewritePresets))
+        if useClipboardContext { clipboardContext = makeClipboardContext() }
     }
 
     // MARK: General
@@ -62,6 +64,15 @@ final class Preferences {
     var suggestionLength: Int { didSet { defaults.set(suggestionLength, forKey: Keys.suggestionLength) } }
     /// Milliseconds after the last keystroke before suggesting, 0...1000.
     var triggerDelayMs: Int { didSet { defaults.set(triggerDelayMs, forKey: Keys.triggerDelayMs) } }
+    /// Text the user copied in the last five minutes may go into the prompt. Off by default.
+    var useClipboardContext: Bool {
+        didSet {
+            defaults.set(useClipboardContext, forKey: Keys.useClipboardContext)
+            clipboardContext = useClipboardContext ? makeClipboardContext() : nil
+        }
+    }
+    /// Only there while the switch is on: without it nothing watches or reads the clipboard.
+    @ObservationIgnored private(set) var clipboardContext: ClipboardContext?
     var useScreenContext: Bool { didSet { defaults.set(useScreenContext, forKey: Keys.useScreenContext) } }
     var useWebPageContext: Bool { didSet { defaults.set(useWebPageContext, forKey: Keys.useWebPageContext) } }
     var fixTypos: Bool { didSet { defaults.set(fixTypos, forKey: Keys.fixTypos) } }
@@ -291,6 +302,15 @@ final class Preferences {
         return blockedSites.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
+    /// Copies made in a blocked app or in a window of Tabbit's own (the rewrite panel) do not count.
+    private func makeClipboardContext() -> ClipboardContext {
+        ClipboardContext { [weak self] in
+            if NSApplication.shared.keyWindow != nil { return true }
+            guard let self, let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
+            return isBlocked(bundleID: bundleID)
+        }
+    }
+
     /// Restores the default keys and the arrow accepts. Only those: the user's name, the About me details and other
     /// settings stay.
     func resetKeyboard() {
@@ -323,6 +343,7 @@ final class Preferences {
         static let suggestionsEnabled = "suggestionsEnabled"
         static let suggestionLength = "suggestionLength"
         static let triggerDelayMs = "triggerDelayMs"
+        static let useClipboardContext = "useClipboardContext"
         static let useScreenContext = "useScreenContext"
         static let useWebPageContext = "useWebPageContext"
         static let fixTypos = "fixTypos"
