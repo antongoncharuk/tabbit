@@ -32,6 +32,11 @@ struct CaretTrace: Equatable {
         /// Not asked: the time for one read was used up.
         case outOfTime
         case unusable
+
+        /// A lookup that came back empty: because the app was too slow, or else for `reason`.
+        static func miss(isTimedOut: Bool, otherwise reason: Outcome) -> Outcome {
+            isTimedOut ? .noAnswer(AXError.cannotComplete.rawValue) : reason
+        }
     }
 
     private(set) var outcomes: [Lookup: Outcome] = [:]

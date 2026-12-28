@@ -153,6 +153,17 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertEqual(odd.summary, "range ?x? not a rect")
     }
 
+    func testAnAppThatIsTooSlowIsNotReportedAsUnsupported() {
+        var slow = CaretTrace()
+        slow.note(.marker, .miss(isTimedOut: true, otherwise: .unsupported))
+        slow.note(.line, .miss(isTimedOut: true, otherwise: .unusable))
+        XCTAssertEqual(slow.summary, "marker timed out; line timed out")
+        var other = CaretTrace()
+        other.note(.marker, .miss(isTimedOut: false, otherwise: .unsupported))
+        other.note(.line, .miss(isTimedOut: false, otherwise: .unusable))
+        XCTAssertEqual(other.summary, "marker not supported; line not usable")
+    }
+
     func testNoGeometryMeansEveryBoxIsEmpty() {
         func trace(marker: CGRect, character: CGRect) -> CaretTrace {
             var trace = CaretTrace()

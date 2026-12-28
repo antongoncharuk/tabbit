@@ -9,24 +9,37 @@ extension AXElement {
     /// they give no rect for the empty range at the caret.
     ///
     /// A line that does not hold the caret (a stale `AXInsertionPointLineNumber` right after Return) is
-    /// retried once with `AXLineForIndex`, then dropped.
-    func caretLine(caret: Int, previousCharacterIsNewline: Bool) -> (range: Range<Int>, bounds: CGRect)? {
+    /// retried once with `AXLineForIndex`, then dropped. `isTimedOut` is set when the app was too slow for a question.
+    func caretLine(
+        caret: Int, previousCharacterIsNewline: Bool, isTimedOut: inout Bool
+    ) -> (range: Range<Int>, bounds: CGRect)? {
+        var errors: [AXError] = []
+        defer { isTimedOut = errors.contains(.cannotComplete) }
+        func ask(_ attribute: String, _ parameter: CFTypeRef) -> CFTypeRef? {
+            let answer = answer(attribute, parameter: parameter)
+            errors.append(answer.error)
+            return answer.value
+        }
         func range(ofLine line: Int?) -> Range<Int>? {
             guard let line, line >= 0,
-                  let range = AXCast.range(parameterized(kAXRangeForLineParameterizedAttribute, parameter: line as CFNumber)),
+                  let range = AXCast.range(ask(kAXRangeForLineParameterizedAttribute, line as CFNumber)),
                   Self.line(range, holdsCaret: caret, previousCharacterIsNewline: previousCharacterIsNewline)
             else { return nil }
             return range
         }
         func lineForIndex() -> Int? {
-            AXCast.int(parameterized(kAXLineForIndexParameterizedAttribute, parameter: caret as CFNumber))
+            AXCast.int(ask(kAXLineForIndexParameterizedAttribute, caret as CFNumber))
         }
-        let insertionLine = AXCast.int(value(kAXInsertionPointLineNumberAttribute))
+        let insertionPoint = answer(kAXInsertionPointLineNumberAttribute)
+        errors.append(insertionPoint.error)
+        let insertionLine = AXCast.int(insertionPoint.value)
         let found = insertionLine != nil
             ? range(ofLine: insertionLine) ?? range(ofLine: lineForIndex())
             : range(ofLine: lineForIndex())
-        guard let found, let bounds = bounds(for: found) else { return nil }
-        return (found, bounds)
+        guard let found else { return nil }
+        let box = boundsAnswer(for: found)
+        errors.append(box.error)
+        return box.rect.map { (found, $0) }
     }
 
     /// True when the caret is on the line of `range`: inside it or at its end, but not just past a line break
@@ -56,7 +69,8 @@ extension AXElement {
         var current: AXElement? = self
         for depth in 0..<max(maxDepth, 1) {
             guard let element = current, depth == 0 || hasTimeLeft() else { return TextMarkerAnswer() }
-            let attributes = element.values([AXExtraAttribute.selectedTextMarkerRange, kAXRoleAttribute, kAXParentAttribute])
+            let (attributes, error) = element.answers([AXExtraAttribute.selectedTextMarkerRange, kAXRoleAttribute, kAXParentAttribute])
+            if error == .cannotComplete { return TextMarkerAnswer(isTimedOut: true) }
             if let raw = attributes[AXExtraAttribute.selectedTextMarkerRange],
                CFGetTypeID(raw) == AXTextMarkerRangeGetTypeID() {
                 return element.caret(inMarkerRange: unsafeDowncast(raw, to: AXTextMarkerRange.self), field: self,
@@ -147,6 +161,8 @@ struct TextMarkerAnswer {
     var rect: CGRect?
     /// Tells an app without text markers from one that has them and only gave no usable caret this time.
     var hasMarkers = false
+    /// The app was too slow to say whether it has text markers.
+    var isTimedOut = false
     /// Without an exact caret: the piece of text the caret is in.
     var run: TextRun?
 }

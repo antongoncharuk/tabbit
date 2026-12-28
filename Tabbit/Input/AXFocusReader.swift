@@ -448,7 +448,9 @@ final class AXFocusReader: FocusReading {
                     notes.note(isCaret ? .marker : .markerCharacter, rect: rect, error: error,
                                shape: isCaret ? .caret : .character, resolver: resolver)
                 })
-            if !found.hasMarkers { notes.note(.marker, hasTimeLeft() ? .unsupported : .outOfTime) }
+            if !found.hasMarkers {
+                notes.note(.marker, .miss(isTimedOut: found.isTimedOut, otherwise: hasTimeLeft() ? .unsupported : .outOfTime))
+            }
             if let run = found.run {
                 runAnchor = resolver.runAnchor(run, measure: measure)
                 notes.note(.textRun, runAnchor == nil ? .unusable : .found(run.frame.size))
@@ -479,7 +481,10 @@ final class AXFocusReader: FocusReading {
             notes.note(.line, .paused)
         } else {
             var anchor: CaretAnchor?
-            if let line = element.caretLine(caret: window.caret, previousCharacterIsNewline: text.before.last?.isNewline ?? false) {
+            var isTimedOut = false
+            let line = element.caretLine(
+                caret: window.caret, previousCharacterIsNewline: text.before.last?.isNewline ?? false, isTimedOut: &isTimedOut)
+            if let line {
                 let measured = Self.measureLine(
                     before: Self.lineText(before: text.before, lineStart: line.range.lowerBound, caret: window.caret),
                     after: Self.lineText(after: text.after, caret: window.caret, lineEnd: line.range.upperBound),
@@ -492,7 +497,8 @@ final class AXFocusReader: FocusReading {
                         caretAtLineEnd: snapshot.isCaretAtLineEnd)
                 }
             }
-            notes.note(.line, anchor.map { .found($0.rect.size) } ?? .unusable)
+            notes.note(.line, anchor.map { .found($0.rect.size) }
+                ?? .miss(isTimedOut: line == nil && isTimedOut, otherwise: .unusable))
             probeHistory.record(.line, succeeded: anchor != nil, in: element.raw, now: clock())
             if let anchor { return anchor }
         }

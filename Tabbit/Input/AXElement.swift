@@ -38,28 +38,34 @@ struct AXElement {
 
     // MARK: Plain attributes
 
-    func value(_ attribute: String) -> CFTypeRef? {
+    func value(_ attribute: String) -> CFTypeRef? { answer(attribute).value }
+
+    /// The value and how the call ended, for the caret lookups that report why they failed.
+    func answer(_ attribute: String) -> (value: CFTypeRef?, error: AXError) {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(raw, attribute as CFString, &value) == .success else { return nil }
-        return value
+        let error = AXUIElementCopyAttributeValue(raw, attribute as CFString, &value)
+        return (error == .success ? value : nil, error)
     }
 
     func string(_ attribute: String) -> String? { AXCast.string(value(attribute)) }
     func element(_ attribute: String) -> AXElement? { AXCast.element(value(attribute)) }
 
     /// Reads several attributes in one IPC round trip. Missing or failing attributes are left out.
-    func values(_ attributes: [String]) -> [String: CFTypeRef] {
+    func values(_ attributes: [String]) -> [String: CFTypeRef] { answers(attributes).values }
+
+    /// The same, and how the call as a whole ended.
+    func answers(_ attributes: [String]) -> (values: [String: CFTypeRef], error: AXError) {
         var array: CFArray?
         let status = AXUIElementCopyMultipleAttributeValues(
             raw, attributes as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &array)
         guard status == .success, let results = array as [AnyObject]?, results.count == attributes.count else {
-            return [:]
+            return ([:], status)
         }
         var map: [String: CFTypeRef] = [:]
         for (attribute, result) in zip(attributes, results) where !AXCast.isError(result) {
             map[attribute] = result
         }
-        return map
+        return (map, status)
     }
 
     func isSettable(_ attribute: String) -> Bool {
