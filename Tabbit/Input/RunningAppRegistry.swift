@@ -56,9 +56,10 @@ final class RunningAppRegistry {
     ///
     /// - Parameter isMissing: The app has a field's text but no geometry for it (`AXFocusReader.isGeometryOff`).
     func enableWebAccessibilityIfNeeded(pid: pid_t, isMissing: Bool = false) {
-        guard family(for: pid) != .native else { return }
+        let family = family(for: pid)
+        guard family != .native else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard webRequests.shouldAsk(pid, isMissing: isMissing, now: now) else { return }
+        guard webRequests.shouldAsk(pid, family: family, isMissing: isMissing, now: now) else { return }
         let app = AXElement.application(pid)
         var answers = [app.set(AXExtraAttribute.manualAccessibility, to: kCFBooleanTrue)]
         if answers[0] != .success {

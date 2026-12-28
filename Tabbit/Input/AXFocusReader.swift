@@ -453,7 +453,9 @@ final class AXFocusReader: FocusReading {
                 runAnchor = resolver.runAnchor(run, measure: measure)
                 notes.note(.textRun, runAnchor == nil ? .unusable : .found(run.frame.size))
             }
-            if notes.hasNoGeometry, isGeometryOff(in: element, run: found.run) {
+            if notes.hasNoGeometry, Self.isGeometryOff(
+                family: apps.family(for: webAppPID), run: found.run,
+                hadCaret: elementWithGeometry.map { CFEqual($0, element.raw) } ?? false) {
                 elementWithoutGeometry = element.raw
                 apps.enableWebAccessibilityIfNeeded(pid: webAppPID, isMissing: true)
             }
@@ -518,13 +520,13 @@ final class AXFocusReader: FocusReading {
     /// switched off, rather than to one that never has any (a code editor's hidden input). Asking an Electron app
     /// again while it is on tells it that a screen reader runs, and VS Code changes how it works then. So it
     /// takes proof there: a piece of text that is laid out but has no boxes, or a caret this element gave before.
-    private func isGeometryOff(in element: AXElement, run: TextRun?) -> Bool {
-        switch apps.family(for: webAppPID) {
+    nonisolated static func isGeometryOff(family: AppFamily, run: TextRun?, hadCaret: Bool) -> Bool {
+        switch family {
         case .native: return false
         case .chromiumBrowser: return true
         case .electron:
             if let run, !run.isEmptyLine, run.frame.height > 0 { return true }
-            return elementWithGeometry.map { CFEqual($0, element.raw) } ?? false
+            return hadCaret
         }
     }
 

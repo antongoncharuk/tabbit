@@ -68,12 +68,12 @@ final class InputCaretRecoveryTests: XCTestCase {
 
     func testAnAppIsAskedOnceWhileNothingIsMissing() {
         var requests = WebAccessibilityRequests()
-        XCTAssertTrue(requests.shouldAsk(7, isMissing: false, now: 100))
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 100))
         requests.didAsk(7, isLost: false, now: 100)
-        XCTAssertFalse(requests.shouldAsk(7, isMissing: false, now: 10_000))
-        XCTAssertTrue(requests.shouldAsk(8, isMissing: false, now: 100), "per process")
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 10_000))
+        XCTAssertTrue(requests.shouldAsk(8, family: .chromiumBrowser, isMissing: false, now: 100), "per process")
         requests.forget(7)
-        XCTAssertTrue(requests.shouldAsk(7, isMissing: false, now: 101))
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 101))
     }
 
     /// Chromium starts its two seconds over with every request, so asking on each keystroke would never switch it on.
@@ -81,26 +81,51 @@ final class InputCaretRecoveryTests: XCTestCase {
         var requests = WebAccessibilityRequests()
         requests.didAsk(7, isLost: false, now: 100)
         XCTAssertTrue(requests.isSwitchingOn(7, now: 102))
-        XCTAssertFalse(requests.shouldAsk(7, isMissing: true, now: 102))
-        XCTAssertTrue(requests.shouldAsk(7, isMissing: true, now: 105))
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: true, now: 102))
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: true, now: 105))
         XCTAssertFalse(requests.isSwitchingOn(7, now: 105))
         requests.didAsk(7, isLost: false, now: 105)
-        XCTAssertFalse(requests.shouldAsk(7, isMissing: true, now: 114))
-        XCTAssertTrue(requests.shouldAsk(7, isMissing: true, now: 115), "the gap doubles while it does not help")
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: true, now: 114))
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: true, now: 115), "the gap doubles while it does not help")
         XCTAssertEqual(requests.requests[7]?.count, 2)
         for _ in 0..<20 { requests.didAsk(7, isLost: false, now: 200) }
         XCTAssertEqual(requests.requests[7]?.gap, WebAccessibilityRequests.longestGap)
         requests.didWork(7)
-        XCTAssertTrue(requests.shouldAsk(7, isMissing: true, now: 205), "a caret in between starts over")
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: true, now: 205), "a caret in between starts over")
     }
 
     func testARequestTheAppWasTooBusyForIsRepeated() {
         var requests = WebAccessibilityRequests()
         requests.didAsk(7, isLost: true, now: 100)
-        XCTAssertFalse(requests.shouldAsk(7, isMissing: false, now: 101))
-        XCTAssertTrue(requests.shouldAsk(7, isMissing: false, now: 105))
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 101))
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 105))
         requests.didAsk(7, isLost: false, now: 105)
-        XCTAssertFalse(requests.shouldAsk(7, isMissing: false, now: 1000))
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 1000))
+
+        requests.didAsk(7, isLost: true, now: 2000)
+        requests.didWork(7)
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 3000), "a caret shows it was taken")
+    }
+
+    /// VS Code switches to its screen reader mode when it is asked while its accessibility is already on.
+    func testAnElectronAppIsNotAskedAgainWithoutProof() {
+        var requests = WebAccessibilityRequests()
+        XCTAssertTrue(requests.shouldAsk(7, family: .electron, isMissing: false, now: 100))
+        requests.didAsk(7, isLost: true, now: 100)
+        XCTAssertFalse(requests.shouldAsk(7, family: .electron, isMissing: false, now: 1000), "it may have taken it late")
+        XCTAssertTrue(requests.shouldAsk(7, family: .electron, isMissing: true, now: 1000))
+
+        func isOff(_ family: AppFamily, _ run: TextRun? = nil, hadCaret: Bool = false) -> Bool {
+            AXFocusReader.isGeometryOff(family: family, run: run, hadCaret: hadCaret)
+        }
+        let box = CGRect(x: 49, y: 401, width: 200, height: 19)
+        XCTAssertFalse(isOff(.electron), "a code editor's hidden input never has boxes")
+        XCTAssertFalse(isOff(.electron, TextRun(frame: box, before: "", after: "")))
+        XCTAssertFalse(isOff(.electron, TextRun(frame: CGRect(x: 49, y: 401, width: 0, height: 0), before: "ab", after: "")))
+        XCTAssertTrue(isOff(.electron, TextRun(frame: box, before: "ab", after: "")))
+        XCTAssertTrue(isOff(.electron, hadCaret: true))
+        XCTAssertTrue(isOff(.chromiumBrowser))
+        XCTAssertFalse(isOff(.native, TextRun(frame: box, before: "ab", after: ""), hadCaret: true))
     }
 
     // MARK: Trace

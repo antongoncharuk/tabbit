@@ -18,16 +18,19 @@ struct WebAccessibilityRequests {
         var askedAt: TimeInterval
         var count = 1
         var gap = WebAccessibilityRequests.firstGap
-        /// The app was too busy to take the request.
+        /// The app did not answer in time. It may still act on the request once it is free.
         var isLost = false
     }
 
     private(set) var requests: [pid_t: Request] = [:]
 
+    /// A lost request alone is repeated in Chromium browsers only. An Electron app probably took it late, and tells its
+    /// page that a screen reader runs when it is asked while already on, so there it takes `isMissing`.
+    ///
     /// - Parameter isMissing: The app shows that its text geometry is switched off.
-    func shouldAsk(_ pid: pid_t, isMissing: Bool, now: TimeInterval) -> Bool {
+    func shouldAsk(_ pid: pid_t, family: AppFamily, isMissing: Bool, now: TimeInterval) -> Bool {
         guard let request = requests[pid] else { return true }
-        return (isMissing || request.isLost) && now >= request.askedAt + request.gap
+        return (isMissing || (request.isLost && family == .chromiumBrowser)) && now >= request.askedAt + request.gap
     }
 
     mutating func didAsk(_ pid: pid_t, isLost: Bool, now: TimeInterval) {
@@ -38,9 +41,10 @@ struct WebAccessibilityRequests {
         requests[pid] = Request(askedAt: now, count: last.count + 1, gap: min(last.gap * 2, Self.longestGap), isLost: isLost)
     }
 
-    /// The app gave a caret: a later loss is answered without delay again.
+    /// The app gave a caret, so it took the last request: a later loss is answered without delay again.
     mutating func didWork(_ pid: pid_t) {
         requests[pid]?.gap = Self.firstGap
+        requests[pid]?.isLost = false
     }
 
     /// The app may still be switching on, so a miss says nothing yet.
