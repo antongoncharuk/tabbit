@@ -11,6 +11,27 @@ draws its text, so Tabbit sorts every app into one of three **families**:
 
 Safari and Firefox are in the native family; Tabbit knows them as browsers by their bundle ID.
 
+### When a web app gives no caret
+
+Chromium's accessibility is one switch for the whole app, and any program can turn it off again (some window managers and
+dictation tools do). Then the field still gives its text and selection, but every character's box is 0x0. Tabbit
+switches it on once per app, and again when it sees that: at most every 5 seconds, less often when it does not help. It
+takes Chromium 2 to 3 seconds to come back. Until then a short line, paragraph or field gets the bubble under it, and a tall
+plain text box gets nothing.
+
+An empty line in a rich editor has no caret box either, only one as wide as the line. The caret is then at its start.
+
+The **Caret lookups** line of the "Not working here?" report shows which it was:
+
+| Report | Meaning |
+|---|---|
+| `marker 0x0 no height` | The app has the text but no boxes for it: its text accessibility is off. |
+| `marker 600x18 too wide` | An empty line, or the caret is beside a mention or a picture. |
+| `timed out`, `out of time` | The app was too slow to answer. |
+| `off screen`, `outside field` | The caret is scrolled out of view. |
+
+**Web accessibility** says how often the app was asked, when last, and its answers. Chrome's -25205 and -25208 are normal.
+
 ## Apps
 
 Engine and family come from a read-only look at the apps installed on a test Mac (their `Contents/Frameworks` folder
@@ -78,5 +99,5 @@ What to note:
 - Anything odd: a slow field, a jumpy caret, a suggestion in a password field (should never happen).
 
 If something is off, use **Not working here?** from the Tabbit menu bar menu while you are still in that app. It
-makes a short report (versions, the app's family and a few yes/no checks, never your text) that you can copy or
+makes a short report (versions, the app's family, a few yes/no checks and how looking for the caret went, never your text) that you can copy or
 open as a GitHub issue. Then set the row's status above to "checked" or add what you saw.
