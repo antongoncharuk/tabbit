@@ -187,6 +187,10 @@ thread and for at most 100 ms, and is not kept, stored, logged or put in the che
 - Tabbit's own changes (`AXTextInserter.paste`, `RewriteSelectionCopier`, a copied rewrite) are reported to
   `ClipboardContext`: Tabbit's text never counts as a copy, and the user's keeps the rest of its five minutes. New
   code that writes to the general pasteboard has to do the same.
+- Pasting and copying a selection both go through `PasteboardLoan`, which saves the user's clipboard and puts it back.
+  While Tabbit's text is still there, the next one takes the same loan over instead of saving that text. When macOS
+  does not let Tabbit read the clipboard there is no loan: nothing is pasted or copied, because the user's clipboard
+  could not be put back.
 - A selection the app only copies after `RewriteSelectionCopier` gave up is not the user's copy either: changes in the
   next two seconds do not count (`ClipboardContext.lateCopyWindow`).
 - `NSPasteboard` is for the main thread only. It is one shared object per name, and AppKit crashes when a second thread
