@@ -166,8 +166,8 @@ final class InferenceContinuationFilterTests: XCTestCase {
     }
 
     func testALongerSuggestionLengthLooksPastOneUnsureWord() {
-        // What Gemma 4 E4B says after "so", with about its scores: only "try" is unsure.
-        let phrase: [(String, Float)] = [("you", 0.95), (" can", 0.95), (" try", 0.35), (" it", 0.95), (" out", 0.95), (" together", 0.95)]
+        // Only "try" is unsure.
+        let phrase: [(String, Float)] = [("you", 0.95), (" can", 0.95), (" try", 0.5), (" it", 0.95), (" out", 0.95), (" together", 0.95)]
         XCTAssertEqual(scored(phrase, request("I think ", maxWords: 4)), "you can")
         XCTAssertEqual(scored(phrase, request("I think ", maxWords: 8)), "you can try it out together")
         XCTAssertEqual(scored(phrase, request("I think ", maxWords: 10)), "you can try it out together")
@@ -185,9 +185,9 @@ final class InferenceContinuationFilterTests: XCTestCase {
     func testAnUnsureWordIsHeldBackUntilThePhraseIsSureAgain() {
         var filter = ContinuationFilter(request: request("I will ", maxWords: 8), scored: true)
         _ = filter.feed("send", score: score(0.95))
-        XCTAssertEqual(filter.feed(" you", score: score(0.45)).text, "send")
+        XCTAssertEqual(filter.feed(" you", score: score(0.5)).text, "send")
         XCTAssertEqual(filter.feed(" the", score: score(0.95)).text, "", "\"you\" is unsure")
-        XCTAssertEqual(filter.feed(" printed", score: score(0.95)).text, "", "not sure again yet")
+        XCTAssertEqual(filter.feed(" printed", score: score(0.95)).text, "", "not sure again until \"printed\" is complete")
         XCTAssertEqual(filter.feed(" handouts", score: score(0.95)).text, " you the printed")
     }
 
@@ -196,7 +196,7 @@ final class InferenceContinuationFilterTests: XCTestCase {
         func shown(_ length: Int) -> String {
             var filter = ContinuationFilter(request: request("It completes the ", maxWords: length), scored: true)
             var text = filter.feed("entire", score: score(0.95)).text
-            text += filter.feed(" sentence", score: score(0.43, margin: 0)).text
+            text += filter.feed(" sentence", score: score(0.48, margin: 0)).text
             text += filter.feed(".", score: score(0.95)).text
             return text + filter.finish().text
         }
@@ -205,10 +205,10 @@ final class InferenceContinuationFilterTests: XCTestCase {
     }
 
     func testTheTopSuggestionLengthFinishesTheSentence() {
-        // What Gemma 4 E4B says here, with its scores: 13 words and 84 characters, some of them unsure.
+        // 13 words and 84 characters, some of them unsure.
         let sentence: [(String, Float)] = [
-            ("proactive", 0.88), (" and", 0.59), (" schedule", 0.66), (" a", 0.83), (" dedicated", 0.45), (" training", 1), (" session", 1),
-            (" for", 0.59), (" the", 0.85), (" support", 0.97), (" team", 0.97), (" next", 0.52), (" week", 1), (".", 1), (" It", 0.4),
+            ("proactive", 0.88), (" and", 0.7), (" schedule", 0.7), (" a", 0.9), (" dedicated", 0.45), (" training", 1), (" session", 1),
+            (" for", 0.6), (" the", 0.85), (" support", 0.97), (" team", 0.97), (" next", 0.52), (" week", 1), (".", 1), (" It", 0.4),
         ]
         let prefix = "To reduce the risk, we need to be more "
         XCTAssertEqual(scored(sentence, request(prefix, maxWords: 4)), "proactive")
@@ -228,6 +228,17 @@ final class InferenceContinuationFilterTests: XCTestCase {
         XCTAssertEqual(scored(words, request("I think we should ", maxWords: 8)),
                        "schedule dedicated training sessions together afterwards please")
         XCTAssertEqual(scored(words, request("I think we should ", maxWords: 4)), "schedule dedicated training sessions")
+    }
+
+    func testALongerReplyMayUseTheWordsOfTheMessage() {
+        let context = "Could you bring the printed handouts to the workshop in the big room on the first floor?"
+        func reply(_ text: String, _ length: Int) -> String {
+            scored(text.split(separator: " ").enumerated().map { (($0 == 0 ? "" : " ") + $1, Float(0.95)) },
+                   request("Yes, I will ", maxWords: length, context: context))
+        }
+        XCTAssertEqual(reply("bring the printed handouts to you", 4), "bring the printed")
+        XCTAssertEqual(reply("bring the printed handouts to you", 8), "bring the printed handouts to you")
+        XCTAssertEqual(reply("bring the printed handouts to the workshop in the big", 10), "bring the printed handouts to the workshop", "not the whole message")
     }
 
     func testALongerSuggestionLengthKeepsTheOtherRules() {

@@ -299,7 +299,7 @@ struct ReplayStep: Encodable {
     var typedTail: String
     var shown: String
     var words: Int
-    /// What the writer actually typed next (first 80 characters).
+    /// What the writer actually typed next (first 240 characters).
     var actual: String
     /// The first word of the suggestion (punctuation aside) is what was typed next.
     var firstWordCorrect: Bool
@@ -326,7 +326,7 @@ struct ReplayStep: Encodable {
         typedTail = String(result.prefix.suffix(40))
         shown = result.shown
         words = result.words
-        self.actual = String(actual.prefix(80))
+        self.actual = String(actual.prefix(240))
         msToShown = result.msToShown
         msBackendTotal = result.msBackendTotal
         flags = result.flags

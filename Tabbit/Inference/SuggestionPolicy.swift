@@ -104,6 +104,10 @@ struct SuggestionPolicy {
         /// The average score (geometric mean) of all tokens so far that a suggestion may end on. A word below it is held
         /// back until the words after it lift the average again. 0 = off (`loosened(forLength:)` turns it on).
         var phraseMean: Float = 0
+        /// Give up once this many words in a row were held back.
+        var maxHeldWords = 3
+        /// So many words in a row copied from the context end the suggestion (`SuggestionGuard.Rules.contextCopy`).
+        var maxCopiedWords = 4
         /// Healing steps whose allowed tokens hold less of the distribution than this give nothing. 0 = off.
         var allowedMass: Float = 0
         var sentenceStartCap = 3
@@ -141,7 +145,11 @@ struct SuggestionPolicy {
             let finishesSentence = length >= Self.fullSentenceLength
             let words = finishesSentence ? Self.fullSentenceWords : length
             var loosened = self
-            loosened.phraseMean = length <= 6 ? 0.80 : finishesSentence ? 0.70 : 0.75
+            // Read by hand on the tuning texts: of the phrases of 4 or more words with an average of 0.80 or more, 78 %
+            // read as something the writer could have meant, from 0.75 to 0.80 about half, from 0.70 to 0.75 one in nine.
+            if phraseMean == 0 { loosened.phraseMean = finishesSentence ? 0.75 : 0.80 }
+            // A reply says the words of the message again ("yes, I can bring the printed handouts to the workshop").
+            loosened.maxCopiedWords = max(maxCopiedWords, 8)
             loosened.nextWord = 0
             loosened.afterDanglingWord = 0
             loosened.runningProduct = 0
@@ -328,7 +336,7 @@ struct SuggestionGuard {
         static let unknownNames = Rules(rawValue: 1 << 3)
         /// Loops and echoes of the typed text, and words made of one short piece repeated ("1111111", "hahaha").
         static let repetition = Rules(rawValue: 1 << 4)
-        /// Four words in a row copied from the context.
+        /// Words in a row copied from the context (`Thresholds.maxCopiedWords`).
         static let contextCopy = Rules(rawValue: 1 << 5)
         /// The writer's own name, except where they would write it themselves ("this is Alex", "Thanks, Alex").
         static let writerName = Rules(rawValue: 1 << 6)
@@ -376,7 +384,9 @@ struct SuggestionGuard {
     private let evidenceNumbersBeforeTyped: Set<String>
     /// Letters the writer, the screen or the vocabulary already use.
     private let evidenceLetters: Set<Character>
+    private let copiedWords: Int
     private let contextGrams: Set<String>
+    /// Runs of `copiedWords` words, like `contextGrams`.
     private let prefixGrams: Set<String>
     private let prefixGrams3: Set<String>
     private let checksNames: Bool
@@ -409,8 +419,9 @@ struct SuggestionGuard {
     /// has, for a detail the writer started.
     private let typedFactKeys: [String]
 
-    init(request: CompletionRequest, rules: Rules) {
+    init(request: CompletionRequest, rules: Rules, copiedWords: Int = 4) {
         self.rules = rules
+        self.copiedWords = copiedWords
         let tail = String(request.prefix.suffix(600))
         prefixTail = tail
         prefixHasEmoji = tail.unicodeScalars.contains(where: Self.isEmoji)
@@ -435,8 +446,8 @@ struct SuggestionGuard {
         let longestFact = ownFacts.map(\.count).max() ?? 0
         typedFactKeys = longestFact == 0 ? []
             : Array(Self.factKeys(String(tail.dropLast(typedToken.count).suffix(200))).suffix(longestFact))
-        contextGrams = Self.fourGrams(Self.words(context))
-        prefixGrams = Self.fourGrams(typedWords)
+        contextGrams = Self.grams(Self.words(context), length: copiedWords)
+        prefixGrams = Self.grams(typedWords, length: copiedWords)
         prefixGrams3 = Self.grams(Array(typedWords.suffix(40)), length: 3)
         checksNames = request.language == nil || request.language == .english || request.language == .french
         typesList = Self.readsAsList(tail)
@@ -705,14 +716,14 @@ struct SuggestionGuard {
 
     private func copiesContext(_ words: [String], index: Int, continuesTypedWord: Bool) -> Bool {
         guard !contextGrams.isEmpty else { return false }
-        var sequence = Array(prefixWords.suffix(3))
+        var sequence = Array(prefixWords.suffix(copiedWords - 1))
         var norms = words[...index].map(Self.normalized).filter { !$0.isEmpty }
         if continuesTypedWord, !norms.isEmpty, !sequence.isEmpty {
             sequence[sequence.count - 1] += norms.removeFirst()
         }
         sequence += norms
-        guard sequence.count >= 4 else { return false }
-        let gram = sequence.suffix(4).joined(separator: " ")
+        guard sequence.count >= copiedWords else { return false }
+        let gram = sequence.suffix(copiedWords).joined(separator: " ")
         return contextGrams.contains(gram) && !prefixGrams.contains(gram)
     }
 
@@ -985,8 +996,6 @@ struct SuggestionGuard {
     static func words(_ text: String) -> [String] {
         text.split(whereSeparator: \.isWhitespace).map { normalized(String($0)) }.filter { !$0.isEmpty }
     }
-
-    private static func fourGrams(_ words: [String]) -> Set<String> { grams(words, length: 4) }
 
     private static func grams(_ words: [String], length: Int) -> Set<String> {
         guard words.count >= length else { return [] }

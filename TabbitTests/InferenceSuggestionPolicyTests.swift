@@ -62,6 +62,7 @@ final class InferenceCaretPositionTests: XCTestCase {
         for length in 1...10 { XCTAssertEqual(thresholds(length, midLine: true), .default, "mid-line, length \(length)") }
         for length in 5...10 {
             XCTAssertGreaterThan(thresholds(length).phraseMean, 0)
+            XCTAssertGreaterThan(thresholds(length).maxCopiedWords, thresholds(4).maxCopiedWords)
             if length > 5 { XCTAssertLessThanOrEqual(thresholds(length).phraseMean, thresholds(length - 1).phraseMean) }
             for kind in CaretPosition.Kind.allCases {
                 XCTAssertEqual(thresholds(length).showThreshold(kind), SuggestionPolicy.Thresholds.default.showThreshold(kind),

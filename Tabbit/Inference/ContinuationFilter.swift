@@ -67,8 +67,6 @@ struct ContinuationFilter {
     private var kept: [Word] = []
     /// How many of `kept` may be shown: up to the last word the whole phrase is sure enough at (`isSurePhrase`).
     private var sureCount = 0
-    /// Give up once this many words in a row did not make the phrase sure again.
-    private static let maxHeldWords = 3
     /// The letters of the word still coming in, when only its punctuation is left to come ("eration" + "."): they
     /// may be shown before the next token arrives.
     private var provisional: Word?
@@ -96,7 +94,7 @@ struct ContinuationFilter {
         let position = CaretPosition.classify(prefix: request.prefix, suffix: request.suffix)
         let policy = SuggestionPolicy(thresholds: thresholds, position: position, scored: scored, userCap: request.maxWords)
         self.policy = policy
-        suggestionGuard = thresholds.guards.isEmpty ? nil : SuggestionGuard(request: request, rules: thresholds.guards)
+        suggestionGuard = thresholds.guards.isEmpty ? nil : SuggestionGuard(request: request, rules: thresholds.guards, copiedWords: policy.thresholds.maxCopiedWords)
         wordCap = policy.wordCap
         maxCharacters = policy.thresholds.maxCharacters
         trimsDanglingWords = thresholds.trimDanglingWords
@@ -205,7 +203,7 @@ struct ContinuationFilter {
             if endsBeforePunctuation { return .confidence }
             if CaretPosition.sentenceEnders.contains(received[word.end - 1]) { return .sentenceEnd }
             if kept.count >= wordCap { return .wordCap }
-            if kept.count - sureCount >= Self.maxHeldWords { return .confidence }
+            if let policy, kept.count - sureCount >= policy.thresholds.maxHeldWords { return .confidence }
             index += 1
         }
         return newline != nil ? .newline : nil
