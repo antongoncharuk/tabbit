@@ -423,4 +423,61 @@ extension RewriteSessionTests {
         session.startNamingPreset()
         XCTAssertEqual(session.presetProblem, .tooMany)
     }
+
+    // MARK: Changes
+
+    private func finished(_ result: String, showChanges: Bool = true, instruction: RewriteInstruction? = RewriteInstruction(tone: .casual, custom: nil),
+                          remember: @escaping @MainActor (Bool) -> Void = { _ in }) -> RewriteSession {
+        RewriteSession(originalText: "please send the q3 numbers today", sourceAppName: "Mail", backend: { nil }, writerName: "",
+                       showChanges: showChanges, rememberShowChanges: remember, phase: .done(result), lastInstruction: instruction)
+    }
+
+    func testTheChangesShowOnceTheRewriteIsFinished() async {
+        let backend = ScriptedRewriteBackend()
+        backend.pieces = ["hey can you send", " the q3 numbers"]
+        let session = makeSession(backend)
+        session.choose(.tone(.fixGrammar))
+        XCTAssertNil(session.changes)
+        XCTAssertFalse(session.showsChanges)
+        await waitUntilSettled(session)
+        XCTAssertTrue(session.showsChanges)
+        XCTAssertEqual(session.result, "hey can you send the q3 numbers", "the result itself carries no marks")
+
+        session.retry()
+        XCTAssertNil(session.changes, "a new run starts plain")
+        await waitUntilSettled(session)
+        XCTAssertTrue(session.showsChanges)
+    }
+
+    func testTheChangesSwitchIsRemembered() {
+        var remembered: [Bool] = []
+        let session = finished("please send the Q3 numbers today", remember: { remembered.append($0) })
+        session.showsChanges.toggle()
+        XCTAssertFalse(session.showsChanges)
+        session.showsChanges.toggle()
+        XCTAssertTrue(session.showsChanges)
+        XCTAssertEqual(remembered, [false, true])
+        XCTAssertFalse(finished("please send the Q3 numbers today", showChanges: false).showsChanges)
+    }
+
+    func testAMostlyNewRewriteStartsPlainAndLeavesThePreferenceAlone() {
+        var remembered: [Bool] = []
+        let session = finished("Could I have last quarter's figures?", remember: { remembered.append($0) })
+        XCTAssertTrue(session.canShowChanges)
+        XCTAssertFalse(session.showsChanges)
+        session.showsChanges = true
+        XCTAssertTrue(session.showsChanges)
+        session.showsChanges = false
+        XCTAssertEqual(remembered, [])
+    }
+
+    func testNothingToSwitchForATranslationOrAnUnchangedText() {
+        let translation = finished("bitte schick mir heute die Zahlen", instruction: RewriteInstruction(translation: .german, custom: nil))
+        XCTAssertNil(translation.changes)
+        XCTAssertFalse(translation.canShowChanges)
+        let unchanged = finished("please send the q3 numbers today")
+        XCTAssertNotNil(unchanged.changes)
+        XCTAssertFalse(unchanged.canShowChanges)
+        XCTAssertFalse(unchanged.showsChanges)
+    }
 }

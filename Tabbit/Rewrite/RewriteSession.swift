@@ -29,6 +29,13 @@ final class RewriteSession {
     private(set) var isPickingLanguage = false
     private(set) var phase: Phase
     private(set) var lastInstruction: RewriteInstruction?
+    /// What the finished rewrite changed. nil while there is no result, for a translation (every word is new) and for
+    /// texts too long to compare.
+    private(set) var changes: RewriteChanges?
+    /// The Changes / Result switch as the user left it.
+    private var prefersChanges: Bool
+    /// The switch for a rewrite that is mostly new. It starts on the plain result every time and is not remembered.
+    private var showsMostlyNewChanges = false
     /// Text of the "Describe a change…" field.
     var customInstruction = ""
     /// Bumped when the instruction field should take keyboard focus (the user started typing in the panel, or is done
@@ -41,6 +48,7 @@ final class RewriteSession {
 
     @ObservationIgnored private let backend: () -> CompletionBackend?
     @ObservationIgnored private let rememberLanguage: @MainActor (WritingLanguage) -> Void
+    @ObservationIgnored private let rememberShowChanges: @MainActor (Bool) -> Void
     @ObservationIgnored private let savedPresets: @MainActor () -> [RewritePreset]
     @ObservationIgnored private let savePresets: @MainActor ([RewritePreset]) -> Void
     @ObservationIgnored private var generation: Task<Void, Never>?
@@ -52,6 +60,8 @@ final class RewriteSession {
     ///     offers all five.
     ///   - lastLanguage: the language translated into last time (`Preferences.translateLanguage`); its chip comes first.
     ///   - rememberLanguage: saves a chosen language for the next panel.
+    ///   - showChanges: the Changes / Result switch as it was last time (`Preferences.showRewriteChanges`).
+    ///   - rememberShowChanges: saves the switch for the next panel.
     ///   - savedPresets: the user's whole list (`Preferences.rewritePresets`), hidden ones included.
     ///   - savePresets: stores that list after "Save as preset".
     init(
@@ -63,6 +73,8 @@ final class RewriteSession {
         lastLanguage: WritingLanguage? = nil,
         swissSpelling: Bool = false,
         rememberLanguage: @escaping @MainActor (WritingLanguage) -> Void = { _ in },
+        showChanges: Bool = true,
+        rememberShowChanges: @escaping @MainActor (Bool) -> Void = { _ in },
         savedPresets: @escaping @MainActor () -> [RewritePreset] = { RewritePreset.defaults },
         savePresets: @escaping @MainActor ([RewritePreset]) -> Void = { _ in },
         phase: Phase = .choosing,
@@ -74,12 +86,15 @@ final class RewriteSession {
         self.offeredLanguages = RewriteTranslation.offeredLanguages(source: sourceLanguage, last: lastLanguage)
         self.swissSpelling = swissSpelling
         self.rememberLanguage = rememberLanguage
+        self.prefersChanges = showChanges
+        self.rememberShowChanges = rememberShowChanges
         self.presets = savedPresets().filter { !$0.isHidden }
         self.savedPresets = savedPresets
         self.savePresets = savePresets
         self.backend = backend
         self.phase = phase
         self.lastInstruction = lastInstruction
+        if case .done(let text) = phase { compare(with: text) }
     }
 
     /// The chip the result showing came from, if it is one.
@@ -95,6 +110,33 @@ final class RewriteSession {
     var isStreaming: Bool {
         if case .streaming = phase { return true }
         return false
+    }
+
+    // MARK: Changes
+
+    /// There is something to switch between: a finished rewrite that differs from the selection.
+    var canShowChanges: Bool { changes?.isEmpty == false }
+
+    /// The result shows with its changes marked instead of plain.
+    var showsChanges: Bool {
+        get {
+            guard let changes, !changes.isEmpty else { return false }
+            return changes.isMostlyNew ? showsMostlyNewChanges : prefersChanges
+        }
+        set {
+            guard let changes, !changes.isEmpty else { return }
+            if changes.isMostlyNew {
+                showsMostlyNewChanges = newValue
+            } else {
+                prefersChanges = newValue
+                rememberShowChanges(newValue)
+            }
+        }
+    }
+
+    private func compare(with text: String) {
+        changes = lastInstruction?.translation == nil ? RewriteChanges(from: originalText, to: text) : nil
+        showsMostlyNewChanges = false
     }
 
     // MARK: Actions
@@ -202,6 +244,7 @@ final class RewriteSession {
         guard let instruction else { return }
         cancel()
         lastInstruction = instruction
+        changes = nil
         guard let backend = backend(), backend.isReady else {
             phase = .failed("No model is loaded. Pick one in Settings › Models.")
             return
@@ -228,6 +271,7 @@ final class RewriteSession {
                 guard let self, !Task.isCancelled else { return }
                 let text = respell(RewriteOutputCleaner.clean(raw, original: original, isFinal: true, translation: translation))
                 if !text.isEmpty {
+                    compare(with: text)
                     phase = .done(text)
                 } else if RewriteOutputCleaner.isOnlyThinking(raw, original: original) {
                     phase = .failed(LocalServerError.thinkingOnly(.ollama).localizedDescription)

@@ -11,13 +11,15 @@ final class RewriteKeyCommandTests: XCTestCase {
         editing: Bool = false,
         result: Bool = false,
         retry: Bool = false,
+        changes: Bool = false,
         naming: Bool = false,
         presets: [RewritePreset] = RewritePreset.defaults,
         languages: [WritingLanguage]? = nil
     ) -> RewriteKeyCommand? {
         RewriteKeyCommand.command(
             keyCode: keyCode, characters: characters, modifiers: modifiers,
-            isRepeat: held, isEditingText: editing, hasResult: result, canRetry: retry, isNaming: naming, presets: presets, languages: languages
+            isRepeat: held, isEditingText: editing, hasResult: result, canRetry: retry,
+            canShowChanges: changes, isNaming: naming, presets: presets, languages: languages
         )
     }
 
@@ -93,6 +95,10 @@ final class RewriteKeyCommandTests: XCTestCase {
         XCTAssertNil(command(8, "c", .command))
         XCTAssertEqual(command(15, "r", .command, retry: true), .retry)
         XCTAssertNil(command(15, "r", .command))
+        XCTAssertEqual(command(2, "d", .command, changes: true), .toggleChanges)
+        XCTAssertNil(command(2, "d", .command))
+        XCTAssertNil(command(2, "d", .command, editing: true, changes: true))
+        XCTAssertEqual(command(2, "d", changes: true), .typeInstruction("d"), "a plain letter still types")
         XCTAssertNil(command(12, "q", .command))
     }
 

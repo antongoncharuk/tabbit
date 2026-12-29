@@ -211,10 +211,12 @@ private struct RewriteFieldBackground: ViewModifier {
 
 /// The preview of the rewrite and the buttons that act on it.
 private struct RewriteResultSection: View {
-    let session: RewriteSession
+    @Bindable var session: RewriteSession
     let actions: RewritePanelActions
 
     private static let maxPreviewHeight: CGFloat = 220
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -228,9 +230,31 @@ private struct RewriteResultSection: View {
                     ProgressView()
                         .controlSize(.mini)
                 }
+                Spacer(minLength: 0)
+                changesSwitch
             }
             preview
             footer
+        }
+    }
+
+    /// Marks the changes or shows the plain result. A rewrite that changed nothing says so instead.
+    @ViewBuilder
+    private var changesSwitch: some View {
+        if session.canShowChanges {
+            Picker("Show", selection: $session.showsChanges) {
+                Text("Changes").tag(true)
+                Text("Result").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.small)
+            .labelsHidden()
+            .fixedSize()
+            .help("Show what changed, or just the result (⌘D)")
+        } else if session.changes != nil {
+            Text("No changes")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -244,12 +268,20 @@ private struct RewriteResultSection: View {
                 .padding(.vertical, 3)
         case .streaming(let text), .done(let text):
             ScrollView {
-                Text(text)
-                    .font(.system(size: 13))
-                    .lineSpacing(2)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if session.showsChanges, let changes = session.changes {
+                        // Not selectable: a copied part would mix the old words with the new ones.
+                        Text(RewriteChangesText.attributed(changes, scheme: colorScheme))
+                            .accessibilityLabel(RewriteChangesText.spoken(changes))
+                    } else {
+                        Text(text)
+                            .textSelection(.enabled)
+                    }
+                }
+                .font(.system(size: 13))
+                .lineSpacing(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxHeight: Self.maxPreviewHeight)
         case .failed(let message):

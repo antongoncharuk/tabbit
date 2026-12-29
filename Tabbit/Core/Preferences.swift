@@ -26,6 +26,7 @@ final class Preferences {
         suggestionStyle = defaults.string(forKey: Keys.suggestionStyle).flatMap(SuggestionStyle.init(rawValue:)) ?? .automatic
         swissSpelling = defaults.object(forKey: Keys.swissSpelling) as? Bool ?? Self.swissSpellingDefault()
         translateLanguage = defaults.string(forKey: Keys.translateLanguage).flatMap(WritingLanguage.init(rawValue:))
+        showRewriteChanges = defaults.object(forKey: Keys.showRewriteChanges) as? Bool ?? true
         pausedUntil = defaults.object(forKey: Keys.pausedUntil) as? Date
         provider = ProviderKind(storedValue: defaults.string(forKey: Keys.provider))
         selectedModelID = defaults.string(forKey: Keys.selectedModelID) ?? "gemma-4-e2b"
@@ -92,6 +93,8 @@ final class Preferences {
     var translateLanguage: WritingLanguage? {
         didSet { defaults.set(translateLanguage?.rawValue, forKey: Keys.translateLanguage) }
     }
+    /// The rewrite panel marks what a rewrite changed instead of showing the plain result. Follows the panel's switch.
+    var showRewriteChanges: Bool { didSet { defaults.set(showRewriteChanges, forKey: Keys.showRewriteChanges) } }
 
     // MARK: Onboarding & Dock
 
@@ -352,6 +355,7 @@ final class Preferences {
         static let suggestionStyle = "suggestionStyle"
         static let swissSpelling = "swissSpelling"
         static let translateLanguage = "translateLanguage"
+        static let showRewriteChanges = "showRewriteChanges"
         static let pausedUntil = "pausedUntil"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
         static let onboardingVersion = "onboardingVersion"
