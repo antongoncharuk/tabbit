@@ -182,6 +182,23 @@ final class ClipboardKeptTests: XCTestCase {
         withExtendedLifetime(entry) {}
     }
 
+    /// The app that copied it hangs. It still has the data, so the clipboard must not be cleared.
+    func testAnEntryWhoseAppIsTooBusyToAnswerIsLeftAlone() {
+        let entry = writeUnreadable()
+        func isReadable(answerAfter seconds: TimeInterval) -> Bool {
+            var time: TimeInterval = 100
+            return PasteboardSnapshot(of: pasteboard, refusal: .never, now: {
+                defer { time += seconds }
+                return time
+            }).isReadable
+        }
+        XCTAssertTrue(isReadable(answerAfter: 0.01), "it has nothing to give")
+        XCTAssertFalse(isReadable(answerAfter: 11), "macOS gave up on it")
+        write("slow, but it came")
+        XCTAssertTrue(isReadable(answerAfter: 11))
+        withExtendedLifetime(entry) {}
+    }
+
     func testOnlyASettingThatNeverRefusesMakesNoDataHarmless() throws {
         guard #available(macOS 15.4, *) else { throw XCTSkip("macOS never refuses before 15.4") }
         XCTAssertEqual(ClipboardAccess.refusal(for: .alwaysAllow), .never)
