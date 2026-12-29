@@ -203,6 +203,18 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertFalse(isOff(page: nil), "nothing to tell by")
         XCTAssertFalse(isOff(.native, page: false))
 
+        // Asking the page costs calls while the user types, so only when nothing else tells.
+        let laidOut = TextRun(frame: CGRect(x: 49, y: 401, width: 200, height: 19), before: "ab", after: "")
+        let cases: [(AppFamily, TextRun?, Bool)] = [
+            (.electron, laidOut, false), (.electron, nil, true), (.native, nil, false), (.chromiumBrowser, nil, false),
+        ]
+        for (family, run, hadCaret) in cases {
+            _ = AXFocusReader.isGeometryOff(family: family, run: run, hadCaret: hadCaret, pageHasTextBoxes: {
+                XCTFail("asked the page for \(family)")
+                return nil
+            })
+        }
+
         let icon = CGRect(x: 649, y: 202, width: 16, height: 16), label = CGRect(x: 1195, y: 203, width: 39, height: 14)
         let empty = CGRect(x: 300, y: 191, width: 0, height: 0)
         func hasBoxes(_ texts: [(frame: CGRect?, box: CGRect?)]) -> Bool? { AXElement.hasTextBoxes(texts) }

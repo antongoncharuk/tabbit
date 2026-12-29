@@ -169,8 +169,10 @@ extension AXElement {
 
     /// Whether the visible text of this web area has character boxes, going by its first few pieces of text; nil when
     /// they do not tell. Text geometry is one switch for the whole app, so any text on the page can answer for a field
-    /// that cannot. One search and two calls per piece, about 1 ms in VS Code.
+    /// that cannot. One search and two calls per piece, about 1 ms in VS Code, after the walk up to the web area (24
+    /// parents there).
     func pageHasTextBoxes(hasTimeLeft: () -> Bool) -> Bool? {
+        guard hasTimeLeft() else { return nil }
         let search: [String: Any] = [
             "AXSearchKey": "AXStaticTextSearchKey", "AXDirection": "AXDirectionNext",
             "AXVisibleOnly": true, "AXImmediateDescendantsOnly": false, "AXResultsLimit": Self.maxTextsAsked,
