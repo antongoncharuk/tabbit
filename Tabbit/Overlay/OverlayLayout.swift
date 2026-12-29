@@ -106,6 +106,7 @@ enum OverlayLayout {
     /// - Parameters:
     ///   - alignedWidth: Width, in the field's font, of the text before the caret the pill's text starts under.
     ///   - textWidth: Natural width of the pill's text (typed prefix and suggestion) in the pill's font.
+    ///   - lineCount: Lines the text is broken into (`SuggestionPill.wrapped`).
     static func pillPlacement(
         anchor: CGRect,
         source: CaretSource,
@@ -113,10 +114,12 @@ enum OverlayLayout {
         screen: CGRect,
         alignedWidth: CGFloat,
         textWidth: CGFloat,
+        lineCount: Int = 1,
         metrics: OverlayMetrics
     ) -> OverlayPlacement {
         let textStartX = bubbleTextStartX(caret: anchor, source: source, wordWidth: alignedWidth, field: field)
-        return bubblePlacement(anchor: anchor, textStartX: textStartX, screen: screen, textWidth: textWidth, metrics: metrics)
+        return bubblePlacement(anchor: anchor, textStartX: textStartX, screen: screen, textWidth: textWidth, lineCount: lineCount,
+                               metrics: metrics)
     }
 
     /// The pill's panel: the pill plus room for its shadow on every side.
@@ -180,12 +183,13 @@ enum OverlayLayout {
         textStartX: CGFloat,
         screen: CGRect,
         textWidth: CGFloat,
+        lineCount: Int = 1,
         metrics: OverlayMetrics
     ) -> OverlayPlacement {
         let padding = metrics.bubbleHorizontalPadding
         let maxTextWidth = bubbleMaxTextWidth(screen: screen, metrics: metrics)
         let fittedTextWidth = max(0, min(textWidth, maxTextWidth))
-        let size = metrics.bubbleSize(textWidth: fittedTextWidth)
+        let size = metrics.bubbleSize(textWidth: fittedTextWidth, lineCount: lineCount)
 
         var origin = CGPoint(x: textStartX - padding, y: anchor.minY - metrics.bubbleOffset - size.height)
         if origin.y < screen.minY {

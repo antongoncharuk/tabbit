@@ -44,6 +44,40 @@ enum SuggestionPill {
         return text
     }
 
+    /// The most lines the pill gets: room for a sentence, without covering a paragraph.
+    static let maxLines = 3
+
+    struct Wrapped: Equatable {
+        /// The suggestion with a line break in place of a space wherever a new line starts.
+        var text: String
+        /// Width of the widest line, the typed prefix included.
+        var width: CGFloat
+        var lineCount: Int
+    }
+
+    /// `text` broken at spaces into at most `maxLines` lines that fit in `maxWidth`, `prefix` in front of the first
+    /// one. What is left for the last line is cut like `fitted`.
+    static func wrapped(_ text: String, after prefix: String = "", font: NSFont, maxWidth: CGFloat) -> Wrapped {
+        var lines: [String] = []
+        var rest = text[...]
+        while true {
+            let lead = lines.isEmpty ? prefix : ""
+            if lines.count == maxLines - 1 || TextMeasurer.width(of: lead + rest, font: font) <= maxWidth { break }
+            // The last space that leaves a line that fits, with something on it.
+            var end: Substring.Index?
+            for index in rest.indices where rest[index].isWhitespace && !(lead + rest[..<index]).allSatisfy(\.isWhitespace) {
+                guard TextMeasurer.width(of: lead + rest[..<index], font: font) <= maxWidth else { break }
+                end = index
+            }
+            guard let end else { break }
+            lines.append(String(rest[..<end]))
+            rest = rest[rest.index(after: end)...]
+        }
+        lines.append(fitted(String(rest), after: lines.isEmpty ? prefix : "", font: font, maxWidth: maxWidth))
+        let widths = lines.enumerated().map { TextMeasurer.width(of: ($0.offset == 0 ? prefix : "") + $0.element, font: font) }
+        return Wrapped(text: lines.joined(separator: "\n"), width: widths.max() ?? 0, lineCount: lines.count)
+    }
+
     /// The text before the caret that the pill's text starts under: for a completion the typed prefix, for a
     /// typo fix the misspelled word and whatever follows it (usually one space).
     static func alignedText(before textBeforeCaret: String, typoOriginal: String?) -> String {

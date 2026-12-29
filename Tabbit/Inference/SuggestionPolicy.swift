@@ -124,6 +124,39 @@ struct SuggestionPolicy {
             guards: [], trimDanglingWords: false
         )
 
+        /// The suggestion length that finishes the sentence: the top of the slider.
+        static let fullSentenceLength = 10
+        /// A sentence that has not ended after this many words is cut.
+        static let fullSentenceWords = 20
+
+        /// The limits for a suggestion length the user picked. Up to 4 words (the default) nothing changes. A longer
+        /// length asks for more words, so the later words may be less sure, step by step, and there is more room for
+        /// them. At `fullSentenceLength` the later words need no score at all: one unsure word ("a dedicated", 0.45)
+        /// says little about whether the sentence is a good one. The first word's limits stay, so Tabbit shows up in
+        /// almost the same places. A limit that is already lower stays.
+        func loosened(forLength length: Int) -> Thresholds {
+            let word: Float, running: Float
+            switch length {
+            case ...4: return self
+            case 5...6: (word, running) = (0.70, 0.35)
+            case 7...8: (word, running) = (0.50, 0.20)
+            case ..<Self.fullSentenceLength: (word, running) = (0.30, 0.20)
+            default: (word, running) = (0, 0)
+            }
+            var loosened = self
+            loosened.nextWord = min(nextWord, word)
+            loosened.afterDanglingWord = min(afterDanglingWord, word)
+            loosened.runningProduct = min(runningProduct, running)
+            loosened.minimumToken = min(minimumToken, word * 0.8)
+            loosened.clauseCrossing = min(clauseCrossing, word)
+            // Two words that are as likely as each other ("the entire" + "sentence" or "thought") are no reason to stop.
+            loosened.firstTokenMargin = min(firstTokenMargin, 0)
+            let words = length >= Self.fullSentenceLength ? Self.fullSentenceWords : length
+            loosened.maxCharacters = max(maxCharacters, words * 12)
+            if length >= Self.fullSentenceLength { loosened.sentenceStartCap = max(sentenceStartCap, words) }
+            return loosened
+        }
+
         func showThreshold(_ kind: CaretPosition.Kind) -> Float {
             switch kind {
             case .midWord: return midWord
@@ -160,10 +193,12 @@ struct SuggestionPolicy {
     let wordCap: Int
 
     init(thresholds: Thresholds, position: CaretPosition, scored: Bool, userCap: Int) {
+        // Text put in the middle of a line has to fit both sides, so it stays as sure as before.
+        let thresholds = position.midLine ? thresholds : thresholds.loosened(forLength: userCap)
         self.thresholds = thresholds
         self.position = position
         self.scored = scored
-        var cap = max(1, userCap)
+        var cap = userCap >= Thresholds.fullSentenceLength ? Thresholds.fullSentenceWords : max(1, userCap)
         if position.kind == .sentenceStart { cap = min(cap, thresholds.sentenceStartCap) }
         if position.midLine { cap = min(cap, thresholds.midLineCap) }
         if position.openingWord { cap = 1 }

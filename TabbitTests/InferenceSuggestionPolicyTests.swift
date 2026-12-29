@@ -53,6 +53,30 @@ final class InferenceCaretPositionTests: XCTestCase {
         XCTAssertEqual(word.firstWordThreshold(startsNewWord: false), defaults.midWord)
         XCTAssertEqual(word.firstWordThreshold(startsNewWord: true), defaults.afterWord)
     }
+
+    func testLaterWordLimitsLoosenWithTheSuggestionLength() {
+        func thresholds(_ length: Int, midLine: Bool = false) -> SuggestionPolicy.Thresholds {
+            SuggestionPolicy(thresholds: .default, position: .init(kind: .afterSpace, midLine: midLine), scored: true, userCap: length).thresholds
+        }
+        for length in 1...4 { XCTAssertEqual(thresholds(length), .default, "length \(length)") }
+        for length in 1...10 { XCTAssertEqual(thresholds(length, midLine: true), .default, "mid-line, length \(length)") }
+        for length in 5...10 {
+            let shorter = thresholds(length - 1), longer = thresholds(length)
+            XCTAssertLessThanOrEqual(longer.nextWord, shorter.nextWord)
+            XCTAssertLessThanOrEqual(longer.afterDanglingWord, shorter.afterDanglingWord)
+            XCTAssertLessThanOrEqual(longer.runningProduct, shorter.runningProduct)
+            XCTAssertLessThanOrEqual(longer.minimumToken, shorter.minimumToken)
+            XCTAssertLessThanOrEqual(longer.clauseCrossing, shorter.clauseCrossing)
+            for kind in CaretPosition.Kind.allCases {
+                XCTAssertEqual(longer.showThreshold(kind), SuggestionPolicy.Thresholds.default.showThreshold(kind), "the first word's limit stays")
+            }
+        }
+        XCTAssertLessThan(thresholds(10).nextWord, thresholds(8).nextWord)
+        XCTAssertLessThan(thresholds(8).nextWord, thresholds(6).nextWord)
+        XCTAssertLessThan(thresholds(6).nextWord, thresholds(4).nextWord)
+        let permissive = SuggestionPolicy(thresholds: .permissive, position: .init(kind: .afterSpace, midLine: false), scored: true, userCap: 8)
+        XCTAssertEqual(permissive.thresholds, .permissive, "limits that are already lower stay")
+    }
 }
 
 final class InferenceSuggestionGuardTests: XCTestCase {

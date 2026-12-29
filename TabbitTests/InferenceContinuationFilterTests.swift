@@ -165,6 +165,68 @@ final class InferenceContinuationFilterTests: XCTestCase {
         XCTAssertEqual(scored([("send", 0.9), (" you", 0.9), (" the", 0.9), (" file", 0.2)], r), "send you", "the cut does not end on \"the\"")
     }
 
+    func testALongerSuggestionLengthAllowsLessSureLaterWords() {
+        let unsure: [(String, Float)] = [("send", 0.9), (" you", 0.6), (" everything", 0.9)]
+        for length in 1...4 {
+            XCTAssertEqual(scored(unsure, request("I will ", maxWords: length)), "send", "length \(length)")
+        }
+        XCTAssertEqual(scored(unsure, request("I will ", maxWords: 6)), "send", "0.6 is below the 0.7 for 5 and 6")
+        XCTAssertEqual(scored(unsure, request("I will ", maxWords: 8)), "send you everything")
+        let guess: [(String, Float)] = [("send", 0.9), (" you", 0.35), (" everything", 0.9)]
+        XCTAssertEqual(scored(guess, request("I will ", maxWords: 8)), "send", "0.35 is below the 0.5 for 7 and 8")
+        XCTAssertEqual(scored(guess, request("I will ", maxWords: 10)), "send you everything")
+    }
+
+    func testALongerSuggestionLengthAllowsATieForALaterWord() {
+        // "the entire" + "sentence" or "thought": as likely as each other.
+        func shown(_ length: Int) -> String {
+            var filter = ContinuationFilter(request: request("It completes the ", maxWords: length), scored: true)
+            var text = filter.feed("entire", score: score(0.95)).text
+            text += filter.feed(" sentence", score: score(0.43, margin: 0)).text
+            return text + filter.finish().text
+        }
+        XCTAssertEqual(shown(4), "entire")
+        XCTAssertEqual(shown(10), "entire sentence")
+    }
+
+    func testTheTopSuggestionLengthFinishesTheSentence() {
+        // What Gemma 4 E4B says here, with its scores: 13 words and 84 characters, some of them unsure.
+        let sentence: [(String, Float)] = [
+            ("proactive", 0.88), (" and", 0.59), (" schedule", 0.66), (" a", 0.83), (" dedicated", 0.45), (" training", 1), (" session", 1),
+            (" for", 0.59), (" the", 0.85), (" support", 0.97), (" team", 0.97), (" next", 0.52), (" week", 1), (".", 1), (" It", 0.4),
+        ]
+        let prefix = "To reduce the risk, we need to be more "
+        XCTAssertEqual(scored(sentence, request(prefix, maxWords: 4)), "proactive")
+        XCTAssertEqual(scored(sentence, request(prefix, maxWords: 10)),
+                       "proactive and schedule a dedicated training session for the support team next week.")
+        XCTAssertEqual(scored([("proactive", 0.88), (" and", 0.05), (" bold", 0.05), (".", 0.9), (" It", 0.4)], request(prefix, maxWords: 10)),
+                       "proactive and bold.", "however unsure the later words are")
+        XCTAssertEqual(scored([("I'll", 0.95), (" send", 0.5), (" you", 0.5), (" the", 0.5), (" file.", 0.5), (" It", 0.4)],
+                              request("Thanks for the update. ", maxWords: 10)), "I'll send you the file.", "also at the start of a sentence")
+        let endless = (0..<40).map { (" word" + String(UnicodeScalar(97 + UInt8($0 % 26))), Float(0.9)) }
+        XCTAssertLessThanOrEqual(scored(endless, request("It is about", maxWords: 10)).split(separator: " ").count, 20)
+    }
+
+    func testALongerSuggestionLengthHasRoomForItsWords() {
+        // 58 characters: over the 48 that go with short suggestions.
+        let words = ["schedule", " dedicated", " training", " sessions", " together", " afterwards", " please"].map { ($0, Float(0.95)) }
+        XCTAssertEqual(scored(words, request("I think we should ", maxWords: 8)),
+                       "schedule dedicated training sessions together afterwards please")
+        XCTAssertEqual(scored(words, request("I think we should ", maxWords: 4)), "schedule dedicated training sessions")
+    }
+
+    func testALongerSuggestionLengthKeepsTheOtherRules() {
+        for length in 1...10 {
+            XCTAssertEqual(scored([("probably", 0.6), (" go", 0.95)], request("I think we should ", maxWords: length)), "",
+                           "the first word needs 0.65 at length \(length)")
+            XCTAssertEqual(scored([("send", 0.9), (" 4500", 0.95), (" files", 0.95)], request("I will ", maxWords: length)), "send",
+                           "a made-up number at length \(length)")
+            XCTAssertEqual(scored([("send", 0.9), (" you", 0.6), (" it", 0.9)], request("I will ", suffix: " tomorrow", maxWords: length)),
+                           "send", "text after the caret at length \(length)")
+        }
+        XCTAssertEqual(unscored(["send", " you", " all", " the", " files"], request("I will ", maxWords: 10)), "send you all")
+    }
+
     func testAClauseMarkAfterTwoWordsNeedsASureNextWord() {
         let r = request("That works for me, ")
         XCTAssertEqual(scored([("thanks", 0.95), (" again,", 0.95), (" see", 0.7), (" you", 0.95)], r), "thanks again,")

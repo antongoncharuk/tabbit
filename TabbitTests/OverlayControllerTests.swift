@@ -98,6 +98,29 @@ final class OverlayControllerTests: XCTestCase {
         XCTAssertTrue(controller.contentPanel.frame.contains(pill.frame))
     }
 
+    func testASentenceThatDoesNotFitOnTheLineWrapsInTheBubble() throws {
+        let sentence = "schedule a dedicated training session for the support team next week."
+        let field = try makeField(textBeforeCaret: "I think we should ", caretX: 600)
+        controller.show(Suggestion(kind: .completion, text: sentence), for: field)
+        XCTAssertEqual(controller.placement?.style, .bubble)
+        let content = controller.contentPanel.hostingView.rootView.content
+        XCTAssertEqual(content.lineCount, 2)
+        guard case .ghost(let text) = content.line else { return XCTFail("a completion") }
+        XCTAssertEqual(text.replacingOccurrences(of: "\n", with: " "), sentence)
+    }
+
+    func testASentenceThatFitsStaysOnTheLine() throws {
+        let field = try makeField(textBeforeCaret: "We ", caretX: 270)
+        controller.show(Suggestion(kind: .completion, text: "schedule a dedicated training session for the support team next week."), for: field)
+        XCTAssertEqual(controller.placement?.style, .inline)
+    }
+
+    func testAShortSuggestionIsStillClippedOnTheLine() throws {
+        let field = try makeField(textBeforeCaret: "I think we should ", caretX: 700)
+        controller.show(Suggestion(kind: .completion, text: "schedule a dedicated training session"), for: field)
+        XCTAssertEqual(controller.placement?.style, .inline)
+    }
+
     func testTypoShowsDiffAtCaret() throws {
         let field = try makeField(textBeforeCaret: "I will recieve")
         let fix = TypoFix(original: "recieve", corrected: "receive")

@@ -38,7 +38,7 @@ final class OverlayPillRenderTests: XCTestCase {
         for item in cases {
             let content = pillContent(item)
             let size = OverlayLayout.pillPanelFrame(
-                CGRect(origin: .zero, size: content.metrics.bubbleSize(textWidth: content.textWidth)),
+                CGRect(origin: .zero, size: content.metrics.bubbleSize(textWidth: content.textWidth, lineCount: content.lineCount)),
                 metrics: content.metrics).size
             let page = item.scheme == .dark ? Color(white: 0.12) : Color(white: 0.96)
             let image = try XCTUnwrap(render(pill(content, size: size, on: page)), item.name)
@@ -85,18 +85,20 @@ final class OverlayPillRenderTests: XCTestCase {
             .background(page)
     }
 
-    /// The pill's content as the controller builds it: long completions cut at a word, typo fixes without
+    /// The pill's content as the controller builds it: long completions wrapped, typo fixes without
     /// the removed letters.
     private func pillContent(_ item: Case) -> OverlayContent {
         let metrics = OverlayMetrics(fontSize: 14, caretHeight: 18).pill
         let maxTextWidth = metrics.bubbleMaxTextWidth
         let line: OverlayContent.Line
         let text: String
+        var wrapped: SuggestionPill.Wrapped?
         switch item.line {
         case .ghost(let ghost):
-            let fitted = SuggestionPill.fitted(ghost, after: item.typed, font: metrics.font, maxWidth: maxTextWidth)
-            line = .ghost(fitted)
-            text = item.typed + fitted
+            let fitted = SuggestionPill.wrapped(ghost, after: item.typed, font: metrics.font, maxWidth: maxTextWidth)
+            wrapped = fitted
+            line = .ghost(fitted.text)
+            text = item.typed + fitted.text
         case .typo(let segments):
             let kept = segments.filter { $0.kind != .removed }
             line = .typo(kept)
@@ -104,11 +106,12 @@ final class OverlayPillRenderTests: XCTestCase {
         }
         return OverlayContent(
             line: line,
-            textWidth: min(TextMeasurer.width(of: text, font: metrics.font), maxTextWidth),
+            textWidth: wrapped?.width ?? min(TextMeasurer.width(of: text, font: metrics.font), maxTextWidth),
             metrics: metrics,
             scheme: item.scheme,
             style: .bubble,
-            typedPrefix: item.typed
+            typedPrefix: item.typed,
+            lineCount: wrapped?.lineCount ?? 1
         )
     }
 

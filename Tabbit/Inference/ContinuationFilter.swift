@@ -5,8 +5,8 @@ import Foundation
 /// Feed it text as it arrives (with the token's score, when the backend has one). It releases whole words only, once
 /// the next word has started or the model has stopped, so a half-generated word ("Th") is never shown. Each finished
 /// word is checked in turn and the suggestion ends before the first one that fails:
-/// - structure: a line break, the word limit, 48 characters, the start of the text after the caret; a sentence end
-///   (". ", "! ", "? ") ends it after that word;
+/// - structure: a line break, the word limit, 48 characters (more for a longer suggestion length), the start of the
+///   text after the caret; a sentence end (". ", "! ", "? ") ends it after that word;
 /// - confidence (`SuggestionPolicy`, scored backends only): the first word has to be likely enough for where the
 ///   caret is, later words have to stay likely; a sure word whose own punctuation is unsure is shown without it;
 /// - content (`SuggestionGuard`): placeholders, made-up numbers and names, emoji, loops, copied context.
@@ -93,7 +93,7 @@ struct ContinuationFilter {
         self.policy = policy
         suggestionGuard = thresholds.guards.isEmpty ? nil : SuggestionGuard(request: request, rules: thresholds.guards)
         wordCap = policy.wordCap
-        maxCharacters = thresholds.maxCharacters
+        maxCharacters = policy.thresholds.maxCharacters
         trimsDanglingWords = thresholds.trimDanglingWords
         danglingWords = SuggestionPolicy.danglingWords(for: request.language)
         relaxingWords = SuggestionPolicy.relaxingWords(for: request.language)
