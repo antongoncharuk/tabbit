@@ -326,7 +326,7 @@ final class BackgroundClipboard: ClipboardSource {
 }
 
 enum ClipboardExcerpt {
-    /// How much of a copy goes into the prompt. Half of `PromptBuilder.maxContextCharacters`, so the window, the page
+    /// How much of a copy goes into the prompt. A quarter of `PromptBuilder.maxContextCharacters`, so the window, the page
     /// and the text around the field still fit next to it.
     static let maxCharacters = 300
 
