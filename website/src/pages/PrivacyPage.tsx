@@ -72,7 +72,8 @@ export function PrivacyPage() {
         Words you accept go in through the Accessibility API too, or are typed as key presses. When neither works, and for text with line breaks in
         Chrome-based browsers and apps like Slack, Tabbit pastes it: the text sits on your clipboard for half a second, marked so that clipboard managers
         can skip it, and then your own clipboard comes back. To rewrite a selection that an app doesn&rsquo;t share through Accessibility, Tabbit copies it
-        with ⌘C, reads it, and then puts your clipboard back.
+        with ⌘C, reads it, and then puts your clipboard back. If Tabbit can&rsquo;t read your clipboard, it couldn&rsquo;t put it back, so it leaves it
+        alone and doesn&rsquo;t paste or copy.
       </p>
 
       <h2>What it never reads</h2>

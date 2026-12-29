@@ -1,6 +1,6 @@
 /**
  * /shortcuts/: "Keys and shortcuts."
- * Sources: Tabbit/Core/Preferences.swift (Tab, grave, Esc defaults; Esc only acts while there is something to undo),
+ * Sources: Tabbit/Core/Preferences.swift (Tab, grave, Esc defaults); Tabbit/Engine/KeyPolicy.swift (Esc undoes or hides),
  * README "Keyboard"; KeyboardPage.swift (toggle keys, "Accept with arrow keys"); Tabbit/Rewrite/RewriteTone.swift (tones,
  * number keys 1-7, Translate on 8 and its languages); AboutMePage.swift and release notes 0.4.0 (About me, Translate);
  * README "Everything else" and TextShortcut.swift (text shortcuts, {date} and {time}); Tabbit/Intents/TabbitIntents.swift
@@ -61,7 +61,7 @@ export function ShortcutsPage() {
           [<Keys key="k" caps={["⌥", "`"]} name="Option + backtick" />, "Rewrites the selected text in another tone, or translates it."],
           [
             <Keys key="k" caps={["Esc"]} />,
-            "Takes back what you just accepted. Only right after you accept; at any other time Esc does what it always does.",
+            "Right after you accept, takes it back. While a suggestion shows, hides it, and the app you are in gets the key too. At any other time Esc does what it always does.",
           ],
         ]}
       />
