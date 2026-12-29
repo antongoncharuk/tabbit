@@ -11,6 +11,16 @@ draws its text, so Tabbit sorts every app into one of three **families**:
 
 Safari and Firefox are in the native family; Tabbit knows them as browsers by their bundle ID.
 
+### Where the caret is in a web editor
+
+Chromium counts the text of a rich editor in two ways: the whole text has a line break between two paragraphs, the caret's
+position leaves it out. Read together, the caret is one character further back with every paragraph. Tabbit asks for the
+text up to the caret as well and finds the real place from that (`WebTextPosition`). Editors with more than 20,000
+characters are read around the caret only, and there the breaks between paragraphs are missing from what the model sees.
+
+In the "Not working here?" report, **Caret in text** says how far off the app's position was. **Last try** says how the last
+suggestion in that app ended, e.g. `the typed text did not show up in the field`.
+
 ### When a web app gives no caret
 
 Chromium's accessibility is one switch for the whole app, and any program can turn it off again (some window managers and
@@ -121,5 +131,5 @@ What to note:
 - Anything odd: a slow field, a jumpy caret, a suggestion in a password field (should never happen).
 
 If something is off, use **Not working here?** from the Tabbit menu bar menu while you are still in that app. It
-makes a short report (versions, the app's family, a few yes/no checks and how looking for the caret went, never your text) that you can copy or
+makes a short report (versions, the app's family, a few yes/no checks, how looking for the caret went and how the last suggestion ended, never your text) that you can copy or
 open as a GitHub issue. Then set the row's status above to "checked" or add what you saw.

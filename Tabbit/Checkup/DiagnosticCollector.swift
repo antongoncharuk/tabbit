@@ -20,7 +20,8 @@ enum DiagnosticCollector {
         focus: FocusProbing,
         registry: RunningAppRegistry? = nil,
         inference: InferenceService? = nil,
-        permissions: PermissionsCenter? = nil
+        permissions: PermissionsCenter? = nil,
+        lastTry: SuggestionTry? = nil
     ) -> DiagnosticSnapshot {
         let preferences = preferences ?? .shared
         let registry = registry ?? .shared
@@ -50,6 +51,7 @@ enum DiagnosticCollector {
             appBlocked: appBlocked,
             suggestionsOn: preferences.isActive,
             suggestionsPaused: preferences.suggestionsEnabled && preferences.isPaused,
+            lastTry: lastTry,
             provider: preferences.provider,
             modelID: preferences.activeModelID,
             modelState: modelState(inference.status),

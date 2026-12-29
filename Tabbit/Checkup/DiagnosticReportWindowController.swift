@@ -16,7 +16,9 @@ final class DiagnosticReportWindowController {
     /// Checks `app` (the app the user was just in) and shows the report. Called before Tabbit's window takes
     /// focus, though the check asks the app itself and so works with Tabbit in front too.
     func show(for app: MenuBarContext.FrontmostApp) {
-        let snapshot = DiagnosticCollector.collect(for: app, focus: AppServices.shared.focusReader)
+        let services = AppServices.shared
+        let snapshot = DiagnosticCollector.collect(
+            for: app, focus: services.focusReader, lastTry: services.engine.lastTry(in: app.bundleID))
         let content = DiagnosticReportView(snapshot: snapshot, onClose: { [weak self] in self?.close() })
         let window: NSWindow
         if let open = self.window {
