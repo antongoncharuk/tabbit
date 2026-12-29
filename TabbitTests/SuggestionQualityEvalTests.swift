@@ -25,8 +25,10 @@ import XCTest
 /// - `TABBIT_QUALITY_EVAL_ONLY`: comma-separated case ids or id prefixes (`de-,midword-03`).
 /// - `TABBIT_QUALITY_EVAL_MODEL`: another GGUF (default: the model Tabbit downloads).
 /// - `TABBIT_QUALITY_EVAL_LABEL`: a note stored in the result ("baseline", "shorter prompt", …).
+/// - `TABBIT_QUALITY_EVAL_LENGTH`: the Suggestion length to measure (default: the app's), not for shadow runs.
+/// - `TABBIT_QUALITY_EVAL_CONTEXT`: how many characters of context reach the model (default: the app's).
 /// - `TABBIT_QUALITY_EVAL_SHADOW=1`: shadow run. The backend lets everything through (`Thresholds.permissive`, up
-///   to 8 words) and every completion's tokens and scores are stored in the result, so `testPolicySweep` can tune the
+///   to a sentence) and every completion's tokens and scores are stored in the result, so `testPolicySweep` can tune the
 ///   thresholds offline without the model.
 /// - `TABBIT_QUALITY_EVAL_CASES=0`, `TABBIT_QUALITY_EVAL_REPLAY=0`, `TABBIT_QUALITY_EVAL_SESSION=0`: skip the fixed
 ///   cases, the keystroke-by-keystroke replays (a fresh engine per keystroke) or the session replays (one engine per
@@ -51,6 +53,7 @@ import XCTest
 /// - `TABBIT_QUALITY_SWEEP_CANDIDATES`: named settings to compare and start the search from
 ///   (`label:midWord=0.5,nextWord=0.85;label2:…`); `TABBIT_QUALITY_SWEEP_SEARCH=0` compares them without searching;
 /// - `TABBIT_QUALITY_SWEEP_MIN_RIGHT`, `_MAX_JUNK`, `_MIN_GOOD`, `_MIN_MIDWORD`: the search's constraints;
+/// - `TABBIT_QUALITY_SWEEP_LENGTH`: the Suggestion length the settings are replayed at (default 4);
 /// - `TABBIT_QUALITY_SWEEP_VERBOSE`: the end of a prefix whose replay is printed piece by piece.
 @MainActor
 final class SuggestionQualityEvalTests: XCTestCase {
@@ -72,14 +75,19 @@ final class SuggestionQualityEvalTests: XCTestCase {
         let replays = fixtures.flatMap(\.replays)
         let vocabulary = fixtures.compactMap(\.sessionVocabulary).first ?? []
         let runStart = Date()
-        let llama = LlamaBackend(modelURL: modelURL)
+        var promptBuilder = PromptBuilder()
+        if let characters = Self.environment["TABBIT_QUALITY_EVAL_CONTEXT"].flatMap(Int.init) {
+            promptBuilder.maxContextCharacters = characters
+            promptBuilder.maxContextLines = characters / 50
+        }
+        let llama = LlamaBackend(modelURL: modelURL, promptBuilder: promptBuilder)
         let shadow = Self.environment["TABBIT_QUALITY_EVAL_SHADOW"] == "1"
         let traces = TraceStore()
         if shadow {
             llama.thresholds = .permissive
             llama.traceSink = { traces.add($0) }
         }
-        let wordCap: Int? = shadow ? 8 : nil
+        let wordCap = shadow ? 10 : Self.environment["TABBIT_QUALITY_EVAL_LENGTH"].flatMap(Int.init)
         let loadStart = Date()
         try await llama.prepare()
         let loadSeconds = Date().timeIntervalSince(loadStart)
@@ -141,6 +149,7 @@ final class SuggestionQualityEvalTests: XCTestCase {
                                             vocabulary: vocabulary)
         if let minimum = Self.environment["TABBIT_QUALITY_EVAL_MIN_ACCEPT"].flatMap(Int.init) { options.minAccept = minimum }
         if let quiet = Self.environment["TABBIT_QUALITY_EVAL_QUIET_MS"].flatMap(Int.init) { options.quiet = .milliseconds(quiet) }
+        options.wordCap = wordCap
         options.trace = Self.environment["TABBIT_QUALITY_EVAL_TRACE"] == "1"
         if shadow ? sessionSwitch == "1" : sessionSwitch != "0" {
             for replay in replays {
@@ -155,7 +164,7 @@ final class SuggestionQualityEvalTests: XCTestCase {
         let headline = StickSummary(cases: results, steps: steps, sessions: sessions, wrongCost: wrongCost)
         headline.lines.forEach { print("[stick] \($0)") }
 
-        let filterKeys = ["ONLY", "CASES", "REPLAY", "SESSION", "MIN_ACCEPT", "WRONG_COST", "QUIET_MS", "MODEL", "SHADOW"]
+        let filterKeys = ["ONLY", "CASES", "REPLAY", "SESSION", "MIN_ACCEPT", "WRONG_COST", "QUIET_MS", "MODEL", "SHADOW", "LENGTH", "CONTEXT"]
         let report = EvalReport(
             label: Self.environment["TABBIT_QUALITY_EVAL_LABEL"] ?? "",
             date: ISO8601DateFormatter().string(from: Date()),

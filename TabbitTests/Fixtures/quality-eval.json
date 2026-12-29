@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "cases": [
   {
    "id": "email-start-01",
@@ -5922,6 +5922,160 @@
    "lang": "en",
    "typing": "fast",
    "text": "quick update: the deploy went fine, grafana looks normal. i'll keep an eye on it for the next hour and ping you if something weird shows up"
+  },
+  {
+   "id": "ctx-mail-handouts",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "window": "Re: Workshop in Zug",
+   "lang": "en",
+   "above": [
+    "From: Nora Frei",
+    "Subject: Workshop in Zug",
+    "Hi Alex, could you bring the printed handouts to the workshop? The room has a whiteboard, but I am not sure about the projector. Nora"
+   ],
+   "text": "Hi Nora,\n\nyes, I can bring the printed handouts to the workshop. Should I also bring the projector, or is there one in the room?"
+  },
+  {
+   "id": "ctx-webmail-footer",
+   "app": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "host": "mail.example.com",
+   "window": "Invoice for the website",
+   "lang": "en",
+   "above": [
+    "Invoice for the website",
+    "Daniel Roth",
+    "Hello Alex, attached is the invoice for the website. The hosting fee went up a little compared to last year. Please approve the payment when you have time. Daniel"
+   ],
+   "below": [
+    "Reply",
+    "Reply all",
+    "Forward",
+    "Add label",
+    "Print",
+    "Snooze",
+    "Report spam",
+    "Terms",
+    "Privacy",
+    "Help",
+    "Storage",
+    "Shortcuts",
+    "Settings",
+    "Last account activity"
+   ],
+   "text": "Hi Daniel,\n\nyour invoice arrived this morning. The hosting fee looks higher than last year, could you check it again before I approve the payment?"
+  },
+  {
+   "id": "ctx-teams-de-login",
+   "app": "Microsoft Teams",
+   "bundleID": "com.microsoft.teams2",
+   "window": "Chat | Marco Bühler | Microsoft Teams",
+   "lang": "de",
+   "above": [
+    "Activity",
+    "Chat",
+    "Calendar",
+    "Marco Bühler",
+    "Hoi Alex, auf der Testumgebung kommt beim Login ein Fehler. Ist vielleicht das Zertifikat abgelaufen?"
+   ],
+   "text": "hoi marco, der login-fehler kommt vom abgelaufenen zertifikat. ich erneuere das zertifikat jetzt und melde mich, wenn der login wieder geht"
+  },
+  {
+   "id": "ctx-slack-search",
+   "app": "Slack",
+   "bundleID": "com.tinyspeck.slackmacgap",
+   "window": "#support",
+   "lang": "en",
+   "above": [
+    "Threads",
+    "Drafts & sent",
+    "# general",
+    "# support",
+    "Ines: customers say the search returns no results since the migration",
+    "Tom: is the search index ok on staging?"
+   ],
+   "below": [
+    "Aa",
+    "Send now"
+   ],
+   "text": "i can reproduce it on staging too. looks like the search index was not rebuilt after the migration, i'll start the rebuild now"
+  },
+  {
+   "id": "ctx-mail-de-offerte",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "window": "Re: Offerte Bürostühle",
+   "lang": "de",
+   "above": [
+    "Von: Claudia Steiner",
+    "Betreff: Offerte Bürostühle",
+    "Guten Tag, im Anhang finden Sie die Offerte für die neuen Bürostühle. Die Montage ist im Preis nicht enthalten. Freundliche Grüsse, Claudia Steiner"
+   ],
+   "text": "Guten Tag Frau Steiner\n\nIhre Offerte für die neuen Bürostühle ist angekommen, besten Dank. Können Sie uns auch einen Preis für die Montage nennen?"
+  },
+  {
+   "id": "ctx-forum-battery",
+   "app": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "host": "forum.example.com",
+   "window": "Battery drains fast after the update",
+   "lang": "en",
+   "above": [
+    "Home",
+    "Popular",
+    "Battery drains fast after the update",
+    "Since the update the battery of my laptop only lasts three hours. I already changed the power settings. Does anyone have the same problem?"
+   ],
+   "below": [
+    "Sort by: Best",
+    "Related posts",
+    "Best keyboards for travel",
+    "About",
+    "Careers",
+    "Cookie settings"
+   ],
+   "text": "I had the same problem with the battery after the update. Resetting the power settings fixed it for me, the battery lasts a whole day again."
+  },
+  {
+   "id": "ctx-notes-clutter",
+   "app": "Notes",
+   "bundleID": "com.apple.Notes",
+   "window": "Garden party",
+   "lang": "en",
+   "above": [
+    "All iCloud",
+    "Recently Deleted",
+    "Shopping list",
+    "Milk, bread, coffee",
+    "Passport renewal",
+    "Book the photo appointment"
+   ],
+   "text": "Ideas for the garden party: ask the neighbours for extra chairs, borrow the grill from Peter and make a playlist for the evening."
+  },
+  {
+   "id": "ctx-slack-de-release",
+   "app": "Slack",
+   "bundleID": "com.tinyspeck.slackmacgap",
+   "window": "#release",
+   "lang": "de",
+   "above": [
+    "Lea: kannst du in den Release Notes noch den neuen Export ergänzen und den alten Screenshot austauschen?",
+    "Lea: danach können wir den Release veröffentlichen"
+   ],
+   "text": "ich habe die Release Notes ergänzt und den Screenshot ausgetauscht. von mir aus können wir den Release heute noch veröffentlichen"
+  },
+  {
+   "id": "ctx-chat-dinner",
+   "app": "Messages",
+   "bundleID": "com.apple.MobileSMS",
+   "window": "Mia",
+   "lang": "en",
+   "above": [
+    "Dinner on Saturday? Julia and Ben want to come too",
+    "The italian place near the station would be nice, but we need to book a table"
+   ],
+   "text": "sounds good, i'll book a table for four at the italian place. can you ask Julia if she is still vegetarian?"
   }
  ],
  "sessionVocabulary": [

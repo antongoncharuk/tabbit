@@ -101,6 +101,9 @@ struct SuggestionPolicy {
         var firstTokenMargin: Float = 0.10
         /// After two or more words, the word after a ", ; : —" must be at least this sure, or the suggestion ends at the mark.
         var clauseCrossing: Float = 0.75
+        /// The average score (geometric mean) of all tokens so far that a suggestion may end on. A word below it is held
+        /// back until the words after it lift the average again. 0 = off (`loosened(forLength:)` turns it on).
+        var phraseMean: Float = 0
         /// Healing steps whose allowed tokens hold less of the distribution than this give nothing. 0 = off.
         var allowedMass: Float = 0
         var sentenceStartCap = 3
@@ -116,11 +119,11 @@ struct SuggestionPolicy {
 
         static let `default` = Thresholds()
 
-        /// Lets everything through (structural stops only, up to 8 words), for recording what the model would say.
+        /// Lets everything through (structural stops only, up to a sentence), for recording what the model would say.
         static let permissive = Thresholds(
             midWord: 0, afterWord: 0, afterSpace: 0, afterClause: 0, sentenceStart: 0, midLineExtra: 0, midLineSilent: [],
             nextWord: 0, afterDanglingWord: 0, runningProduct: 0, minimumToken: 0, firstTokenMargin: 0, clauseCrossing: 0, allowedMass: 0,
-            sentenceStartCap: 8, midLineCap: 8, unscoredCap: 8, maxCharacters: 400, maxWordsOverride: 8,
+            sentenceStartCap: 8, midLineCap: 8, unscoredCap: 8, maxCharacters: 400, maxWordsOverride: fullSentenceWords,
             guards: [], trimDanglingWords: false
         )
 
@@ -129,31 +132,24 @@ struct SuggestionPolicy {
         /// A sentence that has not ended after this many words is cut.
         static let fullSentenceWords = 20
 
-        /// The limits for a suggestion length the user picked. Up to 4 words (the default) nothing changes. A longer
-        /// length asks for more words, so the later words may be less sure, step by step, and there is more room for
-        /// them. At `fullSentenceLength` the later words need no score at all: one unsure word ("a dedicated", 0.45)
-        /// says little about whether the sentence is a good one. The first word's limits stay, so Tabbit shows up in
-        /// almost the same places. A limit that is already lower stays.
+        /// The limits for a suggestion length the user picked. Up to 4 words (the default) nothing changes. For more
+        /// words, one unsure word ("a dedicated", 0.45) says little about whether the phrase is a good one, so the
+        /// later words are judged together (`phraseMean`) instead of one by one. The first word's limits stay, so
+        /// Tabbit shows up in almost the same places.
         func loosened(forLength length: Int) -> Thresholds {
-            let word: Float, running: Float
-            switch length {
-            case ...4: return self
-            case 5...6: (word, running) = (0.70, 0.35)
-            case 7...8: (word, running) = (0.50, 0.20)
-            case ..<Self.fullSentenceLength: (word, running) = (0.30, 0.20)
-            default: (word, running) = (0, 0)
-            }
+            guard length > 4, nextWord > 0 else { return self }
+            let finishesSentence = length >= Self.fullSentenceLength
+            let words = finishesSentence ? Self.fullSentenceWords : length
             var loosened = self
-            loosened.nextWord = min(nextWord, word)
-            loosened.afterDanglingWord = min(afterDanglingWord, word)
-            loosened.runningProduct = min(runningProduct, running)
-            loosened.minimumToken = min(minimumToken, word * 0.8)
-            loosened.clauseCrossing = min(clauseCrossing, word)
-            // Two words that are as likely as each other ("the entire" + "sentence" or "thought") are no reason to stop.
-            loosened.firstTokenMargin = min(firstTokenMargin, 0)
-            let words = length >= Self.fullSentenceLength ? Self.fullSentenceWords : length
+            loosened.phraseMean = length <= 6 ? 0.80 : finishesSentence ? 0.70 : 0.75
+            loosened.nextWord = 0
+            loosened.afterDanglingWord = 0
+            loosened.runningProduct = 0
+            loosened.minimumToken = 0
+            loosened.firstTokenMargin = 0
+            loosened.clauseCrossing = 0
             loosened.maxCharacters = max(maxCharacters, words * 12)
-            if length >= Self.fullSentenceLength { loosened.sentenceStartCap = max(sentenceStartCap, words) }
+            if finishesSentence { loosened.sentenceStartCap = max(sentenceStartCap, words) }
             return loosened
         }
 
@@ -177,6 +173,8 @@ struct SuggestionPolicy {
         var firstTokenMargin: Float?
         /// Product of the p of every token up to and including this word.
         var runningProduct: Float
+        /// How many tokens `runningProduct` covers.
+        var tokenCount = 1
         var minimumAllowedMass: Float?
         /// Word 0 only: the model started a new word rather than finishing the typed one.
         var startsNewWord: Bool
@@ -232,6 +230,12 @@ struct SuggestionPolicy {
         if let margin = word.firstTokenMargin, margin < thresholds.firstTokenMargin { return false }
         if word.index >= 2, word.followsClauseMark, word.score < thresholds.clauseCrossing { return false }
         return true
+    }
+
+    /// Whether the suggestion may end on this word, as far as the average of the whole phrase goes.
+    func isSurePhrase(_ word: WordEvidence) -> Bool {
+        guard scored, thresholds.phraseMean > 0, word.index > 0 else { return true }
+        return pow(word.runningProduct, 1 / Float(max(word.tokenCount, 1))) >= thresholds.phraseMean
     }
 
     /// Short function words a suggestion should not end on when it was cut, by language. German "du" and "die"

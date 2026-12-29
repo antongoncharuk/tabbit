@@ -29,7 +29,7 @@ struct GeneralPage: View {
             SettingsSection(title: "Suggestions") {
                 SettingsCard {
                     SliderRow(title: "Suggestion length",
-                              subtitle: "The most words to suggest at once. Above 4, Tabbit guesses further ahead, so more words are wrong. All the way up, it finishes the sentence. Apple Intelligence, Ollama and LM Studio suggest up to 3.",
+                              subtitle: "The most words to suggest at once. Above 4, Tabbit guesses further ahead, so more words are wrong. All the way up, it finishes the sentence when it can. Apple Intelligence, Ollama and LM Studio suggest up to 3.",
                               value: $preferences.suggestionLength, range: 1...10, step: 1,
                               valueLabel: {
                                   if $0 >= SuggestionPolicy.Thresholds.fullSentenceLength { return "Sentence" }

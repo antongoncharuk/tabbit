@@ -38,6 +38,8 @@ final class SessionReplay {
         var quiet: Duration = .milliseconds(50)
         /// Print every request (the action it followed, the end of its prefix, what the model said) after the run.
         var trace = false
+        /// The Suggestion length to type with; nil for the app's default.
+        var wordCap: Int?
     }
 
     enum Amount: String { case word, sentence, all }
@@ -88,6 +90,7 @@ final class SessionReplay {
         preferences.userName = options.writerName
         preferences.swissSpelling = options.swissSpelling
         preferences.learnedWords = options.vocabulary
+        if let wordCap = options.wordCap { preferences.suggestionLength = wordCap }
         focus = SessionFocus(replay: replay)
         inserter = SessionInserter(focus: focus)
         let visible = VisibleText(above: replay.above ?? [], below: replay.below ?? [])

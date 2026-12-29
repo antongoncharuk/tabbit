@@ -6,7 +6,7 @@ import Foundation
 ///     Window: Re: Friday launch
 ///     Page: mail.google.com
 ///     Visible text:
-///     …the lines nearest the field
+///     …the lines below the field, then the lines above it
 enum ContextAssembler {
     static let characterLimit = 1800
     static let windowTitleLimit = 120
@@ -32,7 +32,8 @@ enum ContextAssembler {
         let room = limit - TextTrim.joinedCount(header) - 1 - visibleTextLabel.count - 1
         if let text = visibleText?.fitted(to: room).nonEmpty {
             lines.append(visibleTextLabel)
-            lines.append(contentsOf: text.lines)
+            // The text above goes last: `PromptBuilder` cuts from the start, and what the user is answering is above.
+            lines.append(contentsOf: text.below + text.above)
         }
         return lines.count > 1 ? lines.joined(separator: "\n") : nil
     }
