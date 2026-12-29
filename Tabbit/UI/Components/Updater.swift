@@ -14,7 +14,7 @@ final class Updater {
     private(set) var canCheckForUpdates = false
 
     /// Sparkle's "check automatically" setting: a check each time Tabbit starts (see `checkSoonAfterLaunch`) and
-    /// Sparkle's own daily check while it runs.
+    /// Sparkle's own check every four hours while it runs.
     var automaticallyChecksForUpdates: Bool {
         get {
             access(keyPath: \.automaticallyChecksForUpdates)
@@ -65,7 +65,7 @@ final class Updater {
     func checkSoonAfterLaunch(welcomeTourActive: @escaping @MainActor () -> Bool = Updater.welcomeTourActive) {
         delegate.welcomeTourActive = welcomeTourActive
         guard launchCheck(welcomeTourActive: welcomeTourActive()) != .skip else { return }
-        // From now on, also covers Sparkle's own daily check if it happens to fire first.
+        // From now on, also covers Sparkle's own check every four hours if it happens to fire first.
         delegate.showsNextUpdateInFront = true
         DispatchQueue.main.asyncAfter(deadline: .now() + LaunchUpdateCheck.delay) { [weak self] in
             MainActor.assumeIsolated {
@@ -110,7 +110,7 @@ final class Updater {
 enum LaunchUpdateCheck: Equatable {
     /// Look for a new version now, in the background.
     case check
-    /// A check is already running (Sparkle's own daily one): treat it as the startup check.
+    /// A check is already running (Sparkle's own one every four hours): treat it as the startup check.
     case joinRunningCheck
     /// Nothing: updates are off or unavailable, the welcome tour is up, or Sparkle just looked.
     case skip
@@ -140,7 +140,7 @@ struct UpdateAlertPlan: Equatable {
     var bringsToFront: Bool
 
     /// `handledBySparkle` is false only for the startup check, which Tabbit shows itself, in front.
-    /// A check the user asked for is brought forward by Sparkle. Sparkle's quiet daily check keeps its gentle
+    /// A check the user asked for is brought forward by Sparkle. Sparkle's quiet scheduled check keeps its gentle
     /// behaviour (it never takes the focus from the app the user is typing in).
     static func make(handledBySparkle: Bool, userInitiated: Bool) -> UpdateAlertPlan {
         if !handledBySparkle { return UpdateAlertPlan(showsInDock: true, bringsToFront: true) }

@@ -19,7 +19,7 @@
  *                         Preferences.swift (blockedApps, blockedSites, other settings); SettingsNavigation.swift
  *                         (pages); ModelsPage.swift
  *   Online                README "Privacy" and "Install"; ModelCatalog.swift (Hugging Face); Info.plist (Sparkle feed);
- *                         Updater.swift (a check at launch and Sparkle's daily check while it runs)
+ *                         Updater.swift (a check at launch and Sparkle's own every four hours while it runs)
  *   Ollama and LM Studio  README "Ollama and LM Studio"; LocalServerAddress.swift; LocalServerTransport.swift
  *   Reports               README "Privacy"; MenuBarMenu.swift ("Not working here?")
  */
@@ -117,7 +117,7 @@ export function PrivacyPage() {
       <p>For two things only, and neither request contains anything you typed:</p>
       <ol>
         <li>To download the model you pick, from Hugging Face.</li>
-        <li>To check for a new version, from GitHub: when it starts and once a day while it runs. You can also choose Check for Updates in the menu bar.</li>
+        <li>To check for a new version, from GitHub: when it starts and every four hours while it runs. You can also choose Check for Updates in the menu bar.</li>
       </ol>
       <p>Apple Intelligence uses Apple&rsquo;s on-device model, so there is nothing for Tabbit to download.</p>
 
