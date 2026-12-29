@@ -29,9 +29,9 @@ final class OverlayController: SuggestionPresenting {
         var field: FieldSnapshot
     }
 
-    /// The longest suggestion that is cut at the end of the line instead of moving to the pill. The suggestion lengths
-    /// up to 4 never go past it (`SuggestionPolicy.Thresholds.maxCharacters`).
-    private static let longestClippedText = 48
+    /// The most words that are cut at the end of the line instead of moving to the pill, so the accept-all key does
+    /// not insert a long text the user could not read.
+    private static let mostClippedWords = 4
 
     private let sampler = FieldBackgroundSampler()
     private let suggestionStyle: @MainActor () -> SuggestionStyle
@@ -214,7 +214,8 @@ final class OverlayController: SuggestionPresenting {
         )
         // A sentence that would be cut on this line is shown whole in the pill, which wraps. A few words stay here:
         // most of them can be read, and the pill would come and go near the end of every line.
-        if case .ghost(let text) = line, text.count > Self.longestClippedText, placement.textWidth < textWidth { return nil }
+        if case .ghost(let text) = line, placement.textWidth < textWidth,
+           text.split(whereSeparator: \.isWhitespace).count > Self.mostClippedWords { return nil }
         return placement.style == .inline ? placement : nil
     }
 

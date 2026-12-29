@@ -115,9 +115,15 @@ final class OverlayControllerTests: XCTestCase {
         XCTAssertEqual(controller.placement?.style, .inline)
     }
 
+    func testSixWordsThatDoNotFitOnTheLineMoveToTheBubble() throws {
+        let field = try makeField(textBeforeCaret: "Unfortunately, I ", caretX: 700)
+        controller.show(Suggestion(kind: .completion, text: "won't be able to make it"), for: field)
+        XCTAssertEqual(controller.placement?.style, .bubble)
+    }
+
     func testAShortSuggestionIsStillClippedOnTheLine() throws {
         let field = try makeField(textBeforeCaret: "I think we should ", caretX: 700)
-        controller.show(Suggestion(kind: .completion, text: "schedule a dedicated training session"), for: field)
+        controller.show(Suggestion(kind: .completion, text: "schedule a dedicated training"), for: field)
         XCTAssertEqual(controller.placement?.style, .inline)
     }
 
