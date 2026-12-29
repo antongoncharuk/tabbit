@@ -89,8 +89,10 @@ stays false (seen in VS Code 1.151.1 on Electron 43).
 
 So Tabbit asks each running Electron app once and remembers it across its own restarts (`AskedElectronApps`: process
 number and start time, no names). An app that was too busy to answer is not remembered. If the app's text boxes go
-missing later, it is asked again. In a plain text area that only shows once Tabbit has seen a text cursor there since it
-started; until then, quitting and reopening the app helps.
+missing later, it is asked again, but only on proof, because a code editor's hidden input can lack them while all is on:
+the field had a text cursor before, the line it is in is laid out without boxes, or the first few pieces of text on the
+page have none either (`AXElement.pageHasTextBoxes`). A plain text area on a page with no other text gives no such proof
+after a restart of Tabbit; quitting and reopening the app helps there.
 
 The question can still show when:
 
