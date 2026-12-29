@@ -155,6 +155,8 @@ final class RewriteController {
             lastLanguage: preferences.translateLanguage,
             swissSpelling: preferences.swissSpelling,
             rememberLanguage: { [preferences] in preferences.translateLanguage = $0 },
+            showChanges: preferences.showRewriteChanges,
+            rememberShowChanges: { [preferences] in preferences.showRewriteChanges = $0 },
             savedPresets: { [preferences] in preferences.rewritePresets },
             savePresets: { [preferences] in preferences.rewritePresets = $0 }
         )

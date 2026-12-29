@@ -9,6 +9,8 @@ enum RewriteKeyCommand: Equatable {
     case replace
     case copy
     case retry
+    /// Marks what the rewrite changed, or shows the plain result again.
+    case toggleChanges
     case close
     /// Esc while a preset is being named: only the naming stops.
     case cancelNaming
@@ -28,6 +30,7 @@ enum RewriteKeyCommand: Equatable {
     ///   - isEditingText: a text field has focus; it then gets every key except Esc and a held Return.
     ///   - hasResult: a finished rewrite is showing, so Replace and Copy are available.
     ///   - canRetry: an instruction has run before.
+    ///   - canShowChanges: the finished rewrite can be compared with the selection.
     ///   - isNaming: the "Save as preset" name row is open.
     ///   - presets: the presets in the panel, in order.
     ///   - languages: the language chips in order while they show; nil while the presets show.
@@ -39,6 +42,7 @@ enum RewriteKeyCommand: Equatable {
         isEditingText: Bool,
         hasResult: Bool,
         canRetry: Bool,
+        canShowChanges: Bool = false,
         isNaming: Bool = false,
         presets: [RewritePreset],
         languages: [WritingLanguage]? = nil
@@ -53,6 +57,7 @@ enum RewriteKeyCommand: Equatable {
             switch characters?.lowercased() {
             case "c": return hasResult ? .copy : nil
             case "r": return canRetry ? .retry : nil
+            case "d": return canShowChanges ? .toggleChanges : nil
             default: return nil
             }
         }

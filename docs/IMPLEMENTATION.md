@@ -148,6 +148,19 @@ choices in order: the built-in tones, Translate and the user's own presets (`Rew
 Review renders: `TEST_RUNNER_TABBIT_REWRITE_RENDER=/folder xcodebuild … test -only-testing:TabbitTests/RewritePresetsRenderTests`
 writes the page and the panel, light and dark.
 
+## Rewrite changes
+
+A finished rewrite shows what it changed: `RewriteChanges` compares it with the selection word by word and
+`RewriteChangesText` draws the removed and added words. `RewriteSession.changes` holds the comparison, in memory only.
+
+- The panel's Changes / Result switch (⌘D) is `Preferences.showRewriteChanges` (key `showRewriteChanges`, on by default).
+- While text streams in it stays plain: half a result would mark everything still to come as removed.
+- When fewer than half of the words stayed (`RewriteChanges.minReadableShare`) the plain result shows first, and the
+  switch is not remembered. A translation has no switch.
+- Replace and Copy always use `RewriteSession.result`, which carries no marks. The marked text cannot be selected.
+
+`RewritePresetsRenderTests` writes the panel in these states too (`changes-…`).
+
 ## Your name
 
 `Preferences.userName` (key `userName`, default empty): trimmed, whitespace collapsed, at most 40 characters and 120
