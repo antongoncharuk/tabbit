@@ -185,7 +185,9 @@ struct TextRun {
 
     var isEmptyLine: Bool { before.isEmpty && after.isEmpty }
 
-    /// The bullets Chromium draws itself, as they read in Accessibility.
+    /// The bullets Chromium draws itself, as they read in Accessibility, where editors that keep white space
+    /// (`pre-wrap`) add a space. A page that sets "•" as its own marker reads the same but has no gap after it, so there
+    /// the caret is up to one font size too far right.
     private static let drawnBullets: Set<String> = ["•", "◦", "■"]
     /// Chromium leaves one font size free after such a bullet, which is in no box. The bullet's box is as tall as the
     /// font, so the gap is taken from its height, zoom included: 0.80 to 0.89 of it in the fonts measured.
@@ -196,7 +198,7 @@ struct TextRun {
     static func emptyListItem(frame: CGRect, bullet: CGRect?, marker: String) -> TextRun {
         var line = frame
         if let bullet, bullet.minX >= frame.minX, bullet.maxX < frame.maxX {
-            let gap = drawnBullets.contains(marker) ? bullet.height * gapPerBulletHeight : 0
+            let gap = drawnBullets.contains(marker.trimmingCharacters(in: .whitespaces)) ? bullet.height * gapPerBulletHeight : 0
             let start = min(bullet.maxX + gap, frame.maxX)
             line = CGRect(x: start, y: frame.minY, width: frame.maxX - start, height: frame.height)
         }
