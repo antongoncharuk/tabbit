@@ -501,18 +501,28 @@ final class AXFocusReader: FocusReading {
                 runAnchor = resolver.runAnchor(run, measure: measure)
                 notes.note(.textRun, runAnchor == nil ? .unusable : .found(run.frame.size))
             }
+            // Before the page is asked: the time that takes says nothing about how fast the markers answer.
+            let answeredInTime = hasTimeLeft()
+            var pageHasBoxes: Bool?
             if notes.hasNoGeometry, Self.isGeometryOff(
                 family: apps.family(for: webAppPID), run: found.run,
-                hadCaret: elementWithGeometry.map { CFEqual($0, element.raw) } ?? false) {
+                hadCaret: elementWithGeometry.map { CFEqual($0, element.raw) } ?? false,
+                pageHasTextBoxes: {
+                    pageHasBoxes = webArea(containing: element, hasTimeLeft: hasTimeLeft)?.pageHasTextBoxes(hasTimeLeft: hasTimeLeft)
+                    return pageHasBoxes
+                }) {
                 elementWithoutGeometry = element.raw
                 apps.enableWebAccessibilityIfNeeded(pid: webAppPID, isMissing: true)
+            } else if pageHasBoxes == true, elementWithoutGeometry.map({ CFEqual($0, element.raw) }) == true {
+                // The page has its boxes back and this field still has none: it never has any.
+                elementWithoutGeometry = nil
             }
             // An app too slow to answer within the budget is paused at once, like one without text markers. One that
             // is only just switching its text geometry on is asked again on the next read.
-            let isSettling = notes.hasNoGeometry && hasTimeLeft() && apps.isSwitchingOnWebAccessibility(pid: webAppPID)
+            let isSettling = notes.hasNoGeometry && answeredInTime && apps.isSwitchingOnWebAccessibility(pid: webAppPID)
             if !isSettling {
                 probeHistory.record(.textMarker, succeeded: found.rect != nil || runAnchor != nil,
-                                    isSupported: found.hasMarkers && hasTimeLeft(), in: element.raw, now: clock())
+                                    isSupported: found.hasMarkers && answeredInTime, in: element.raw, now: clock())
             }
             if let rect = found.rect {
                 let anchor = CaretAnchor(rect: rect, source: .textMarker)
@@ -571,14 +581,20 @@ final class AXFocusReader: FocusReading {
     /// Whether an element that has its text but only empty boxes for it belongs to a web app whose text geometry is
     /// switched off, rather than to one that never has any (a code editor's hidden input). Asking an Electron app
     /// again while it is on tells it that a screen reader runs, and VS Code changes how it works then. So it
-    /// takes proof there: a piece of text that is laid out but has no boxes, or a caret this element gave before.
-    nonisolated static func isGeometryOff(family: AppFamily, run: TextRun?, hadCaret: Bool) -> Bool {
+    /// takes proof there: a piece of text that is laid out but has no boxes, or a caret this element gave before. A plain
+    /// text area has neither when it was switched off before Tabbit started. Then the rest of the page tells: around a
+    /// hidden input the other texts have their boxes.
+    ///
+    /// - Parameter pageHasTextBoxes: `AXElement.pageHasTextBoxes`, only asked when nothing else is proof.
+    nonisolated static func isGeometryOff(
+        family: AppFamily, run: TextRun?, hadCaret: Bool, pageHasTextBoxes: () -> Bool?
+    ) -> Bool {
         switch family {
         case .native: return false
         case .chromiumBrowser: return true
         case .electron:
             if let run, !run.isEmptyLine, run.frame.height > 0 { return true }
-            return hadCaret
+            return hadCaret || pageHasTextBoxes() == false
         }
     }
 
@@ -732,11 +748,11 @@ final class AXFocusReader: FocusReading {
         webArea(containing: element).flatMap(Self.host(ofWebArea:))
     }
 
-    private func webArea(containing element: AXElement) -> AXElement? {
+    private func webArea(containing element: AXElement, hasTimeLeft: () -> Bool = { true }) -> AXElement? {
         if let cache = webAreaCache, CFEqual(cache.element, element.raw) { return cache.webArea }
         var current: AXElement? = element
         for _ in 0..<Self.maxWebAreaDepth {
-            guard let node = current else { break }
+            guard let node = current, hasTimeLeft() else { break }
             let attributes = node.values([kAXRoleAttribute, kAXParentAttribute])
             if AXCast.string(attributes[kAXRoleAttribute]) == AXExtraAttribute.webAreaRole {
                 webAreaCache = (element.raw, node)
