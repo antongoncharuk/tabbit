@@ -460,7 +460,8 @@ final class AXFocusReader: FocusReading {
             }
             if notes.hasNoGeometry, Self.isGeometryOff(
                 family: apps.family(for: webAppPID), run: found.run,
-                hadCaret: elementWithGeometry.map { CFEqual($0, element.raw) } ?? false) {
+                hadCaret: elementWithGeometry.map { CFEqual($0, element.raw) } ?? false,
+                pageHasTextBoxes: { webArea(containing: element)?.pageHasTextBoxes(hasTimeLeft: hasTimeLeft) }) {
                 elementWithoutGeometry = element.raw
                 apps.enableWebAccessibilityIfNeeded(pid: webAppPID, isMissing: true)
             }
@@ -528,14 +529,20 @@ final class AXFocusReader: FocusReading {
     /// Whether an element that has its text but only empty boxes for it belongs to a web app whose text geometry is
     /// switched off, rather than to one that never has any (a code editor's hidden input). Asking an Electron app
     /// again while it is on tells it that a screen reader runs, and VS Code changes how it works then. So it
-    /// takes proof there: a piece of text that is laid out but has no boxes, or a caret this element gave before.
-    nonisolated static func isGeometryOff(family: AppFamily, run: TextRun?, hadCaret: Bool) -> Bool {
+    /// takes proof there: a piece of text that is laid out but has no boxes, or a caret this element gave before. A plain
+    /// text area has neither when it was switched off before Tabbit started. Then the rest of the page tells: around a
+    /// hidden input the other texts have their boxes.
+    ///
+    /// - Parameter pageHasTextBoxes: `AXElement.pageHasTextBoxes`, only asked when nothing else is proof.
+    nonisolated static func isGeometryOff(
+        family: AppFamily, run: TextRun?, hadCaret: Bool, pageHasTextBoxes: () -> Bool?
+    ) -> Bool {
         switch family {
         case .native: return false
         case .chromiumBrowser: return true
         case .electron:
             if let run, !run.isEmptyLine, run.frame.height > 0 { return true }
-            return hadCaret
+            return hadCaret || pageHasTextBoxes() == false
         }
     }
 

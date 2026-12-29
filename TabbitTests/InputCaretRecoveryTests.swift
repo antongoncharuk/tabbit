@@ -180,16 +180,38 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertTrue(requests.shouldAsk(7, family: .electron, isMissing: true, now: 1000))
 
         func isOff(_ family: AppFamily, _ run: TextRun? = nil, hadCaret: Bool = false) -> Bool {
-            AXFocusReader.isGeometryOff(family: family, run: run, hadCaret: hadCaret)
+            AXFocusReader.isGeometryOff(family: family, run: run, hadCaret: hadCaret, pageHasTextBoxes: { nil })
         }
         let box = CGRect(x: 49, y: 401, width: 200, height: 19)
-        XCTAssertFalse(isOff(.electron), "a code editor's hidden input never has boxes")
+        XCTAssertFalse(isOff(.electron), "it may be a code editor's hidden input, which never has boxes")
         XCTAssertFalse(isOff(.electron, TextRun(frame: box, before: "", after: "")))
         XCTAssertFalse(isOff(.electron, TextRun(frame: CGRect(x: 49, y: 401, width: 0, height: 0), before: "ab", after: "")))
         XCTAssertTrue(isOff(.electron, TextRun(frame: box, before: "ab", after: "")))
         XCTAssertTrue(isOff(.electron, hadCaret: true))
         XCTAssertTrue(isOff(.chromiumBrowser))
         XCTAssertFalse(isOff(.native, TextRun(frame: box, before: "ab", after: ""), hadCaret: true))
+    }
+
+    /// A plain text area is one element, so nothing about it says why it has no boxes. The rest of its page does. The
+    /// boxes are the ones VS Code 1.151 answered, in its search box and its editor.
+    func testAPlainTextAreaIsOffWhenItsWholePageHasNoBoxes() {
+        func isOff(_ family: AppFamily = .electron, page: Bool?) -> Bool {
+            AXFocusReader.isGeometryOff(family: family, run: nil, hadCaret: false, pageHasTextBoxes: { page })
+        }
+        XCTAssertTrue(isOff(page: false), "switched off before Tabbit started, so no caret was seen")
+        XCTAssertFalse(isOff(page: true), "a code editor's hidden input: only its own boxes are missing")
+        XCTAssertFalse(isOff(page: nil), "nothing to tell by")
+        XCTAssertFalse(isOff(.native, page: false))
+
+        let icon = CGRect(x: 649, y: 202, width: 16, height: 16), label = CGRect(x: 1195, y: 203, width: 39, height: 14)
+        let empty = CGRect(x: 300, y: 191, width: 0, height: 0)
+        func hasBoxes(_ texts: [(frame: CGRect?, box: CGRect?)]) -> Bool? { AXElement.hasTextBoxes(texts) }
+        XCTAssertEqual(hasBoxes([(icon, empty), (label, empty)]), false)
+        XCTAssertEqual(hasBoxes([(icon, icon), (label, CGRect(x: 1195, y: 203, width: 8, height: 14))]), true)
+        XCTAssertEqual(hasBoxes([(icon, empty), (label, label)]), true, "one box is enough: it is one switch for the app")
+        XCTAssertNil(hasBoxes([]))
+        XCTAssertNil(hasBoxes([(empty, empty), (nil, empty)]), "not laid out, so it has no box either way")
+        XCTAssertNil(hasBoxes([(icon, nil)]), "no answer")
     }
 
     // MARK: Trace
