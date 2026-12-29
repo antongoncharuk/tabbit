@@ -47,14 +47,40 @@ final class InputCaretRecoveryTests: XCTestCase {
     func testAnEmptyListItemHasItsCaretAfterTheBullet() {
         // Chrome, measured: Down from the end of a paragraph (caret at 452, 194) to an empty bullet at 217, 229.
         let frame = CGRect(x: 217, y: 229, width: 400, height: 18)
-        let item = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 199, y: 229, width: 18, height: 18))
+        let item = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 199, y: 229, width: 18, height: 18), marker: "• ")
         XCTAssertTrue(item.isEmptyLine)
         XCTAssertEqual(item.frame, frame, "the bullet hangs in the margin")
         XCTAssertTrue(item.rulesOut(CGRect(x: 452, y: 194, width: 1, height: 18)))
-        XCTAssertEqual(TextRun.emptyListItem(frame: frame, bullet: nil).frame, frame)
-        // `list-style-position: inside`: the bullet is part of the line.
-        let inside = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 217, y: 229, width: 14, height: 18))
-        XCTAssertEqual(inside.frame, CGRect(x: 231, y: 229, width: 386, height: 18))
+        XCTAssertEqual(TextRun.emptyListItem(frame: frame, bullet: nil, marker: "").frame, frame)
+    }
+
+    /// `list-style-position: inside`: the bullet is part of the line, and the text starts one font size after it.
+    /// The boxes and the places of the first letter are the ones measured in Chrome 159.
+    func testAnEmptyListItemWithItsBulletInsideHasItsCaretWhereTheTextStarts() throws {
+        func caret(_ marker: String, _ bullet: CGRect, line: CGRect) throws -> CGFloat {
+            let item = TextRun.emptyListItem(frame: line, bullet: bullet, marker: marker)
+            XCTAssertEqual(item.frame.maxX, line.maxX)
+            XCTAssertEqual(item.frame.height, line.height)
+            return try XCTUnwrap(resolver().runAnchor(item, measure: measure)).rect.minX
+        }
+        let line = CGRect(x: 171, y: 400, width: 460, height: 20)
+        for marker in ["•", "◦", "■"] {
+            XCTAssertEqual(try caret(marker, CGRect(x: 171, y: 401, width: 6, height: 18), line: line), 192.5, accuracy: 1)
+        }
+        // 13 px, 28 px, and 16 px at 200%: the font size the app gives is not zoomed, the box is.
+        XCTAssertEqual(try caret("•", CGRect(x: 171, y: 402, width: 5, height: 15), line: line), 188.5, accuracy: 1)
+        XCTAssertEqual(try caret("•", CGRect(x: 171, y: 402, width: 9, height: 32),
+                                 line: CGRect(x: 171, y: 400, width: 460, height: 36)), 208, accuracy: 1)
+        XCTAssertEqual(try caret("•", CGRect(x: 233, y: 402, width: 10, height: 36),
+                                 line: CGRect(x: 233, y: 400, width: 400, height: 40)), 275, accuracy: 1)
+        // A centred bullet is somewhere on the line, and the text still follows it.
+        XCTAssertEqual(try caret("•", CGRect(x: 440, y: 401, width: 6, height: 18), line: line), 461.8, accuracy: 1)
+        // A number has only a space after it, and a marker of the page's own may have nothing.
+        XCTAssertEqual(try caret("2.", CGRect(x: 171, y: 401, width: 14, height: 18), line: line), 185)
+        XCTAssertEqual(try caret(">>", CGRect(x: 171, y: 401, width: 19, height: 18), line: line), 190)
+        // Never past the end of a narrow line.
+        XCTAssertEqual(try caret("•", CGRect(x: 171, y: 401, width: 6, height: 18),
+                                 line: CGRect(x: 171, y: 400, width: 12, height: 20)), 183)
     }
 
     func testACaretInAOneLinePieceIsAsFarAlongAsItsText() {

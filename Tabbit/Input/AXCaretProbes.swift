@@ -141,13 +141,13 @@ extension AXElement {
             guard text.isEmpty, children.count <= 1 else { return nil }
             guard let child = children.first else { return TextRun(frame: frame, before: "", after: "") }
             guard hasTimeLeft() else { return nil }
-            let marker = child.values([kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute])
+            let marker = child.values([kAXRoleAttribute, kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute])
             guard AXCast.string(marker[kAXRoleAttribute]) == AXExtraAttribute.listMarkerRole else { return nil }
             var bullet: CGRect?
             if let origin = AXCast.point(marker[kAXPositionAttribute]), let size = AXCast.size(marker[kAXSizeAttribute]) {
                 bullet = CGRect(origin: origin, size: size)
             }
-            return .emptyListItem(frame: frame, bullet: bullet)
+            return .emptyListItem(frame: frame, bullet: bullet, marker: AXCast.string(marker[kAXValueAttribute]) ?? "")
         case kAXStaticTextRole:
             guard !text.isEmpty, hasTimeLeft(),
                   let whole = parameterized(AXExtraAttribute.textMarkerRangeForElement, parameter: run.raw),
@@ -185,12 +185,20 @@ struct TextRun {
 
     var isEmptyLine: Bool { before.isEmpty && after.isEmpty }
 
+    /// The bullets Chromium draws itself, as they read in Accessibility.
+    private static let drawnBullets: Set<String> = ["•", "◦", "■"]
+    /// Chromium leaves one font size free after such a bullet, which is in no box. The bullet's box is as tall as the
+    /// font, so the gap is taken from its height, zoom included: 0.80 to 0.89 of it in the fonts measured.
+    private static let gapPerBulletHeight: CGFloat = 0.87
+
     /// A list item without text: its line starts after the `bullet` when that is inside the item's frame. Usually the
-    /// bullet hangs in the margin to the left of it.
-    static func emptyListItem(frame: CGRect, bullet: CGRect?) -> TextRun {
+    /// bullet hangs in the margin to the left of it. `marker` is how the bullet reads: "•", or "2." for a number.
+    static func emptyListItem(frame: CGRect, bullet: CGRect?, marker: String) -> TextRun {
         var line = frame
         if let bullet, bullet.minX >= frame.minX, bullet.maxX < frame.maxX {
-            line = CGRect(x: bullet.maxX, y: frame.minY, width: frame.maxX - bullet.maxX, height: frame.height)
+            let gap = drawnBullets.contains(marker) ? bullet.height * gapPerBulletHeight : 0
+            let start = min(bullet.maxX + gap, frame.maxX)
+            line = CGRect(x: start, y: frame.minY, width: frame.maxX - start, height: frame.height)
         }
         return TextRun(frame: line, before: "", after: "")
     }
