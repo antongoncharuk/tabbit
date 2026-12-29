@@ -24,14 +24,14 @@ final class PasteboardLoan {
     }
 
     /// nil when macOS does not let Tabbit read the clipboard. It could not be put back then, so leave it alone.
-    static func take(_ pasteboard: NSPasteboard) -> PasteboardLoan? {
+    static func take(_ pasteboard: NSPasteboard, refusal: ClipboardAccess.Refusal) -> PasteboardLoan? {
         if let loan = pending.removeValue(forKey: pasteboard.name) {
             loan.restore?.cancel()
             if loan.holdsOwnText { return loan }
             // The user copied something since: that is their clipboard now.
         }
         ClipboardContext.willBorrow(pasteboard)
-        let saved = PasteboardSnapshot(of: pasteboard, isDenied: ClipboardAccess.isDenied(pasteboard))
+        let saved = PasteboardSnapshot(of: pasteboard, refusal: refusal)
         return saved.isReadable ? PasteboardLoan(pasteboard: pasteboard, saved: saved) : nil
     }
 

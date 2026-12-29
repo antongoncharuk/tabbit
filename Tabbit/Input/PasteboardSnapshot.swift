@@ -5,10 +5,12 @@ struct PasteboardSnapshot {
     let items: [[NSPasteboard.PasteboardType: Data]]
     /// False when there is something on the pasteboard that Tabbit was not given, as after "Don't Allow" in macOS's
     /// alert. Restoring would then leave the user with an empty clipboard. An empty text still has data, of 0 bytes.
+    /// An entry without data looks the same, so where macOS can refuse it counts as refused. Where it cannot, there is
+    /// nothing to lose.
     let isReadable: Bool
 
-    /// `isDenied`: macOS refuses every read, so a pasteboard that looks empty may not be.
-    init(of pasteboard: NSPasteboard, isDenied: Bool = false) {
+    /// `refusal`: whether macOS may refuse the read. When it always does, a pasteboard that looks empty may not be.
+    init(of pasteboard: NSPasteboard, refusal: ClipboardAccess.Refusal = .never) {
         var isReadable = true
         items = (pasteboard.pasteboardItems ?? []).map { item in
             var contents: [NSPasteboard.PasteboardType: Data] = [:]
@@ -18,8 +20,8 @@ struct PasteboardSnapshot {
             if contents.isEmpty, !item.types.isEmpty { isReadable = false }
             return contents
         }
-        if items.isEmpty, isDenied || pasteboard.types?.isEmpty == false { isReadable = false }
-        self.isReadable = isReadable
+        if items.isEmpty, refusal == .always || pasteboard.types?.isEmpty == false { isReadable = false }
+        self.isReadable = isReadable || refusal == .never
     }
 
     func restore(to pasteboard: NSPasteboard) {

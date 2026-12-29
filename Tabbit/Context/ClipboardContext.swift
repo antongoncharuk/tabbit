@@ -215,10 +215,31 @@ enum ClipboardAccess {
         return pasteboard.accessBehavior != .default && pasteboard.accessBehavior != .alwaysAllow
     }
 
-    /// The user turned reading off for Tabbit, so macOS refuses without an alert.
-    static func isDenied(_ pasteboard: NSPasteboard) -> Bool {
-        guard #available(macOS 15.4, *) else { return false }
-        return pasteboard.accessBehavior == .alwaysDeny
+    /// Whether macOS keeps the clipboard's contents from Tabbit. A read it refused gives the same as an entry whose app
+    /// hands nothing over: a type, and no data for it. This setting says whether it can have been a refusal.
+    enum Refusal {
+        /// Before macOS 15.4, on a Mac that does not ask, or after "Always Allow".
+        case never
+        /// macOS asks, and the user can say no.
+        case possible
+        /// The user turned reading off for Tabbit, so macOS refuses without an alert.
+        case always
+    }
+
+    static func refusal(of pasteboard: NSPasteboard) -> Refusal {
+        guard #available(macOS 15.4, *) else { return .never }
+        return refusal(for: pasteboard.accessBehavior)
+    }
+
+    /// `.default` counts as possible: its first alert can come up for this very read.
+    @available(macOS 15.4, *)
+    static func refusal(for behavior: NSPasteboard.AccessBehavior) -> Refusal {
+        switch behavior {
+        case .alwaysAllow: return .never
+        case .default, .ask: return .possible
+        case .alwaysDeny: return .always
+        @unknown default: return .possible
+        }
     }
 
     /// macOS may still have its one first alert to show.

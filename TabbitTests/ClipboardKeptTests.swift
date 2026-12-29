@@ -9,6 +9,8 @@ import XCTest
 final class ClipboardKeptTests: XCTestCase {
     private var pasteboard: NSPasteboard!
     private var pasted: [String?] = []
+    /// The user's "Paste from Other Apps" setting. macOS never refuses a private pasteboard.
+    private var refusal = ClipboardAccess.Refusal.never
     private var inserter: AXTextInserter!
     private let suggestion = "first line\nsecond line"
 
@@ -16,7 +18,8 @@ final class ClipboardKeptTests: XCTestCase {
         let board = NSPasteboard(name: NSPasteboard.Name("ClipboardKeptTests-\(UUID().uuidString)"))
         pasteboard = board
         pasted = []
-        inserter = AXTextInserter(pasteboard: board) { [weak self] in
+        refusal = .never
+        inserter = AXTextInserter(pasteboard: board, refusal: { [weak self] _ in self?.refusal ?? .never }) { [weak self] in
             self?.pasted.append(board.string(forType: .string))
             return true
         }
@@ -100,7 +103,10 @@ final class ClipboardKeptTests: XCTestCase {
     func testAPasteLeavesAClipboardItCannotReadAlone() async {
         let denied = writeUnreadable()
         let revision = pasteboard.changeCount
-        XCTAssertFalse(paste(suggestion), "the caller has to know that nothing was inserted")
+        for setting in [ClipboardAccess.Refusal.possible, .always] {
+            refusal = setting
+            XCTAssertFalse(paste(suggestion), "the caller has to know that nothing was inserted")
+        }
         await waitForRestore()
         XCTAssertEqual(pasteboard.changeCount, revision)
         XCTAssertEqual(pasted, [])
@@ -111,7 +117,7 @@ final class ClipboardKeptTests: XCTestCase {
         let denied = writeUnreadable()
         let revision = pasteboard.changeCount
         var copyCommands = 0
-        let copier = RewriteSelectionCopier(pasteboard: pasteboard, timeout: .milliseconds(60)) {
+        let copier = RewriteSelectionCopier(pasteboard: pasteboard, timeout: .milliseconds(60), refusal: { _ in .possible }) {
             copyCommands += 1
             self.write("the selection")
         }
@@ -125,9 +131,10 @@ final class ClipboardKeptTests: XCTestCase {
     func testAClipboardThatLooksEmptyIsNotTrustedWhenReadingIsTurnedOff() {
         pasteboard.clearContents()
         XCTAssertTrue(PasteboardSnapshot(of: pasteboard).isReadable)
-        XCTAssertFalse(PasteboardSnapshot(of: pasteboard, isDenied: true).isReadable)
+        XCTAssertTrue(PasteboardSnapshot(of: pasteboard, refusal: .possible).isReadable)
+        XCTAssertFalse(PasteboardSnapshot(of: pasteboard, refusal: .always).isReadable)
         write("macOS allows a read after all")
-        XCTAssertTrue(PasteboardSnapshot(of: pasteboard, isDenied: true).isReadable)
+        XCTAssertTrue(PasteboardSnapshot(of: pasteboard, refusal: .always).isReadable)
     }
 
     func testAnEmptyClipboardAndAnEmptyCopyDoNotStopAPaste() async {
@@ -143,20 +150,65 @@ final class ClipboardKeptTests: XCTestCase {
         XCTAssertEqual(text, "")
     }
 
+    // MARK: An entry without data
+
+    /// The app that copied it is still there, and does not hand anything over.
+    func testAnEntryWithoutDataDoesNotStopAPaste() async {
+        let entry = writeUnreadable()
+        XCTAssertTrue(paste(suggestion))
+        XCTAssertEqual(pasted, [suggestion])
+        await waitForRestore()
+        XCTAssertNil(text, "Tabbit's text must not stay on the clipboard")
+        withExtendedLifetime(entry) {}
+    }
+
+    func testAnEntryWithoutDataDoesNotStopASelectionCopy() async {
+        let entry = writeUnreadable()
+        let copier = RewriteSelectionCopier(pasteboard: pasteboard, timeout: .seconds(1), refusal: { _ in .never }) {
+            self.write("the selection")
+        }
+        let selection = await copier.copySelection()
+        XCTAssertEqual(selection, "the selection")
+        XCTAssertNil(text)
+        withExtendedLifetime(entry) {}
+    }
+
+    /// The entry has nothing to put back. What was copied next to it has.
+    func testWhatIsNextToAnEntryWithoutDataComesBack() async {
+        let entry = writeUnreadable(next: "what the user copied")
+        XCTAssertTrue(paste(suggestion))
+        await waitForRestore()
+        XCTAssertEqual(text, "what the user copied")
+        withExtendedLifetime(entry) {}
+    }
+
+    func testOnlyASettingThatNeverRefusesMakesNoDataHarmless() throws {
+        guard #available(macOS 15.4, *) else { throw XCTSkip("macOS never refuses before 15.4") }
+        XCTAssertEqual(ClipboardAccess.refusal(for: .alwaysAllow), .never)
+        XCTAssertEqual(ClipboardAccess.refusal(for: .default), .possible, "the first alert can come up for this read")
+        XCTAssertEqual(ClipboardAccess.refusal(for: .ask), .possible)
+        XCTAssertEqual(ClipboardAccess.refusal(for: .alwaysDeny), .always)
+    }
+
     // MARK: Helpers
 
-    /// What a denied read looks like: macOS says which types are there, and gives no data for any of them.
+    /// macOS says which types are there, and gives no data for any of them. A denied read looks the same.
     private final class NoData: NSObject, NSPasteboardItemDataProvider {
         func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem,
                         provideDataForType type: NSPasteboard.PasteboardType) {}
     }
 
-    private func writeUnreadable() -> AnyObject {
+    private func writeUnreadable(next text: String? = nil) -> AnyObject {
         let provider = NoData()
         let item = NSPasteboardItem()
         item.setDataProvider(provider, forTypes: [.string])
         pasteboard.clearContents()
-        XCTAssertTrue(pasteboard.writeObjects([item]))
+        let other = text.map { text in
+            let item = NSPasteboardItem()
+            item.setString(text, forType: .string)
+            return item
+        }
+        XCTAssertTrue(pasteboard.writeObjects([item] + (other.map { [$0] } ?? [])))
         return provider
     }
 
