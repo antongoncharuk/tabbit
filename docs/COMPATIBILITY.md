@@ -30,8 +30,9 @@ takes Chromium 2 to 3 seconds to come back. Until then a short line, paragraph o
 plain text box gets nothing.
 
 An empty line in a rich editor has no caret box either, only one as wide as the line. The caret is then taken to be at its
-start. On a centred or right-aligned empty line that is wrong until the first letter: Chromium does not tell Mac apps how a
-line is aligned.
+start, or after the bullet when that is part of the line. On a centred or right-aligned empty line that is wrong until the
+first letter: Chromium does not tell Mac apps how a line is aligned. Measured in Chrome 159, a left-aligned and a centred empty
+line under the same centred title give the same answers, so the lines around it are no help either.
 
 The **Caret lookups** line of the "Not working here?" report shows which it was:
 

@@ -144,8 +144,9 @@ struct CaretRectResolver {
     ///
     /// The frame of a piece of text is tight around it, so in a one-line piece the caret sits as far along the frame
     /// as the text before it is along the whole text, whatever the font. An empty line is as wide as its editor and the
-    /// caret is taken to be at its start. A piece of two or three lines only says which lines, so the suggestion
-    /// goes under it; anything taller gives nothing.
+    /// caret is taken to be at its start, also when the line is centred: Chromium's answers for it are the same then, and
+    /// the lines around it do not tell (a left-aligned line under a centred title). A piece of two or three lines only
+    /// says which lines, so the suggestion goes under it; anything taller gives nothing.
     func runAnchor(_ run: TextRun, measure: (String) -> CGFloat) -> CaretAnchor? {
         if run.isEmptyLine {
             return isPlausible(run.frame, shape: .line) ? CaretAnchor(atX: run.frame.minX, line: run.frame, source: .line) : nil
