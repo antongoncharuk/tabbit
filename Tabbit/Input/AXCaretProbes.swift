@@ -115,6 +115,14 @@ extension AXElement {
         return found
     }
 
+    /// True when the caret's text marker is at the start of its piece of text, or on an empty line. Chromium and Electron.
+    func isCaretAtStartOfText() -> Bool {
+        guard let raw = value(AXExtraAttribute.selectedTextMarkerRange), CFGetTypeID(raw) == AXTextMarkerRangeGetTypeID()
+        else { return false }
+        let caret = AXTextMarkerRangeCopyStartMarker(unsafeDowncast(raw, to: AXTextMarkerRange.self))
+        return AXCast.int(parameterized(AXExtraAttribute.indexForTextMarker, parameter: caret)) == 0
+    }
+
     private func markerBounds(_ range: CFTypeRef) -> (rect: CGRect?, error: AXError) {
         let answer = answer(AXExtraAttribute.boundsForTextMarkerRange, parameter: range)
         return (AXCast.rect(answer.value), answer.error)

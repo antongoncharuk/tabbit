@@ -11,6 +11,9 @@ import os
 final class AXFocusReader: FocusReading {
     /// Fields up to this size are read with a single `AXValue` call instead of range reads.
     static let wholeValueReadLimit = 6000
+    /// The same in web editors, where range reads leave out the breaks between paragraphs (`WebTextPosition`). Chromium
+    /// takes about 4 ms for 25,000 characters.
+    static let wholeWebValueReadLimit = 20_000
     /// Most parents walked from the focused element up to its web area.
     static let maxWebAreaDepth = 40
     /// Most elements visited when searching a browser window for its web area.
@@ -148,8 +151,9 @@ final class AXFocusReader: FocusReading {
         }
 
         let length = AXCast.int(attributes[kAXNumberOfCharactersAttribute])
-        let text = readText(element, length: length, selection: selection)
+        let text = readText(element, length: length, selection: selection, family: app.family)
         probe?.textReadable = text.isReadable
+        probe?.caretCorrection = text.caretCorrection
         snapshot.isTextReadable = text.isReadable
         snapshot.textBeforeCaret = text.before
         snapshot.selectedText = text.selected
@@ -265,6 +269,7 @@ final class AXFocusReader: FocusReading {
             isSecure: found.isSecure, textReadable: found.textReadable,
             host: pageHost, textSkipped: found.textSkipped, isBlockedHost: isBlockedHost)
         probe.caretTrace = found.caretTrace
+        probe.caretCorrection = found.caretCorrection
         probe.hasSelection = found.hasSelection
         return probe
     }
@@ -344,10 +349,13 @@ final class AXFocusReader: FocusReading {
         var after = ""
         /// False when the app gave no text at all (the strings above are then empty, not the field's).
         var isReadable = true
+        /// How far the caret is from where the app's range puts it in the field's text (`WebTextPosition`).
+        var caretCorrection = 0
     }
 
-    private func readText(_ element: AXElement, length: Int?, selection: Range<Int>) -> TextAroundCaret {
-        if let length, length > Self.wholeValueReadLimit,
+    /// `window` keeps the app's own count, which is what its caret lookups take.
+    private func readText(_ element: AXElement, length: Int?, selection: Range<Int>, family: AppFamily) -> TextAroundCaret {
+        if let length, length > (family == .native ? Self.wholeValueReadLimit : Self.wholeWebValueReadLimit),
            let text = readRanges(element, window: TextWindow(length: length, selection: selection)) {
             return text
         }
@@ -357,11 +365,30 @@ final class AXFocusReader: FocusReading {
         // Trust the value we actually got over a character count that may be stale.
         let ns = value as NSString
         let window = TextWindow(length: ns.length, selection: selection)
+        var place = window
+        if family != .native, selection.upperBound > 0, let text = element.string(for: 0..<selection.upperBound) {
+            guard let found = Self.webSelection(selection, of: text, in: value, isAtStartOfText: element.isCaretAtStartOfText) else {
+                // Text that does not fit the value: the app's own ranges at least fit each other.
+                return readRanges(element, window: window) ?? TextAroundCaret(window: window, isReadable: false)
+            }
+            place = TextWindow(length: ns.length, selection: found)
+        }
         return TextAroundCaret(
             window: window,
-            before: TextWindow.slice(ns, window.before),
-            selected: TextWindow.slice(ns, window.readableSelection),
-            after: TextWindow.slice(ns, window.after))
+            before: TextWindow.slice(ns, place.before),
+            selected: TextWindow.slice(ns, place.readableSelection),
+            after: TextWindow.slice(ns, place.after),
+            caretCorrection: place.caret - window.caret)
+    }
+
+    /// The place of a web editor's selection in its text. A caret at the end of a line and one at the start of the next
+    /// have the same range there; `isAtStartOfText` (two round trips, only asked then) tells them apart.
+    nonisolated static func webSelection(
+        _ selection: Range<Int>, of text: String, in value: String, isAtStartOfText: () -> Bool
+    ) -> Range<Int>? {
+        guard let found = WebTextPosition.selection(selection, of: text, in: value) else { return nil }
+        guard found.isEmpty, WebTextPosition.mayBeOnNextLine(found.lowerBound, in: value), isAtStartOfText() else { return found }
+        return (found.lowerBound + 1)..<(found.lowerBound + 1)
     }
 
     private func readRanges(_ element: AXElement, window: TextWindow) -> TextAroundCaret? {

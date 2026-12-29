@@ -22,6 +22,7 @@ enum AXExtraAttribute {
     static let textMarkerRangeForUnorderedMarkers = "AXTextMarkerRangeForUnorderedTextMarkers"
     static let elementForTextMarker = "AXUIElementForTextMarker"
     static let textMarkerRangeForElement = "AXTextMarkerRangeForUIElement"
+    static let indexForTextMarker = "AXIndexForTextMarker"
 }
 
 /// A thin, crash-proof wrapper over `AXUIElement`.
