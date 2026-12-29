@@ -88,6 +88,14 @@ final class PreferencesTests: XCTestCase {
         XCTAssertNil(Preferences(defaults: unknown).translateLanguage)
     }
 
+    func testRewriteChangesShowUntilTurnedOff() {
+        let defaults = makeDefaults()
+        let prefs = Preferences(defaults: defaults)
+        XCTAssertTrue(prefs.showRewriteChanges)
+        prefs.showRewriteChanges = false
+        XCTAssertFalse(Preferences(defaults: defaults).showRewriteChanges)
+    }
+
     func testArrowAcceptsAreOnByDefaultPersistAndReset() {
         let defaults = makeDefaults()
         let prefs = Preferences(defaults: defaults)

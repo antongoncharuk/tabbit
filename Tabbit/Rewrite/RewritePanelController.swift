@@ -138,6 +138,7 @@ final class RewritePanelController: NSObject, NSWindowDelegate {
             isEditingText: panel.firstResponder is NSText,
             hasResult: session.result != nil,
             canRetry: session.lastInstruction != nil && !session.isStreaming,
+            canShowChanges: session.canShowChanges,
             isNaming: session.isNamingPreset,
             presets: session.presets,
             languages: session.isPickingLanguage ? session.offeredLanguages : nil
@@ -149,6 +150,7 @@ final class RewritePanelController: NSObject, NSWindowDelegate {
         case .replace: actions.replace()
         case .copy: actions.copy()
         case .retry: session.retry()
+        case .toggleChanges: session.showsChanges.toggle()
         case .close: actions.close()
         case .cancelNaming: session.cancelNamingPreset()
         case .typeInstruction(let characters): session.typeIntoInstruction(characters)

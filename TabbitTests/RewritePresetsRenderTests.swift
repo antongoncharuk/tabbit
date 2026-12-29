@@ -112,6 +112,30 @@ final class RewritePresetsRenderTests: XCTestCase {
         }
     }
 
+    /// The Changes / Result switch: a light edit, one that is mostly new, one that changed nothing, a translation.
+    func testWritesChangesRendersWhenAsked() throws {
+        let url = try folder()
+        let tone = RewriteInstruction(tone: .casual, custom: nil)
+        let old = "Hi Sam, thanks for joining the call this morning. We agreed to move the product launch to next month because the "
+            + "design team needs more time to finish the new onboarding flow. I will update the project plan and share it with everyone."
+        let new = "Hi Sam, thanks for joining the call this morning. We agreed to push the product launch to next month so the "
+            + "design team has more time to finish the new onboarding flow. I'll update and share the project plan with everyone."
+        let shots: [(String, String, RewriteInstruction?, Bool)] = [
+            ("marked", new, tone, true),
+            ("plain", new, tone, false),
+            ("mostly-new", "Morning! The launch slips by four weeks, design is still busy.", tone, true),
+            ("none", old, tone, true),
+            ("translation", "Hallo Sam, danke, dass du heute Morgen dabei warst.", RewriteInstruction(translation: .german, custom: nil), true),
+        ]
+        for (name, result, instruction, showChanges) in shots {
+            for (suffix, appearance) in Self.appearances {
+                let session = RewriteSession(originalText: old, sourceAppName: "Notes", backend: { nil }, writerName: "",
+                                             showChanges: showChanges, phase: .done(result), lastInstruction: instruction)
+                try write(name: "changes-\(name)-\(suffix)", to: url, appearance: appearance, session: session)
+            }
+        }
+    }
+
     private func session(_ list: [RewritePreset], phase: RewriteSession.Phase = .choosing, instruction: RewriteInstruction? = nil,
                          setUp: (RewriteSession) -> Void = { _ in }) -> RewriteSession {
         let session = RewriteSession(originalText: "hey, can u send me the numbers for q3 before friday? need them for the board deck. thx",
