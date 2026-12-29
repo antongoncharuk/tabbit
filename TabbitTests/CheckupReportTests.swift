@@ -132,7 +132,7 @@ final class CheckupReportTests: XCTestCase {
         var probe = probe(field())
         probe.caretCorrection = 28
         var report = snapshot(probe)
-        report.lastTry = SuggestionTry(bundleID: "com.example.chat", outcome: .typedTextMissing, at: Date().addingTimeInterval(-12.5))
+        report.lastTry = SuggestionTry(outcome: .typedTextMissing, at: Date().addingTimeInterval(-12.5))
         let text = DiagnosticReport.text(for: report)
         XCTAssertTrue(text.contains("Caret in text: corrected by 28"), text)
         XCTAssertTrue(text.contains("Last try: the typed text did not show up in the field, 12 s ago"), text)

@@ -22,7 +22,8 @@ struct DiagnosticSnapshot: Equatable {
     var suggestionsOn: Bool
     /// Switched on but paused for a while.
     var suggestionsPaused = false
-    /// How the last request for a suggestion in this app ended. nil when there was none since Tabbit started.
+    /// How the last request for a suggestion in this app ended. nil when there was none since Tabbit started, or it was
+    /// on a blocked site.
     var lastTry: SuggestionTry? = nil
     var provider: ProviderKind
     var modelID: String
@@ -173,7 +174,7 @@ enum DiagnosticReport {
     }
 
     private static func caretInText(_ probe: FocusProbe) -> String {
-        guard probe.textReadable else { return "not checked" }
+        guard probe.textReadable else { return "not known" }
         return probe.caretCorrection == 0 ? "as reported" : "corrected by \(probe.caretCorrection)"
     }
 

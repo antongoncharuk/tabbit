@@ -11,6 +11,8 @@ struct SuggestionTry: Equatable {
         case typedTextMissing
         case rejected(GateRejection)
         case modelNotReady
+        /// The model was asked. Stays when the next key came before the answer.
+        case waitingForModel
         /// The model was asked, and nothing it wrote was good enough to show.
         case nothingToShow
         case failed
@@ -25,6 +27,7 @@ struct SuggestionTry: Equatable {
             case .typedTextMissing: return "the typed text did not show up in the field"
             case .rejected(let rejection): return "not a spot for a suggestion (\(rejection.rawValue))"
             case .modelNotReady: return "no model ready"
+            case .waitingForModel: return "the model had not answered yet"
             case .nothingToShow: return "nothing good enough to show"
             case .failed: return "the model failed"
             case .fieldChanged: return "the field changed meanwhile"
@@ -33,7 +36,6 @@ struct SuggestionTry: Equatable {
         }
     }
 
-    var bundleID: String
     var outcome: Outcome
     var at: Date
 

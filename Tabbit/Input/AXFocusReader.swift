@@ -5,8 +5,8 @@ import os
 
 /// Reads the focused text field of the frontmost app through the Accessibility API.
 ///
-/// One `snapshot()` costs a handful of IPC round trips: a batched attribute read, one or two text reads,
-/// one to three caret probes, a font read, the window title and (in browsers) the page URL.
+/// One `snapshot()` costs a handful of IPC round trips: a batched attribute read, one or two text reads (two
+/// more at a line end in web editors), one to three caret probes, a font read, the window title and (in browsers) the page URL.
 @MainActor
 final class AXFocusReader: FocusReading {
     /// Fields up to this size are read with a single `AXValue` call instead of range reads.
@@ -365,15 +365,22 @@ final class AXFocusReader: FocusReading {
         // Trust the value we actually got over a character count that may be stale.
         let ns = value as NSString
         let window = TextWindow(length: ns.length, selection: selection)
-        var place = window
-        if family != .native, selection.upperBound > 0, let text = element.string(for: 0..<selection.upperBound) {
-            guard let found = Self.webSelection(selection, of: text, in: value, isAtStartOfText: element.isCaretAtStartOfText) else {
-                // Text that does not fit the value: the app's own ranges at least fit each other.
-                return readRanges(element, window: window) ?? TextAroundCaret(window: window, isReadable: false)
+        guard family == .native || selection.upperBound == 0 else {
+            guard let found = Self.webSelection(
+                selection, in: value, textUpTo: { element.string(for: 0..<$0) }, isAtStartOfText: element.isCaretAtStartOfText)
+            else {
+                // The text around a wrong place would be worse than none: a typo fix there deletes at the real caret.
+                // The app's own ranges at least fit each other.
+                return readRanges(element, window: window).flatMap { $0.before.isEmpty && $0.selected.isEmpty ? nil : $0 }
+                    ?? TextAroundCaret(window: window, isReadable: false)
             }
-            place = TextWindow(length: ns.length, selection: found)
+            return textAround(ns, place: TextWindow(length: ns.length, selection: found), window: window)
         }
-        return TextAroundCaret(
+        return textAround(ns, place: window, window: window)
+    }
+
+    private func textAround(_ ns: NSString, place: TextWindow, window: TextWindow) -> TextAroundCaret {
+        TextAroundCaret(
             window: window,
             before: TextWindow.slice(ns, place.before),
             selected: TextWindow.slice(ns, place.readableSelection),
@@ -381,11 +388,20 @@ final class AXFocusReader: FocusReading {
             caretCorrection: place.caret - window.caret)
     }
 
-    /// The place of a web editor's selection in its text. A caret at the end of a line and one at the start of the next
-    /// have the same range there; `isAtStartOfText` (two round trips, only asked then) tells them apart.
+    /// The place of a web editor's selection in its text, or nil when it is not known. A caret at the end of a line and one
+    /// at the start of the next have the same range there; `isAtStartOfText` (two round trips, only asked then) tells
+    /// them apart.
+    ///
+    /// - Parameter textUpTo: The app's own text from the start to an offset; nil or empty when it gives none (too slow, or
+    ///   its text just got shorter).
     nonisolated static func webSelection(
-        _ selection: Range<Int>, of text: String, in value: String, isAtStartOfText: () -> Bool
+        _ selection: Range<Int>, in value: String, textUpTo: (Int) -> String?, isAtStartOfText: () -> Bool
     ) -> Range<Int>? {
+        guard let text = textUpTo(selection.upperBound), !text.isEmpty else {
+            // Without a line break before it, there is nothing the range could have left out.
+            let units = Array(value.utf16.prefix(selection.upperBound))
+            return units.count == selection.upperBound && !units.contains(where: WebTextPosition.isBreak) ? selection : nil
+        }
         guard let found = WebTextPosition.selection(selection, of: text, in: value) else { return nil }
         guard found.isEmpty, WebTextPosition.mayBeOnNextLine(found.lowerBound, in: value), isAtStartOfText() else { return found }
         return (found.lowerBound + 1)..<(found.lowerBound + 1)

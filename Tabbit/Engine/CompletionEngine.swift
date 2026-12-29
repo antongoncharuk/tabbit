@@ -151,8 +151,8 @@ final class CompletionEngine {
     /// app, and when Tabbit pauses or stops (`forgetTurnedDown`).
     private var rejections = SuggestionRejections()
     private var rejectionsField: (pid: pid_t, element: AXUIElement, bundleID: String)?
-    /// How the last request ended. Only the newest: the report is made right after something did not work.
-    private var lastTry: SuggestionTry?
+    /// How the last request in each app ended, by bundle ID. Only in memory.
+    private var lastTries: [String: SuggestionTry] = [:]
     /// The suggestion the last key typed over, until the next key shows whether the user kept what they typed.
     private var pendingTypeOver: TypeOver?
 
@@ -217,13 +217,13 @@ final class CompletionEngine {
     var canUndo: Bool { undoHistory.canUndo(at: Date()) }
 
     /// How the last request for a suggestion in this app ended, for the "Not working here?" report.
-    func lastTry(in bundleID: String) -> SuggestionTry? {
-        lastTry.flatMap { $0.bundleID == bundleID ? $0 : nil }
-    }
+    func lastTry(in bundleID: String) -> SuggestionTry? { lastTries[bundleID] }
 
-    private func note(_ outcome: SuggestionTry.Outcome, in bundleID: String?) {
-        guard let bundleID else { return }
-        lastTry = SuggestionTry(bundleID: bundleID, outcome: outcome, at: Date())
+    /// Kept for the app in front, which is the one a report is about; its field can belong to another process (Teams).
+    /// Nothing is kept of a blocked site.
+    private func note(_ outcome: SuggestionTry.Outcome) {
+        guard let app = focus.frontmostApp() else { return }
+        lastTries[app.bundleID] = outcome == .rejected(.siteBlocked) ? nil : SuggestionTry(outcome: outcome, at: Date())
     }
 
     // MARK: Keys (inside the event tap)
@@ -705,7 +705,7 @@ final class CompletionEngine {
             pendingTypedWords.removeAll()
             pendingSentences.removeAll()
             logger.debug("No suggestion: \(rejection.rawValue, privacy: .public)")
-            note(.rejected(rejection), in: field.appBundleID)
+            note(.rejected(rejection))
             return
         }
         flushTypedWords(app: field.appName)
@@ -731,7 +731,7 @@ final class CompletionEngine {
             }
             flushSentences()
             logger.debug("No suggestion: \(rejection.rawValue, privacy: .public)")
-            note(.rejected(rejection), in: field.appBundleID)
+            note(.rejected(rejection))
             return
         }
 
@@ -756,7 +756,7 @@ final class CompletionEngine {
         // Where the model mostly guesses (a line start, finished text, a single word), it is not asked.
         if let rejection = RequestGate.modelRejection(for: field) {
             logger.debug("No model suggestion: \(rejection.rawValue, privacy: .public)")
-            note(.rejected(rejection), in: field.appBundleID)
+            note(.rejected(rejection))
             return
         }
         await streamCompletion(for: field, generation: generation)
@@ -783,7 +783,7 @@ final class CompletionEngine {
         for attempt in 0...timing.resyncAttempts {
             guard isCurrent(generation) else { return nil }
             guard let field = focus.snapshot() else {
-                note(.unreadable, in: focus.frontmostApp()?.bundleID)
+                note(.unreadable)
                 return nil
             }
             // Secure fields are never read, so the typed text never shows up in them. Hand the snapshot over at once
@@ -795,7 +795,7 @@ final class CompletionEngine {
             }
         }
         logger.debug("No suggestion: the field did not show the typed text in time")
-        note(.typedTextMissing, in: focus.frontmostApp()?.bundleID)
+        note(.typedTextMissing)
         return nil
     }
 
@@ -844,20 +844,19 @@ final class CompletionEngine {
             typoWord: match.word, isShownRecorded: true
         )
         presenter.show(suggestion, for: field)
-        note(.shown, in: field.appBundleID)
+        note(.shown)
         stats.recordTypoOffered(app: field.appName)
     }
 
     private func streamCompletion(for field: FieldSnapshot, generation: Int) async {
         guard let backend = backend(), backend.isReady else {
             logger.debug("No suggestion: no model is ready")
-            note(.modelNotReady, in: field.appBundleID)
+            note(.modelNotReady)
             return
         }
         let context = await contextIfEnabled(for: field)
         guard isCurrent(generation) else { return }
-        // Stands unless something is shown or goes wrong below.
-        note(.nothingToShow, in: field.appBundleID)
+        note(.waitingForModel)
 
         let maxWords = maxSuggestionWords
         var request = CompletionRequest(
@@ -896,6 +895,7 @@ final class CompletionEngine {
                     case .join: joinsTypedWord = true
                     case .drop:
                         logger.debug("No suggestion: the reply splits the typed word")
+                        note(.nothingToShow)
                         return
                     }
                 }
@@ -903,6 +903,7 @@ final class CompletionEngine {
                 if !checkedFirstWord {
                     guard finishesARealWord(text, request: request) else {
                         logger.debug("No suggestion: it would not finish the typed word into a known one")
+                        note(.nothingToShow)
                         return
                     }
                     checkedFirstWord = true
@@ -927,9 +928,13 @@ final class CompletionEngine {
             return
         } catch {
             logger.error("Completion failed: \(error.localizedDescription)")
-            note(.failed, in: field.appBundleID)
+            if suggestionID == nil, isCurrent(generation) {
+                note(.failed)
+                if held == nil { return }
+            }
         }
         guard isCurrent(generation) else { return }
+        if suggestionID == nil, held == nil { note(.nothingToShow) }
         if suggestionID == nil, held == nil, isBelowFloor {
             logger.debug("No suggestion: it only finishes the typed word, by too little")
         }
@@ -1044,13 +1049,13 @@ final class CompletionEngine {
               TextRules.sameEnding(current.textBeforeCaret, field.textBeforeCaret),
               aboutMe?.formField == nil || CFEqual(current.element, field.element) else {
             logger.debug("Dropped a suggestion for text that has changed")
-            note(.fieldChanged, in: field.appBundleID)
+            note(.fieldChanged)
             return nil
         }
         useRejections(of: current)
         if rejections.verdict(on: text, after: current.textBeforeCaret) == .turnedDown {
             logger.debug("No suggestion: the user turned it down here")
-            note(.turnedDown, in: field.appBundleID)
+            note(.turnedDown)
             return nil
         }
         endSession()
@@ -1062,7 +1067,7 @@ final class CompletionEngine {
             typoWord: nil, phrase: phrase, isShownRecorded: false, aboutMe: aboutMe
         )
         presenter.show(suggestion, for: current)
-        note(.shown, in: current.appBundleID)
+        note(.shown)
         return suggestion.id
     }
 
@@ -1295,6 +1300,7 @@ final class CompletionEngine {
             typoWord: nil, isShownRecorded: true
         )
         presenter.show(suggestion, for: field)
+        note(.shown)
         stats.recordSuggestionShown(words: WordChunker.wordCount(expansion.text), app: field.appName)
         return true
     }

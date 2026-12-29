@@ -38,5 +38,5 @@ enum WebTextPosition {
         return isBreak(value.character(at: caret)) && !isBreak(value.character(at: caret - 1))
     }
 
-    private static func isBreak(_ unit: UInt16) -> Bool { unit == 0x0A || unit == 0x0D }
+    static func isBreak(_ unit: UInt16) -> Bool { unit == 0x0A || unit == 0x0D }
 }

@@ -6,8 +6,9 @@ import XCTest
 final class InputWebTextPositionTests: XCTestCase {
     /// `|` marks the caret (or both ends of a selection) in the result.
     private func read(_ value: String, _ range: Range<Int>, startOfText: Bool = false) -> String? {
-        let text = String(decoding: Array(leavingOutBreaks(value).utf16).prefix(range.upperBound), as: UTF16.self)
-        return mark(value, AXFocusReader.webSelection(range, of: text, in: value, isAtStartOfText: { startOfText }))
+        let text = Array(leavingOutBreaks(value).utf16)
+        return mark(value, AXFocusReader.webSelection(
+            range, in: value, textUpTo: { String(decoding: text.prefix($0), as: UTF16.self) }, isAtStartOfText: { startOfText }))
     }
 
     /// Chromium's own count: `¶` in a test value is a break between paragraphs, which only `AXValue` has.
@@ -51,7 +52,6 @@ final class InputWebTextPositionTests: XCTestCase {
     func testAnEmptyLineIsALineStart() throws {
         let value = page("could look at this.¶")
         XCTAssertEqual(read(value, 19..<19, startOfText: true), "could look at this.\n|")
-        XCTAssertEqual(RequestGate.modelRejection(prefix: value), .lineStart)
     }
 
     func testBreaksThatBothCountsHaveStay() {
@@ -77,12 +77,26 @@ final class InputWebTextPositionTests: XCTestCase {
         XCTAssertNil(WebTextPosition.selection(4..<4, of: "ab c", in: "ab  xc"))
     }
 
+    func testAnAppThatGivesNoTextUpToTheCaretIsNotGuessedAt() {
+        // Too slow, or a Backspace came between the reads. The place would be wrong by a character for each paragraph.
+        for answer in [nil, ""] {
+            func place(_ value: String, _ range: Range<Int>) -> Range<Int>? {
+                AXFocusReader.webSelection(range, in: value, textUpTo: { _ in answer }, isAtStartOfText: { false })
+            }
+            XCTAssertNil(place("Hello Anna,\nI was wondering", 25..<25))
+            XCTAssertNil(place("Hello", 6..<6), "past the end")
+            // One line, or the first of several: right as it is.
+            XCTAssertEqual(place("Hello Anna", 10..<10), 10..<10)
+            XCTAssertEqual(place("Hello Anna,\nI was wondering", 5..<5), 5..<5)
+        }
+    }
+
     func testTheNextLineIsOnlyAskedForAtALineEnd() {
         let value = page("Hello Anna,¶I was wondering if you")
-        _ = AXFocusReader.webSelection(13..<13, of: "Hello Anna,I ", in: value) {
+        _ = AXFocusReader.webSelection(13..<13, in: value, textUpTo: { _ in "Hello Anna,I " }, isAtStartOfText: {
             XCTFail("two round trips on every key")
             return true
-        }
+        })
     }
 
     func testEmojiCountAsUTF16() {

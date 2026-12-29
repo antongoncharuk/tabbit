@@ -343,6 +343,12 @@ final class EngineCompletionTests: XCTestCase {
         h.type("My na")
         await h.waitUntil("a suggestion shows") { !h.presenter.events.isEmpty }
         XCTAssertEqual(h.engine.lastTry(in: "com.apple.TextEdit")?.outcome, .shown)
+
+        // Nothing about a blocked site stays, not even that it was one.
+        h.focus.browserHost = "bank.example.com"
+        h.preferences.blockedSites = ["bank.example.com"]
+        h.type(" x")
+        await h.waitUntil("the site was turned down") { h.engine.lastTry(in: "com.apple.TextEdit") == nil }
     }
 
     func testTypingStreamingAndAcceptingWordByWord() async {
