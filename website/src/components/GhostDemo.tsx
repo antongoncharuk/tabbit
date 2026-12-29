@@ -16,7 +16,7 @@
  *
  * Every suggestion on this site has to be one the app would really show. The rules are Tabbit's own
  * (Tabbit/Inference/SuggestionPolicy.swift, Preferences.swift, ValueFloor.swift, TypoDetector.swift):
- *   - at most 4 words (the default length), 3 at the start of a sentence, 2 with text after the caret on the same line;
+ *   - at most 4 words (the default length allows 6), 3 at the start of a sentence, 2 with text after the caret on the same line;
  *   - no number, weekday, month or time that is not already typed or on screen ("ten" counts as a number);
  *   - never four words in a row copied from the screen;
  *   - an ending for a half-typed word brings at least 3 letters;

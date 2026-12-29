@@ -10,7 +10,7 @@ final class PreferencesTests: XCTestCase {
     func testDefaultsAndBlocklist() {
         let defaults = makeDefaults()
         let prefs = Preferences(defaults: defaults)
-        XCTAssertEqual(prefs.suggestionLength, 4)
+        XCTAssertEqual(prefs.suggestionLength, 6)
         XCTAssertTrue(prefs.isBlocked(bundleID: "com.apple.Terminal"))
         prefs.blockedSites = ["google.com"]
         XCTAssertTrue(prefs.isBlocked(host: "mail.google.com"))
@@ -21,8 +21,8 @@ final class PreferencesTests: XCTestCase {
 
     func testASavedSuggestionLengthOutlivesTheNewDefault() {
         let defaults = makeDefaults()
-        defaults.set(6, forKey: "suggestionLength")
-        XCTAssertEqual(Preferences(defaults: defaults).suggestionLength, 6, "a length the user chose under the old default stays")
+        defaults.set(4, forKey: "suggestionLength")
+        XCTAssertEqual(Preferences(defaults: defaults).suggestionLength, 4, "a length the user chose under the old default stays")
     }
 
     func testPhraseLearningIsOffByDefaultAndPersists() {

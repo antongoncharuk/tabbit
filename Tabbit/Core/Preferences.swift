@@ -12,8 +12,8 @@ final class Preferences {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         suggestionsEnabled = defaults.object(forKey: Keys.suggestionsEnabled) as? Bool ?? true
-        // Four: the model's confidence decides the real length within the cap. A length the user saved is kept.
-        suggestionLength = defaults.object(forKey: Keys.suggestionLength) as? Int ?? 4
+        // Six: the model's confidence decides the real length within the cap. A length the user saved is kept.
+        suggestionLength = defaults.object(forKey: Keys.suggestionLength) as? Int ?? 6
         triggerDelayMs = defaults.object(forKey: Keys.triggerDelayMs) as? Int ?? 0
         useClipboardContext = defaults.bool(forKey: Keys.useClipboardContext)
         useScreenContext = defaults.object(forKey: Keys.useScreenContext) as? Bool ?? true

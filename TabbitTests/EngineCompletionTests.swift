@@ -362,7 +362,7 @@ final class EngineCompletionTests: XCTestCase {
         let request = h.backend.requests[0]
         XCTAssertEqual(request.prefix, "My na")
         XCTAssertEqual(request.suffix, "")
-        XCTAssertEqual(request.maxWords, 4)
+        XCTAssertEqual(request.maxWords, 6)
         XCTAssertEqual(request.appName, "TextEdit")
         // "me" alone only finishes the typed word, by too little: it shows once the next word is in.
         XCTAssertEqual(h.presenter.events, [.show("me is"), .update("me is Alex.")])

@@ -53,7 +53,7 @@ import XCTest
 /// - `TABBIT_QUALITY_SWEEP_CANDIDATES`: named settings to compare and start the search from
 ///   (`label:midWord=0.5,nextWord=0.85;label2:…`); `TABBIT_QUALITY_SWEEP_SEARCH=0` compares them without searching;
 /// - `TABBIT_QUALITY_SWEEP_MIN_RIGHT`, `_MAX_JUNK`, `_MIN_GOOD`, `_MIN_MIDWORD`: the search's constraints;
-/// - `TABBIT_QUALITY_SWEEP_LENGTH`: the Suggestion length the settings are replayed at (default 4);
+/// - `TABBIT_QUALITY_SWEEP_LENGTH`: the Suggestion length the settings are replayed at (default 6);
 /// - `TABBIT_QUALITY_SWEEP_VERBOSE`: the end of a prefix whose replay is printed piece by piece.
 @MainActor
 final class SuggestionQualityEvalTests: XCTestCase {

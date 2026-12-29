@@ -24,7 +24,7 @@ import XCTest
 /// hold no typos the writer wants fixed; they are counted apart from the prediction numbers (`typoGhosts`,
 /// `wrongTypo`, `typoBlinks`) and their key-to-ghost times are left out of `latenciesMs`.
 ///
-/// Settings are the shipped defaults (typo fixes on, four words, no trigger delay, arrow accepts on), plus the
+/// Settings are the shipped defaults (typo fixes on, six words, no trigger delay, arrow accepts on), plus the
 /// writer's name, Swiss spelling and the fixture's small made-up vocabulary.
 @MainActor
 final class SessionReplay {

@@ -22,8 +22,8 @@ enum PolicySweep {
 
     /// The original held-out replays, for shadow runs of replays the fixture no longer has.
     static let heldOutReplays: Set<String> = ["r-chat-3", "r-de-2", "r-email-2", "r-notes-1"]
-    /// The engine's default word limit (`Preferences.suggestionLength`).
-    nonisolated static let userCap = ProcessInfo.processInfo.environment["TABBIT_QUALITY_SWEEP_LENGTH"].flatMap(Int.init) ?? 4
+    /// The Suggestion length the settings are replayed at (`Preferences.suggestionLength`).
+    nonisolated static let userCap = ProcessInfo.processInfo.environment["TABBIT_QUALITY_SWEEP_LENGTH"].flatMap(Int.init) ?? 6
 
     // MARK: Inputs
 

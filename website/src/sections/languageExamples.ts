@@ -1,7 +1,7 @@
 /**
  * One sentence per writing language, for #languages on the home page and the 0.3.0 entry of the changelog.
  * The lines are examples. Each typed part has at least 20 letters (Tabbit's detection threshold,
- * Tabbit/Engine/LanguageDetector.swift) and each suggestion at most 4 words (the default length, Preferences.swift);
+ * Tabbit/Engine/LanguageDetector.swift) and each suggestion at most 4 words (the default length allows 6, Preferences.swift);
  * none invents a name, number or date (release notes 0.3.1).
  */
 export const LANGUAGE_EXAMPLES = [

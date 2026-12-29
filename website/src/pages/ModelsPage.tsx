@@ -4,7 +4,7 @@
  * three together. Sizes are the catalog's bytes in decimal GB, rounded to one place, as the README prints them.
  * Other sources: README "Ollama and LM Studio" and FAQ "Will it slow down my Mac?"; ModelsPage.swift (Refresh,
  * Show in Finder, Check Connection); AppleIntelligenceBackend.swift; GeneralPage.swift (up to 3 words for Apple
- * Intelligence, Ollama and LM Studio; suggestion length up to 10); Preferences.swift (4 by default);
+ * Intelligence, Ollama and LM Studio; suggestion length up to a sentence); Preferences.swift (6 by default);
  * release notes 0.3.1; OnboardingSteps.swift (BrainContent: the first launch offers one model to download). MLX is
  * "coming soon" in the app, so it is not mentioned here.
  */
@@ -82,8 +82,8 @@ export function ModelsPage() {
 
       <h2>How long suggestions are</h2>
       <p>
-        Up to 4 words by default, and you can allow up to 10 in Settings → General → Suggestion length. Tabbit stops early where the model starts
-        guessing. In version 0.3.1 that cut wrong words in the grey text from about two in three to about one in three, in our tests.
+        Up to 6 words by default. In Settings → General → Suggestion length you can pick fewer, or let Tabbit finish the sentence. It stops
+        early where the model gets too unsure. Longer suggestions save more typing, but more of their words are wrong.
       </p>
     </DocPage>
   );

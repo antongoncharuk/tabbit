@@ -136,7 +136,7 @@ struct SuggestionPolicy {
         /// A sentence that has not ended after this many words is cut.
         static let fullSentenceWords = 20
 
-        /// The limits for a suggestion length the user picked. Up to 4 words (the default) nothing changes. For more
+        /// The limits for a suggestion length the user picked. Up to 4 words nothing changes. For more
         /// words, one unsure word ("a dedicated", 0.45) says little about whether the phrase is a good one, so the
         /// later words are judged together (`phraseMean`) instead of one by one. The first word's limits stay, so
         /// Tabbit shows up in almost the same places.
