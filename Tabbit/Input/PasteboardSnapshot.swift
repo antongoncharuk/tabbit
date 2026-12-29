@@ -5,20 +5,33 @@ struct PasteboardSnapshot {
     let items: [[NSPasteboard.PasteboardType: Data]]
     /// False when there is something on the pasteboard that Tabbit was not given, as after "Don't Allow" in macOS's
     /// alert. Restoring would then leave the user with an empty clipboard. An empty text still has data, of 0 bytes.
+    /// An entry without data looks the same, so where macOS can refuse it counts as refused. Where it cannot, there is
+    /// nothing to lose, unless the answer took long: then the app that has the data is busy, and may still give it later.
     let isReadable: Bool
 
-    /// `isDenied`: macOS refuses every read, so a pasteboard that looks empty may not be.
-    init(of pasteboard: NSPasteboard, isDenied: Bool = false) {
+    /// An app without data for its entry says so within milliseconds. One that hangs is given up on after many seconds.
+    private static let slowAnswer: TimeInterval = 1
+
+    /// `refusal`: whether macOS may refuse the read. When it always does, a pasteboard that looks empty may not be.
+    init(
+        of pasteboard: NSPasteboard, refusal: ClipboardAccess.Refusal = .never,
+        now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
         var isReadable = true
         items = (pasteboard.pasteboardItems ?? []).map { item in
             var contents: [NSPasteboard.PasteboardType: Data] = [:]
+            let start = now()
             for type in item.types {
                 if let data = item.data(forType: type) { contents[type] = data }
             }
-            if contents.isEmpty, !item.types.isEmpty { isReadable = false }
+            if contents.isEmpty, !item.types.isEmpty, refusal != .never || now() - start > Self.slowAnswer {
+                isReadable = false
+            }
             return contents
         }
-        if items.isEmpty, isDenied || pasteboard.types?.isEmpty == false { isReadable = false }
+        if items.isEmpty, refusal == .always || (refusal == .possible && pasteboard.types?.isEmpty == false) {
+            isReadable = false
+        }
         self.isReadable = isReadable
     }
 

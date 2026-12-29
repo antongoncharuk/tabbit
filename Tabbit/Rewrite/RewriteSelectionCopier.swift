@@ -10,22 +10,26 @@ final class RewriteSelectionCopier {
 
     private let pasteboard: NSPasteboard
     private let timeout: Duration
+    private let refusal: @MainActor (NSPasteboard) -> ClipboardAccess.Refusal
     private let sendCopyCommand: @MainActor () -> Void
 
+    /// `refusal`: stands in for the user's setting in tests, because macOS never refuses a private pasteboard.
     init(
         pasteboard: NSPasteboard = .general,
         timeout: Duration = .milliseconds(350),
+        refusal: @escaping @MainActor (NSPasteboard) -> ClipboardAccess.Refusal = { ClipboardAccess.refusal(of: $0) },
         sendCopyCommand: @escaping @MainActor () -> Void = RewriteSelectionCopier.postCommandC
     ) {
         self.pasteboard = pasteboard
         self.timeout = timeout
+        self.refusal = refusal
         self.sendCopyCommand = sendCopyCommand
     }
 
     /// The copied selection, or nil when the frontmost app copied nothing (no selection) within the timeout, or
     /// when macOS does not let Tabbit read the clipboard.
     func copySelection() async -> String? {
-        guard let loan = PasteboardLoan.take(pasteboard) else { return nil }
+        guard let loan = PasteboardLoan.take(pasteboard, refusal: refusal(pasteboard)) else { return nil }
         ClipboardContext.copyingSelection = true
         defer { ClipboardContext.copyingSelection = false }
         let changeCountBefore = pasteboard.changeCount

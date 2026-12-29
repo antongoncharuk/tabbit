@@ -191,6 +191,12 @@ thread and for at most 100 ms, and is not kept, stored, logged or put in the che
   While Tabbit's text is still there, the next one takes the same loan over instead of saving that text. When macOS
   does not let Tabbit read the clipboard there is no loan: nothing is pasted or copied, because the user's clipboard
   could not be put back.
+- A type without data is a read macOS refused, an entry whose app hands nothing over, or an entry whose app hangs, and
+  the read does not say which. When `accessBehavior` is `.alwaysAllow`, or before macOS 15.4, nothing was refused
+  (`ClipboardAccess.refusal`). An app with nothing to give says so within milliseconds, so Tabbit goes on then, and the
+  empty entry is gone afterwards. An answer that took over a second leaves the clipboard alone: the app may still give
+  its data later. With `.default` and `.ask` no data counts as refused, so such an entry still stops a paste there until
+  the next copy.
 - A selection the app only copies after `RewriteSelectionCopier` gave up is not the user's copy either: changes in the
   next two seconds do not count (`ClipboardContext.lateCopyWindow`).
 - `NSPasteboard` is for the main thread only. It is one shared object per name, and AppKit crashes when a second thread
