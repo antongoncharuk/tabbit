@@ -163,7 +163,7 @@ const QUESTIONS: QA[] = [
           Every step up to the first Tab, with pictures, is on the <a href="/start/">getting started page</a>.
         </p>
         <p>
-          Tabbit updates itself. It looks for a new version when it starts and once a day while it runs, and installs it in place when you say yes. You
+          Tabbit updates itself. It looks for a new version when it starts and every four hours while it runs, and installs it in place when you say yes. You
           can also choose Check for Updates in the menu bar.
         </p>
       </>

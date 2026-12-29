@@ -20,6 +20,7 @@
 	<!-- Each GitHub release carries an appcast.xml for its own version; "latest" always redirects to the newest. -->
 	<key>SUFeedURL</key><string>https://github.com/platret/tabbit/releases/latest/download/appcast.xml</string>
 	<key>SUEnableAutomaticChecks</key><true/>
+	<key>SUScheduledCheckInterval</key><integer>14400</integer>
 	<!-- Empty in local and CI builds (updates off); scripts/release/release.sh passes the real key. -->
 	<key>SUPublicEDKey</key><string>$(SPARKLE_PUBLIC_KEY)</string>
 </dict>
