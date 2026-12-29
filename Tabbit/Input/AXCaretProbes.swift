@@ -115,6 +115,14 @@ extension AXElement {
         return found
     }
 
+    /// True when the caret's text marker is at the start of its piece of text, or on an empty line. Chromium and Electron.
+    func isCaretAtStartOfText() -> Bool {
+        guard let raw = value(AXExtraAttribute.selectedTextMarkerRange), CFGetTypeID(raw) == AXTextMarkerRangeGetTypeID()
+        else { return false }
+        let caret = AXTextMarkerRangeCopyStartMarker(unsafeDowncast(raw, to: AXTextMarkerRange.self))
+        return AXCast.int(parameterized(AXExtraAttribute.indexForTextMarker, parameter: caret)) == 0
+    }
+
     private func markerBounds(_ range: CFTypeRef) -> (rect: CGRect?, error: AXError) {
         let answer = answer(AXExtraAttribute.boundsForTextMarkerRange, parameter: range)
         return (AXCast.rect(answer.value), answer.error)
@@ -141,13 +149,13 @@ extension AXElement {
             guard text.isEmpty, children.count <= 1 else { return nil }
             guard let child = children.first else { return TextRun(frame: frame, before: "", after: "") }
             guard hasTimeLeft() else { return nil }
-            let marker = child.values([kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute])
+            let marker = child.values([kAXRoleAttribute, kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute])
             guard AXCast.string(marker[kAXRoleAttribute]) == AXExtraAttribute.listMarkerRole else { return nil }
             var bullet: CGRect?
             if let origin = AXCast.point(marker[kAXPositionAttribute]), let size = AXCast.size(marker[kAXSizeAttribute]) {
                 bullet = CGRect(origin: origin, size: size)
             }
-            return .emptyListItem(frame: frame, bullet: bullet)
+            return .emptyListItem(frame: frame, bullet: bullet, marker: AXCast.string(marker[kAXValueAttribute]) ?? "")
         case kAXStaticTextRole:
             guard !text.isEmpty, hasTimeLeft(),
                   let whole = parameterized(AXExtraAttribute.textMarkerRangeForElement, parameter: run.raw),
@@ -162,6 +170,40 @@ extension AXElement {
         default:
             return nil
         }
+    }
+
+    /// Most pieces of text asked by `pageHasTextBoxes`.
+    static let maxTextsAsked = 6
+
+    /// Whether the visible text of this web area has character boxes, going by its first few pieces of text; nil when
+    /// they do not tell. Text geometry is one switch for the whole app, so any text on the page can answer for a field
+    /// that cannot. One search and two calls per piece, about 1 ms in VS Code, after the walk up to the web area (24
+    /// parents there).
+    func pageHasTextBoxes(hasTimeLeft: () -> Bool) -> Bool? {
+        guard hasTimeLeft() else { return nil }
+        let search: [String: Any] = [
+            "AXSearchKey": "AXStaticTextSearchKey", "AXDirection": "AXDirectionNext",
+            "AXVisibleOnly": true, "AXImmediateDescendantsOnly": false, "AXResultsLimit": Self.maxTextsAsked,
+        ]
+        let found = AXCast.elements(parameterized(AXExtraAttribute.elementsForSearchPredicate, parameter: search as CFDictionary))
+        var texts: [(frame: CGRect?, box: CGRect?)] = []
+        for text in found.prefix(Self.maxTextsAsked) {
+            // The text not asked yet may be the one that has boxes.
+            guard hasTimeLeft() else { return nil }
+            let attributes = text.values([kAXPositionAttribute, kAXSizeAttribute])
+            guard let origin = AXCast.point(attributes[kAXPositionAttribute]), let size = AXCast.size(attributes[kAXSizeAttribute])
+            else { continue }
+            texts.append((CGRect(origin: origin, size: size), text.bounds(for: 0..<1)))
+            if Self.hasTextBoxes(texts) == true { return true }
+        }
+        return Self.hasTextBoxes(texts)
+    }
+
+    /// - Parameter texts: The frame of each piece of text, and the box of its first character (nil: no answer).
+    static func hasTextBoxes(_ texts: [(frame: CGRect?, box: CGRect?)]) -> Bool? {
+        // Text without a size of its own is hidden and has no box either way.
+        let boxes = texts.filter { ($0.frame?.width ?? 0) > 0 && ($0.frame?.height ?? 0) > 0 }.compactMap(\.box)
+        return boxes.isEmpty ? nil : boxes.contains { $0.height > 0 }
     }
 }
 
@@ -185,12 +227,22 @@ struct TextRun {
 
     var isEmptyLine: Bool { before.isEmpty && after.isEmpty }
 
+    /// The bullets Chromium draws itself, as they read in Accessibility, where editors that keep white space
+    /// (`pre-wrap`) add a space. A page that sets "•" as its own marker reads the same but has no gap after it, so there
+    /// the caret is up to one font size too far right.
+    private static let drawnBullets: Set<String> = ["•", "◦", "■"]
+    /// Chromium leaves one font size free after such a bullet, which is in no box. The bullet's box is as tall as the
+    /// font, so the gap is taken from its height, zoom included: 0.80 to 0.89 of it in the fonts measured.
+    private static let gapPerBulletHeight: CGFloat = 0.87
+
     /// A list item without text: its line starts after the `bullet` when that is inside the item's frame. Usually the
-    /// bullet hangs in the margin to the left of it.
-    static func emptyListItem(frame: CGRect, bullet: CGRect?) -> TextRun {
+    /// bullet hangs in the margin to the left of it. `marker` is how the bullet reads: "•", or "2." for a number.
+    static func emptyListItem(frame: CGRect, bullet: CGRect?, marker: String) -> TextRun {
         var line = frame
         if let bullet, bullet.minX >= frame.minX, bullet.maxX < frame.maxX {
-            line = CGRect(x: bullet.maxX, y: frame.minY, width: frame.maxX - bullet.maxX, height: frame.height)
+            let gap = drawnBullets.contains(marker.trimmingCharacters(in: .whitespaces)) ? bullet.height * gapPerBulletHeight : 0
+            let start = min(bullet.maxX + gap, frame.maxX)
+            line = CGRect(x: start, y: frame.minY, width: frame.maxX - start, height: frame.height)
         }
         return TextRun(frame: line, before: "", after: "")
     }

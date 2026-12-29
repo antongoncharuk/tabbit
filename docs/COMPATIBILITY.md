@@ -11,6 +11,16 @@ draws its text, so Tabbit sorts every app into one of three **families**:
 
 Safari and Firefox are in the native family; Tabbit knows them as browsers by their bundle ID.
 
+### Where the caret is in a web editor
+
+Chromium counts the text of a rich editor in two ways: the whole text has a line break between two paragraphs, the caret's
+position leaves it out. Read together, the caret is one character further back with every paragraph. Tabbit asks for the
+text up to the caret as well and finds the real place from that (`WebTextPosition`). Editors with more than 20,000
+characters are read around the caret only, and there the breaks between paragraphs are missing from what the model sees.
+
+In the "Not working here?" report, **Caret in text** says how far off the app's position was. **Last try** says how the last
+suggestion in that app ended, e.g. `the typed text did not show up in the field`.
+
 ### When a web app gives no caret
 
 Chromium's accessibility is one switch for the whole app, and any program can turn it off again (some window managers and
@@ -20,8 +30,9 @@ takes Chromium 2 to 3 seconds to come back. Until then a short line, paragraph o
 plain text box gets nothing.
 
 An empty line in a rich editor has no caret box either, only one as wide as the line. The caret is then taken to be at its
-start. On a centred or right-aligned empty line that is wrong until the first letter: Chromium does not tell Mac apps how a
-line is aligned.
+start, or after the bullet when that is part of the line. On a centred or right-aligned empty line that is wrong until the
+first letter: Chromium does not tell Mac apps how a line is aligned. Measured in Chrome 159, a left-aligned and a centred empty
+line under the same centred title give the same answers, so the lines around it are no help either.
 
 The **Caret lookups** line of the "Not working here?" report shows which it was:
 
@@ -89,8 +100,10 @@ stays false (seen in VS Code 1.151.1 on Electron 43).
 
 So Tabbit asks each running Electron app once and remembers it across its own restarts (`AskedElectronApps`: process
 number and start time, no names). An app that was too busy to answer is not remembered. If the app's text boxes go
-missing later, it is asked again. In a plain text area that only shows once Tabbit has seen a text cursor there since it
-started; until then, quitting and reopening the app helps.
+missing later, it is asked again, but only on proof, because a code editor's hidden input can lack them while all is on:
+the field had a text cursor before, the line it is in is laid out without boxes, or the first few pieces of text on the
+page have none either (`AXElement.pageHasTextBoxes`). A plain text area on a page with no other text gives no such proof
+after a restart of Tabbit; quitting and reopening the app helps there.
 
 The question can still show when:
 
@@ -121,5 +134,5 @@ What to note:
 - Anything odd: a slow field, a jumpy caret, a suggestion in a password field (should never happen).
 
 If something is off, use **Not working here?** from the Tabbit menu bar menu while you are still in that app. It
-makes a short report (versions, the app's family, a few yes/no checks and how looking for the caret went, never your text) that you can copy or
+makes a short report (versions, the app's family, a few yes/no checks, how looking for the caret went and how the last suggestion ended, never your text) that you can copy or
 open as a GitHub issue. Then set the row's status above to "checked" or add what you saw.

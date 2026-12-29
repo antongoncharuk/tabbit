@@ -108,6 +108,7 @@ final class CheckupReportTests: XCTestCase {
             "Editable: yes",
             "Selected range: yes",
             "Text readable: yes (83 characters)",
+            "Caret in text: as reported",
             "Caret: found (textMarker)",
             "Text selected: not checked",
             "Caret lookups: not tried",
@@ -117,6 +118,7 @@ final class CheckupReportTests: XCTestCase {
             "App blocked: no",
             "Site blocked: no",
             "Suggestions: on",
+            "Last try: none in this app",
             "Provider: llama",
             "Model: gemma-3-1b",
             "Model state: ready",
@@ -124,6 +126,18 @@ final class CheckupReportTests: XCTestCase {
             "Accessibility: granted",
             "Input Monitoring: not granted",
         ])
+    }
+
+    func testTheReportSaysWhyTheLastSuggestionDidNotShow() {
+        var probe = probe(field())
+        probe.caretCorrection = 28
+        var report = snapshot(probe)
+        report.lastTry = SuggestionTry(outcome: .typedTextMissing, at: Date().addingTimeInterval(-12.5))
+        let text = DiagnosticReport.text(for: report)
+        XCTAssertTrue(text.contains("Caret in text: corrected by 28"), text)
+        XCTAssertTrue(text.contains("Last try: the typed text did not show up in the field, 12 s ago"), text)
+        report.lastTry?.outcome = .rejected(.lineStart)
+        XCTAssertTrue(DiagnosticReport.text(for: report).contains("Last try: not a spot for a suggestion (lineStart), 12 s ago"))
     }
 
     func testNothingFoundReadsAsNo() {

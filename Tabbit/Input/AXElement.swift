@@ -22,6 +22,9 @@ enum AXExtraAttribute {
     static let textMarkerRangeForUnorderedMarkers = "AXTextMarkerRangeForUnorderedTextMarkers"
     static let elementForTextMarker = "AXUIElementForTextMarker"
     static let textMarkerRangeForElement = "AXTextMarkerRangeForUIElement"
+    static let indexForTextMarker = "AXIndexForTextMarker"
+    /// WebKit and Chromium's search through a page, what VoiceOver's rotor uses.
+    static let elementsForSearchPredicate = "AXUIElementsForSearchPredicate"
 }
 
 /// A thin, crash-proof wrapper over `AXUIElement`.

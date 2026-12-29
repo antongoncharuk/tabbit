@@ -55,7 +55,7 @@ struct CaretPosition: Equatable, Sendable {
     static func wordCount(prefix: String, suffix: String, upTo limit: Int) -> Int {
         var words = 0
         for chunk in [Substring(prefix), suffix.prefix { !$0.isNewline }] {
-            for _ in chunk.split(whereSeparator: \.isWhitespace) {
+            for _ in chunk.split(whereSeparator: { $0.isWhitespace || isHorizontalSpace($0) }) {
                 words += 1
                 if words >= limit { return words }
             }
@@ -63,8 +63,9 @@ struct CaretPosition: Equatable, Sendable {
         return words
     }
 
+    /// Also the characters without any width that web editors keep on lines that are empty (Obsidian, Slack).
     static func isHorizontalSpace(_ character: Character) -> Bool {
-        character == " " || character == "\t" || character == "\u{00A0}"
+        character == " " || character == "\t" || character == "\u{00A0}" || character == "\u{200B}" || character == "\u{FEFF}"
     }
 }
 

@@ -22,6 +22,9 @@ struct DiagnosticSnapshot: Equatable {
     var suggestionsOn: Bool
     /// Switched on but paused for a while.
     var suggestionsPaused = false
+    /// How the last request for a suggestion in this app ended. nil when there was none since Tabbit started, or it was
+    /// on a blocked site.
+    var lastTry: SuggestionTry? = nil
     var provider: ProviderKind
     var modelID: String
     /// "ready", "loading", "idle" or "failed". Never the error message (it can name files).
@@ -39,10 +42,10 @@ enum DiagnosticReport {
     /// Every line's key, in order.
     static let keys = [
         "Tabbit", "macOS", "Mac", "App", "Bundle ID", "App version", "Tabbit family",
-        "Focused element", "Role", "Subrole", "Editable", "Selected range", "Text readable", "Caret",
+        "Focused element", "Role", "Subrole", "Editable", "Selected range", "Text readable", "Caret in text", "Caret",
         "Text selected", "Caret lookups", "Web accessibility",
         "Secure field", "In a web page", "App blocked", "Site blocked",
-        "Suggestions", "Provider", "Model", "Model state", "Server", "Accessibility", "Input Monitoring",
+        "Suggestions", "Last try", "Provider", "Model", "Model state", "Server", "Accessibility", "Input Monitoring",
     ]
 
     /// Longest app name, version or model ID kept in a line.
@@ -65,6 +68,7 @@ enum DiagnosticReport {
             ("Editable", yesNo(probe.isEditable)),
             ("Selected range", yesNo(probe.hasSelectedRange)),
             ("Text readable", textReadable(probe)),
+            ("Caret in text", caretInText(probe)),
             ("Caret", probe.caretSource.map { "found (\($0.rawValue))" } ?? "not found"),
             ("Text selected", probe.hasSelection.map(yesNo) ?? "not checked"),
             ("Caret lookups", probe.caretTrace?.summary ?? "not tried"),
@@ -74,6 +78,7 @@ enum DiagnosticReport {
             ("App blocked", yesNo(snapshot.appBlocked)),
             ("Site blocked", yesNo(probe.siteBlocked)),
             ("Suggestions", suggestions),
+            ("Last try", snapshot.lastTry?.summary ?? "none in this app"),
             ("Provider", snapshot.provider.rawValue),
             ("Model", modelLine(snapshot)),
             ("Model state", clean(snapshot.modelState)),
@@ -166,6 +171,11 @@ enum DiagnosticReport {
         guard probe.textReadable else { return "no" }
         guard let length = probe.textLength else { return "yes" }
         return "yes (\(length) \(length == 1 ? "character" : "characters"))"
+    }
+
+    private static func caretInText(_ probe: FocusProbe) -> String {
+        guard probe.textReadable else { return "not known" }
+        return probe.caretCorrection == 0 ? "as reported" : "corrected by \(probe.caretCorrection)"
     }
 
     /// One short line: no line breaks or backticks (they would break the report's layout), at most

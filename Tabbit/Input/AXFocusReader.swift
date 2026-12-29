@@ -5,12 +5,15 @@ import os
 
 /// Reads the focused text field of the frontmost app through the Accessibility API.
 ///
-/// One `snapshot()` costs a handful of IPC round trips: a batched attribute read, one or two text reads,
-/// one to three caret probes, a font read, the window title and (in browsers) the page URL.
+/// One `snapshot()` costs a handful of IPC round trips: a batched attribute read, one or two text reads (two
+/// more at a line end in web editors), one to three caret probes, a font read, the window title and (in browsers) the page URL.
 @MainActor
 final class AXFocusReader: FocusReading {
     /// Fields up to this size are read with a single `AXValue` call instead of range reads.
     static let wholeValueReadLimit = 6000
+    /// The same in web editors, where range reads leave out the breaks between paragraphs (`WebTextPosition`). Chromium
+    /// takes about 4 ms for 25,000 characters.
+    static let wholeWebValueReadLimit = 20_000
     /// Most parents walked from the focused element up to its web area.
     static let maxWebAreaDepth = 40
     /// Most elements visited when searching a browser window for its web area.
@@ -148,8 +151,9 @@ final class AXFocusReader: FocusReading {
         }
 
         let length = AXCast.int(attributes[kAXNumberOfCharactersAttribute])
-        let text = readText(element, length: length, selection: selection)
+        let text = readText(element, length: length, selection: selection, family: app.family)
         probe?.textReadable = text.isReadable
+        probe?.caretCorrection = text.caretCorrection
         snapshot.isTextReadable = text.isReadable
         snapshot.textBeforeCaret = text.before
         snapshot.selectedText = text.selected
@@ -265,6 +269,7 @@ final class AXFocusReader: FocusReading {
             isSecure: found.isSecure, textReadable: found.textReadable,
             host: pageHost, textSkipped: found.textSkipped, isBlockedHost: isBlockedHost)
         probe.caretTrace = found.caretTrace
+        probe.caretCorrection = found.caretCorrection
         probe.hasSelection = found.hasSelection
         return probe
     }
@@ -344,10 +349,13 @@ final class AXFocusReader: FocusReading {
         var after = ""
         /// False when the app gave no text at all (the strings above are then empty, not the field's).
         var isReadable = true
+        /// How far the caret is from where the app's range puts it in the field's text (`WebTextPosition`).
+        var caretCorrection = 0
     }
 
-    private func readText(_ element: AXElement, length: Int?, selection: Range<Int>) -> TextAroundCaret {
-        if let length, length > Self.wholeValueReadLimit,
+    /// `window` keeps the app's own count, which is what its caret lookups take.
+    private func readText(_ element: AXElement, length: Int?, selection: Range<Int>, family: AppFamily) -> TextAroundCaret {
+        if let length, length > (family == .native ? Self.wholeValueReadLimit : Self.wholeWebValueReadLimit),
            let text = readRanges(element, window: TextWindow(length: length, selection: selection)) {
             return text
         }
@@ -357,11 +365,46 @@ final class AXFocusReader: FocusReading {
         // Trust the value we actually got over a character count that may be stale.
         let ns = value as NSString
         let window = TextWindow(length: ns.length, selection: selection)
-        return TextAroundCaret(
+        guard family == .native || selection.upperBound == 0 else {
+            guard let found = Self.webSelection(
+                selection, in: value, textUpTo: { element.string(for: 0..<$0) }, isAtStartOfText: element.isCaretAtStartOfText)
+            else {
+                // The text around a wrong place would be worse than none: a typo fix there deletes at the real caret.
+                // The app's own ranges at least fit each other.
+                return readRanges(element, window: window).flatMap { $0.before.isEmpty && $0.selected.isEmpty ? nil : $0 }
+                    ?? TextAroundCaret(window: window, isReadable: false)
+            }
+            return textAround(ns, place: TextWindow(length: ns.length, selection: found), window: window)
+        }
+        return textAround(ns, place: window, window: window)
+    }
+
+    private func textAround(_ ns: NSString, place: TextWindow, window: TextWindow) -> TextAroundCaret {
+        TextAroundCaret(
             window: window,
-            before: TextWindow.slice(ns, window.before),
-            selected: TextWindow.slice(ns, window.readableSelection),
-            after: TextWindow.slice(ns, window.after))
+            before: TextWindow.slice(ns, place.before),
+            selected: TextWindow.slice(ns, place.readableSelection),
+            after: TextWindow.slice(ns, place.after),
+            caretCorrection: place.caret - window.caret)
+    }
+
+    /// The place of a web editor's selection in its text, or nil when it is not known. A caret at the end of a line and one
+    /// at the start of the next have the same range there; `isAtStartOfText` (two round trips, only asked then) tells
+    /// them apart.
+    ///
+    /// - Parameter textUpTo: The app's own text from the start to an offset; nil or empty when it gives none (too slow, or
+    ///   its text just got shorter).
+    nonisolated static func webSelection(
+        _ selection: Range<Int>, in value: String, textUpTo: (Int) -> String?, isAtStartOfText: () -> Bool
+    ) -> Range<Int>? {
+        guard let text = textUpTo(selection.upperBound), !text.isEmpty else {
+            // Without a line break before it, there is nothing the range could have left out.
+            let units = Array(value.utf16.prefix(selection.upperBound))
+            return units.count == selection.upperBound && !units.contains(where: WebTextPosition.isBreak) ? selection : nil
+        }
+        guard let found = WebTextPosition.selection(selection, of: text, in: value) else { return nil }
+        guard found.isEmpty, WebTextPosition.mayBeOnNextLine(found.lowerBound, in: value), isAtStartOfText() else { return found }
+        return (found.lowerBound + 1)..<(found.lowerBound + 1)
     }
 
     private func readRanges(_ element: AXElement, window: TextWindow) -> TextAroundCaret? {
@@ -458,18 +501,28 @@ final class AXFocusReader: FocusReading {
                 runAnchor = resolver.runAnchor(run, measure: measure)
                 notes.note(.textRun, runAnchor == nil ? .unusable : .found(run.frame.size))
             }
+            // Before the page is asked: the time that takes says nothing about how fast the markers answer.
+            let answeredInTime = hasTimeLeft()
+            var pageHasBoxes: Bool?
             if notes.hasNoGeometry, Self.isGeometryOff(
                 family: apps.family(for: webAppPID), run: found.run,
-                hadCaret: elementWithGeometry.map { CFEqual($0, element.raw) } ?? false) {
+                hadCaret: elementWithGeometry.map { CFEqual($0, element.raw) } ?? false,
+                pageHasTextBoxes: {
+                    pageHasBoxes = webArea(containing: element, hasTimeLeft: hasTimeLeft)?.pageHasTextBoxes(hasTimeLeft: hasTimeLeft)
+                    return pageHasBoxes
+                }) {
                 elementWithoutGeometry = element.raw
                 apps.enableWebAccessibilityIfNeeded(pid: webAppPID, isMissing: true)
+            } else if pageHasBoxes == true, elementWithoutGeometry.map({ CFEqual($0, element.raw) }) == true {
+                // The page has its boxes back and this field still has none: it never has any.
+                elementWithoutGeometry = nil
             }
             // An app too slow to answer within the budget is paused at once, like one without text markers. One that
             // is only just switching its text geometry on is asked again on the next read.
-            let isSettling = notes.hasNoGeometry && hasTimeLeft() && apps.isSwitchingOnWebAccessibility(pid: webAppPID)
+            let isSettling = notes.hasNoGeometry && answeredInTime && apps.isSwitchingOnWebAccessibility(pid: webAppPID)
             if !isSettling {
                 probeHistory.record(.textMarker, succeeded: found.rect != nil || runAnchor != nil,
-                                    isSupported: found.hasMarkers && hasTimeLeft(), in: element.raw, now: clock())
+                                    isSupported: found.hasMarkers && answeredInTime, in: element.raw, now: clock())
             }
             if let rect = found.rect {
                 let anchor = CaretAnchor(rect: rect, source: .textMarker)
@@ -528,14 +581,20 @@ final class AXFocusReader: FocusReading {
     /// Whether an element that has its text but only empty boxes for it belongs to a web app whose text geometry is
     /// switched off, rather than to one that never has any (a code editor's hidden input). Asking an Electron app
     /// again while it is on tells it that a screen reader runs, and VS Code changes how it works then. So it
-    /// takes proof there: a piece of text that is laid out but has no boxes, or a caret this element gave before.
-    nonisolated static func isGeometryOff(family: AppFamily, run: TextRun?, hadCaret: Bool) -> Bool {
+    /// takes proof there: a piece of text that is laid out but has no boxes, or a caret this element gave before. A plain
+    /// text area has neither when it was switched off before Tabbit started. Then the rest of the page tells: around a
+    /// hidden input the other texts have their boxes.
+    ///
+    /// - Parameter pageHasTextBoxes: `AXElement.pageHasTextBoxes`, only asked when nothing else is proof.
+    nonisolated static func isGeometryOff(
+        family: AppFamily, run: TextRun?, hadCaret: Bool, pageHasTextBoxes: () -> Bool?
+    ) -> Bool {
         switch family {
         case .native: return false
         case .chromiumBrowser: return true
         case .electron:
             if let run, !run.isEmptyLine, run.frame.height > 0 { return true }
-            return hadCaret
+            return hadCaret || pageHasTextBoxes() == false
         }
     }
 
@@ -689,11 +748,11 @@ final class AXFocusReader: FocusReading {
         webArea(containing: element).flatMap(Self.host(ofWebArea:))
     }
 
-    private func webArea(containing element: AXElement) -> AXElement? {
+    private func webArea(containing element: AXElement, hasTimeLeft: () -> Bool = { true }) -> AXElement? {
         if let cache = webAreaCache, CFEqual(cache.element, element.raw) { return cache.webArea }
         var current: AXElement? = element
         for _ in 0..<Self.maxWebAreaDepth {
-            guard let node = current else { break }
+            guard let node = current, hasTimeLeft() else { break }
             let attributes = node.values([kAXRoleAttribute, kAXParentAttribute])
             if AXCast.string(attributes[kAXRoleAttribute]) == AXExtraAttribute.webAreaRole {
                 webAreaCache = (element.raw, node)

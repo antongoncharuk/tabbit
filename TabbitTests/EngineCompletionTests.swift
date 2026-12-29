@@ -330,6 +330,27 @@ final class EngineHarness {
 
 @MainActor
 final class EngineCompletionTests: XCTestCase {
+    func testTheReportHearsWhyNothingWasShown() async {
+        let h = EngineHarness(replies: [["me", " is", " Alex."]])
+        XCTAssertNil(h.engine.lastTry(in: "com.apple.TextEdit"))
+
+        // The app takes the key, but never shows it where the caret is said to be.
+        XCTAssertEqual(h.monitor.onKey?(KeyStroke(keyCode: 0, characters: "x", modifiers: [], isRepeat: false)), .passThrough)
+        await h.waitUntil("the engine gave up") { h.engine.lastTry(in: "com.apple.TextEdit") != nil }
+        XCTAssertEqual(h.engine.lastTry(in: "com.apple.TextEdit")?.outcome, .typedTextMissing)
+        XCTAssertNil(h.engine.lastTry(in: "com.example.other"), "another app's report does not get it")
+
+        h.type("My na")
+        await h.waitUntil("a suggestion shows") { !h.presenter.events.isEmpty }
+        XCTAssertEqual(h.engine.lastTry(in: "com.apple.TextEdit")?.outcome, .shown)
+
+        // Nothing about a blocked site stays, not even that it was one.
+        h.focus.browserHost = "bank.example.com"
+        h.preferences.blockedSites = ["bank.example.com"]
+        h.type(" x")
+        await h.waitUntil("the site was turned down") { h.engine.lastTry(in: "com.apple.TextEdit") == nil }
+    }
+
     func testTypingStreamingAndAcceptingWordByWord() async {
         let h = EngineHarness(replies: [["me", " is", " Alex."]])
 

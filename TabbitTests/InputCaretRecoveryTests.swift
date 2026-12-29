@@ -47,14 +47,41 @@ final class InputCaretRecoveryTests: XCTestCase {
     func testAnEmptyListItemHasItsCaretAfterTheBullet() {
         // Chrome, measured: Down from the end of a paragraph (caret at 452, 194) to an empty bullet at 217, 229.
         let frame = CGRect(x: 217, y: 229, width: 400, height: 18)
-        let item = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 199, y: 229, width: 18, height: 18))
+        let item = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 199, y: 229, width: 18, height: 18), marker: "• ")
         XCTAssertTrue(item.isEmptyLine)
         XCTAssertEqual(item.frame, frame, "the bullet hangs in the margin")
         XCTAssertTrue(item.rulesOut(CGRect(x: 452, y: 194, width: 1, height: 18)))
-        XCTAssertEqual(TextRun.emptyListItem(frame: frame, bullet: nil).frame, frame)
-        // `list-style-position: inside`: the bullet is part of the line.
-        let inside = TextRun.emptyListItem(frame: frame, bullet: CGRect(x: 217, y: 229, width: 14, height: 18))
-        XCTAssertEqual(inside.frame, CGRect(x: 231, y: 229, width: 386, height: 18))
+        XCTAssertEqual(TextRun.emptyListItem(frame: frame, bullet: nil, marker: "").frame, frame)
+    }
+
+    /// `list-style-position: inside`: the bullet is part of the line, and the text starts one font size after it.
+    /// The boxes and the places of the first letter are the ones measured in Chrome 159.
+    func testAnEmptyListItemWithItsBulletInsideHasItsCaretWhereTheTextStarts() throws {
+        func caret(_ marker: String, _ bullet: CGRect, line: CGRect) throws -> CGFloat {
+            let item = TextRun.emptyListItem(frame: line, bullet: bullet, marker: marker)
+            XCTAssertEqual(item.frame.maxX, line.maxX)
+            XCTAssertEqual(item.frame.height, line.height)
+            return try XCTUnwrap(resolver().runAnchor(item, measure: measure)).rect.minX
+        }
+        let line = CGRect(x: 171, y: 400, width: 460, height: 20)
+        // With a space in editors that keep white space (`pre-wrap`): the same box, and the same gap after it.
+        for marker in ["•", "◦", "■", "• ", "◦ "] {
+            XCTAssertEqual(try caret(marker, CGRect(x: 171, y: 401, width: 6, height: 18), line: line), 192.5, accuracy: 1)
+        }
+        // 13 px, 28 px, and 16 px at 200%: the font size the app gives is not zoomed, the box is.
+        XCTAssertEqual(try caret("•", CGRect(x: 171, y: 402, width: 5, height: 15), line: line), 188.5, accuracy: 1)
+        XCTAssertEqual(try caret("•", CGRect(x: 171, y: 402, width: 9, height: 32),
+                                 line: CGRect(x: 171, y: 400, width: 460, height: 36)), 208, accuracy: 1)
+        XCTAssertEqual(try caret("•", CGRect(x: 233, y: 402, width: 10, height: 36),
+                                 line: CGRect(x: 233, y: 400, width: 400, height: 40)), 275, accuracy: 1)
+        // A centred bullet is somewhere on the line, and the text still follows it.
+        XCTAssertEqual(try caret("•", CGRect(x: 440, y: 401, width: 6, height: 18), line: line), 461.8, accuracy: 1)
+        // A number has only a space after it, and a marker of the page's own may have nothing.
+        XCTAssertEqual(try caret("2.", CGRect(x: 171, y: 401, width: 14, height: 18), line: line), 185)
+        XCTAssertEqual(try caret(">>", CGRect(x: 171, y: 401, width: 19, height: 18), line: line), 190)
+        // Never past the end of a narrow line.
+        XCTAssertEqual(try caret("•", CGRect(x: 171, y: 401, width: 6, height: 18),
+                                 line: CGRect(x: 171, y: 400, width: 12, height: 20)), 183)
     }
 
     func testACaretInAOneLinePieceIsAsFarAlongAsItsText() {
@@ -180,16 +207,50 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertTrue(requests.shouldAsk(7, family: .electron, isMissing: true, now: 1000))
 
         func isOff(_ family: AppFamily, _ run: TextRun? = nil, hadCaret: Bool = false) -> Bool {
-            AXFocusReader.isGeometryOff(family: family, run: run, hadCaret: hadCaret)
+            AXFocusReader.isGeometryOff(family: family, run: run, hadCaret: hadCaret, pageHasTextBoxes: { nil })
         }
         let box = CGRect(x: 49, y: 401, width: 200, height: 19)
-        XCTAssertFalse(isOff(.electron), "a code editor's hidden input never has boxes")
+        XCTAssertFalse(isOff(.electron), "it may be a code editor's hidden input, which never has boxes")
         XCTAssertFalse(isOff(.electron, TextRun(frame: box, before: "", after: "")))
         XCTAssertFalse(isOff(.electron, TextRun(frame: CGRect(x: 49, y: 401, width: 0, height: 0), before: "ab", after: "")))
         XCTAssertTrue(isOff(.electron, TextRun(frame: box, before: "ab", after: "")))
         XCTAssertTrue(isOff(.electron, hadCaret: true))
         XCTAssertTrue(isOff(.chromiumBrowser))
         XCTAssertFalse(isOff(.native, TextRun(frame: box, before: "ab", after: ""), hadCaret: true))
+    }
+
+    /// A plain text area is one element, so nothing about it says why it has no boxes. The rest of its page does. The
+    /// boxes are the ones VS Code 1.151 answered, in its search box and its editor.
+    func testAPlainTextAreaIsOffWhenItsWholePageHasNoBoxes() {
+        func isOff(_ family: AppFamily = .electron, page: Bool?) -> Bool {
+            AXFocusReader.isGeometryOff(family: family, run: nil, hadCaret: false, pageHasTextBoxes: { page })
+        }
+        XCTAssertTrue(isOff(page: false), "switched off before Tabbit started, so no caret was seen")
+        XCTAssertFalse(isOff(page: true), "a code editor's hidden input: only its own boxes are missing")
+        XCTAssertFalse(isOff(page: nil), "nothing to tell by")
+        XCTAssertFalse(isOff(.native, page: false))
+
+        // Asking the page costs calls while the user types, so only when nothing else tells.
+        let laidOut = TextRun(frame: CGRect(x: 49, y: 401, width: 200, height: 19), before: "ab", after: "")
+        let cases: [(AppFamily, TextRun?, Bool)] = [
+            (.electron, laidOut, false), (.electron, nil, true), (.native, nil, false), (.chromiumBrowser, nil, false),
+        ]
+        for (family, run, hadCaret) in cases {
+            _ = AXFocusReader.isGeometryOff(family: family, run: run, hadCaret: hadCaret, pageHasTextBoxes: {
+                XCTFail("asked the page for \(family)")
+                return nil
+            })
+        }
+
+        let icon = CGRect(x: 649, y: 202, width: 16, height: 16), label = CGRect(x: 1195, y: 203, width: 39, height: 14)
+        let empty = CGRect(x: 300, y: 191, width: 0, height: 0)
+        func hasBoxes(_ texts: [(frame: CGRect?, box: CGRect?)]) -> Bool? { AXElement.hasTextBoxes(texts) }
+        XCTAssertEqual(hasBoxes([(icon, empty), (label, empty)]), false)
+        XCTAssertEqual(hasBoxes([(icon, icon), (label, CGRect(x: 1195, y: 203, width: 8, height: 14))]), true)
+        XCTAssertEqual(hasBoxes([(icon, empty), (label, label)]), true, "one box is enough: it is one switch for the app")
+        XCTAssertNil(hasBoxes([]))
+        XCTAssertNil(hasBoxes([(empty, empty), (nil, empty)]), "not laid out, so it has no box either way")
+        XCTAssertNil(hasBoxes([(icon, nil)]), "no answer")
     }
 
     // MARK: Trace

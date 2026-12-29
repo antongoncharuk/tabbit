@@ -16,6 +16,8 @@ struct FocusProbe: Equatable {
     var textReadable = false
     /// How many UTF-16 characters were read around the caret (big fields are only read near the caret).
     var textLength: Int?
+    /// How many characters the app's caret range was off in the field's text, and was corrected by. Web editors only.
+    var caretCorrection = 0
     /// How the caret was found, or nil when it was not.
     var caretSource: CaretSource?
     /// How each caret lookup ended: fixed words, box sizes and error codes. nil when the caret was not looked for.

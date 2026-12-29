@@ -17,19 +17,23 @@ final class AXTextInserter: TextInserting {
     private let apps: RunningAppRegistry
     private let pasteboard: NSPasteboard
     private let keyboard = SyntheticKeyboard()
+    private let refusal: @MainActor (NSPasteboard) -> ClipboardAccess.Refusal
     private let sendPasteCommand: (@MainActor () -> Bool)?
     private var memory = InsertionMethodMemory()
     private var lastKeyEventPostTime: TimeInterval = -.infinity
     private let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Input")
 
+    /// `refusal`: stands in for the user's setting in tests, because macOS never refuses a private pasteboard.
     /// `sendPasteCommand`: stands in for ⌘V in tests, which must not type into whatever app is in front.
     init(
         apps: RunningAppRegistry? = nil,
         pasteboard: NSPasteboard = .general,
+        refusal: @escaping @MainActor (NSPasteboard) -> ClipboardAccess.Refusal = { ClipboardAccess.refusal(of: $0) },
         sendPasteCommand: (@MainActor () -> Bool)? = nil
     ) {
         self.apps = apps ?? .shared
         self.pasteboard = pasteboard
+        self.refusal = refusal
         self.sendPasteCommand = sendPasteCommand
     }
 
@@ -125,8 +129,8 @@ final class AXTextInserter: TextInserting {
     // MARK: Paste
 
     private func paste(_ text: String) -> Bool {
-        guard let loan = PasteboardLoan.take(pasteboard) else {
-            logger.error("Not pasting: macOS does not let Tabbit read the clipboard, so it could not be put back")
+        guard let loan = PasteboardLoan.take(pasteboard, refusal: refusal(pasteboard)) else {
+            logger.error("Not pasting: the clipboard could not be read, so it could not be put back")
             return false
         }
         let item = NSPasteboardItem()
