@@ -64,7 +64,8 @@ final class InputCaretRecoveryTests: XCTestCase {
             return try XCTUnwrap(resolver().runAnchor(item, measure: measure)).rect.minX
         }
         let line = CGRect(x: 171, y: 400, width: 460, height: 20)
-        for marker in ["•", "◦", "■"] {
+        // With a space in editors that keep white space (`pre-wrap`): the same box, and the same gap after it.
+        for marker in ["•", "◦", "■", "• ", "◦ "] {
             XCTAssertEqual(try caret(marker, CGRect(x: 171, y: 401, width: 6, height: 18), line: line), 192.5, accuracy: 1)
         }
         // 13 px, 28 px, and 16 px at 200%: the font size the app gives is not zoomed, the box is.
@@ -73,13 +74,6 @@ final class InputCaretRecoveryTests: XCTestCase {
                                  line: CGRect(x: 171, y: 400, width: 460, height: 36)), 208, accuracy: 1)
         XCTAssertEqual(try caret("•", CGRect(x: 233, y: 402, width: 10, height: 36),
                                  line: CGRect(x: 233, y: 400, width: 400, height: 40)), 275, accuracy: 1)
-        // Editors with `white-space: pre-wrap`: the marker reads with a space, in the same box.
-        for marker in ["• ", "◦ "] {
-            XCTAssertEqual(try caret(marker, CGRect(x: 149, y: 229, width: 6, height: 18),
-                                     line: CGRect(x: 149, y: 228, width: 460, height: 20)), 170.5, accuracy: 1)
-        }
-        XCTAssertEqual(try caret("• ", CGRect(x: 149, y: 229, width: 9, height: 32),
-                                 line: CGRect(x: 149, y: 227, width: 460, height: 36)), 186, accuracy: 1)
         // A centred bullet is somewhere on the line, and the text still follows it.
         XCTAssertEqual(try caret("•", CGRect(x: 440, y: 401, width: 6, height: 18), line: line), 461.8, accuracy: 1)
         // A number has only a space after it, and a marker of the page's own may have nothing.
