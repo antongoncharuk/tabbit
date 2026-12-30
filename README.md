@@ -162,7 +162,7 @@ Tabbit is built so your writing stays yours.
 - **Sensitive fields are skipped.** Password fields and one-time-code fields are never read.
 - **Copied text is off by default.** Turn on Settings → General → Use recent clipboard text, and the start of what you copied in the last five minutes goes to the model as a hint. It is read in memory and never saved.
 - **No account, no analytics, no tracking.**
-- **Reports are yours to send.** The "Not working here?" report holds versions, the app's name, yes/no checks, how looking for the text cursor went (box sizes and error codes), and how the last suggestion ended, never your text. Tabbit sends nothing: you copy it, or open it as a GitHub issue in your browser and edit it before you submit.
+- **Reports are yours to send.** The "Not working here?" report holds versions, the app's name, yes/no checks, how looking for the text cursor went (box sizes and error codes), how the last suggestion ended and how fast the last ones were, never your text. Tabbit sends nothing: you copy it, or open it as a GitHub issue in your browser and edit it before you submit.
 - **Network is used for two things only:** downloading the model you pick, and checking for app updates.
 
 More detail: [what Tabbit reads, keeps and sends](https://tabbit.alexplatret.com/privacy/).

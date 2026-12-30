@@ -22,6 +22,15 @@ struct PromptBuilder {
     var maxVocabularyTerms = 32
     /// A trailing partial word longer than this is left alone instead of being healed.
     var maxHealingCharacters = 24
+    /// German text with Swiss spelling gets `germanHeader`. Only on for the model it was measured with
+    /// (`forDownloadedModel`).
+    var labelsSwissGerman = false
+
+    /// The labels saved keys with Gemma 4 E2B. A small test with Gemma 4 E4B showed no clear gain, and no other model was
+    /// tried, so all of them keep the sentences.
+    static func forDownloadedModel(id: String) -> PromptBuilder {
+        PromptBuilder(labelsSwissGerman: id == "gemma-4-e2b")
+    }
 
     struct CompletionPrompt: Equatable {
         var header: String
@@ -49,6 +58,9 @@ struct PromptBuilder {
     }
 
     private func header(for request: CompletionRequest, typedWindow: Substring) -> String {
+        if labelsSwissGerman, request.swissSpelling, request.language == .german {
+            return germanHeader(for: request, typedWindow: typedWindow)
+        }
         var lines: [String] = []
         let app = request.appName.trimmingCharacters(in: .whitespacesAndNewlines)
         // The name is said once, as the subject. A base model continues text rather than following rules, so
@@ -84,6 +96,29 @@ struct PromptBuilder {
         }
 
         return lines.joined(separator: "\n") + "\n\nText:\n"
+    }
+
+    /// With Gemma 4 E2B, German text with Swiss spelling gets short labels instead of English sentences, with the app and the language right
+    /// before the text. On 30 German texts that saved about 3 more keys per 100 characters, without clearly more wrong
+    /// suggestions. Most of it (about 2) comes from leaving out `WritingLanguage.swissSpellingLine`: the model need not be
+    /// told, because the engine writes every ß as ss before a suggestion shows (`SwissSpelling`). Without Swiss spelling the
+    /// labels gained nothing on German texts, nor on English ones, so all other text keeps the sentences.
+    /// Measured in the app's engine with a suggestion length of 6 words.
+    private func germanHeader(for request: CompletionRequest, typedWindow: Substring) -> String {
+        let app = request.appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var lines = contextLines(request.context, appName: app, typed: typedWindow)
+        let terms = vocabulary(request.vocabulary, context: request.context)
+        if !terms.isEmpty { lines.append("Names: " + terms.joined(separator: ", ")) }
+        if let tone = request.writingStyle.promptLine { lines.append(tone) }
+        let suffix = Self.sameLineSuffix(request.suffix, maxCharacters: maxSuffixCharacters)
+        if !suffix.isEmpty { lines.append("After the cursor: \"\(suffix)\"") }
+        if !app.isEmpty { lines.append("App: \(app)") }
+        // Only where the writer's own name goes. As a label that is always there it led to greetings of the writer
+        // ("Hi Maya,"), and the rest of the text was no better for it.
+        let name = Self.writerName(request.writerName)
+        if !name.isEmpty, Self.isAfterSignOff(typedWindow) || Self.isAfterIntroduction(typedWindow) { lines.append("Writer: \(name)") }
+        lines.append("Language: German (Switzerland)")
+        return lines.joined(separator: "\n") + "\nText:\n"
     }
 
     // MARK: - Pieces (internal for tests)
@@ -185,6 +220,26 @@ struct PromptBuilder {
     /// so the header (and the KV cache behind it) stays put while the user types.
     static func writerName(_ raw: String) -> String {
         UserName.promptSafe(raw)
+    }
+
+    /// The caret is after a sign-off with a comma, or in the word after it ("Liebe Grüsse, Ma").
+    static func isAfterSignOff(_ typed: Substring) -> Bool {
+        guard let end = typed.lastIndex(where: { !isWordCharacter($0) }),
+              let word = typed[...end].suffix(80).split(whereSeparator: \.isWhitespace).last, word.hasSuffix(",") else { return false }
+        return SuggestionGuard.signOffs.contains(SuggestionGuard.normalized(String(word)))
+    }
+
+    /// The caret is where a German writer gives their name ("Mein Name ist ", "Ich bin Ma"). Without the writer's name the
+    /// model makes one up there. After "ich bin" and "hier ist" only once a capital is typed: mostly no name follows.
+    static func isAfterIntroduction(_ typed: Substring) -> Bool {
+        let tail = typed.suffix(80)
+        guard let end = tail.lastIndex(where: { !isWordCharacter($0) }) else { return false }
+        let lead = tail[...end].split(whereSeparator: \.isWhitespace).suffix(2).map { $0.lowercased() }
+        switch lead {
+        case ["ich", "heisse"], ["ich", "heiße"], ["name", "ist"], ["vorname", "ist"]: return true
+        case ["ich", "bin"], ["hier", "ist"]: return tail[tail.index(after: end)...].first?.isUppercase == true
+        default: return false
+        }
     }
 
     /// The rule that tells an instruction-following chat model whose text it is, or nil without a name. Only the

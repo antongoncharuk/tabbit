@@ -25,6 +25,8 @@ struct DiagnosticSnapshot: Equatable {
     /// How the last request for a suggestion in this app ended. nil when there was none since Tabbit started, or it was
     /// on a blocked site.
     var lastTry: SuggestionTry? = nil
+    /// How long the last requests in this app took: only times and counts. nil when there were none, or the app is blocked.
+    var timings: RequestTimings? = nil
     var provider: ProviderKind
     var modelID: String
     /// "ready", "loading", "idle" or "failed". Never the error message (it can name files).
@@ -45,7 +47,7 @@ enum DiagnosticReport {
         "Focused element", "Role", "Subrole", "Editable", "Selected range", "Text readable", "Caret in text", "Caret",
         "Text selected", "Caret lookups", "Web accessibility",
         "Secure field", "In a web page", "App blocked", "Site blocked",
-        "Suggestions", "Last try", "Provider", "Model", "Model state", "Server", "Accessibility", "Input Monitoring",
+        "Suggestions", "Last try", "Speed", "Speed by step", "Provider", "Model", "Model state", "Server", "Accessibility", "Input Monitoring",
     ]
 
     /// Longest app name, version or model ID kept in a line.
@@ -79,6 +81,8 @@ enum DiagnosticReport {
             ("Site blocked", yesNo(probe.siteBlocked)),
             ("Suggestions", suggestions),
             ("Last try", snapshot.lastTry?.summary ?? "none in this app"),
+            ("Speed", snapshot.timings?.speedLine ?? "not measured yet"),
+            ("Speed by step", snapshot.timings?.stepsLine ?? "not measured yet"),
             ("Provider", snapshot.provider.rawValue),
             ("Model", modelLine(snapshot)),
             ("Model state", clean(snapshot.modelState)),

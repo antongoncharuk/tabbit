@@ -1,8 +1,12 @@
+import os
 import XCTest
 @testable import Tabbit
 
 /// Runs the real Gemma 4 E2B model when it is present on this Mac; skipped otherwise.
 /// Prints each suggestion with time to first piece and total time, cold and warm.
+///
+/// Debug builds score every word much slower. For real numbers add `-configuration Release ENABLE_TESTABILITY=YES
+/// ENABLE_HARDENED_RUNTIME=NO` to the `xcodebuild … test` command.
 final class InferenceBenchmarkTests: XCTestCase {
     /// `TABBIT_BENCH_MODEL` points at any GGUF; otherwise the model Tabbit itself downloads.
     private static let modelURL: URL = {
@@ -180,6 +184,87 @@ final class InferenceBenchmarkTests: XCTestCase {
                      sorted[sorted.count / 2] * 1000, sorted[sorted.count * 9 / 10] * 1000))
     }
 
+    // MARK: Full-size prompts
+
+    /// What a request costs in the situations of a normal day, with as much text and context as the app ever sends and
+    /// the app's own thresholds. "read again" are the prompt tokens the model could not take from its cache.
+    func testRealisticSituations() async throws {
+        let backend = try await makeBackend()
+        defer { backend.unload() }
+        backend.thresholds = .default
+        let traces = OSAllocatedUnfairLock(initialState: [CompletionTrace]())
+        backend.traceSink = { trace in traces.withLock { $0.append(trace) } }
+
+        struct Sample { var firstToken: Double; var firstPiece: Double?; var total: Double; var prompt: Int; var readAgain: Int }
+        func ask(_ request: CompletionRequest) async throws -> Sample {
+            traces.withLock { $0.removeAll() }
+            let timing = try await measure(backend.complete(request))
+            let trace = try XCTUnwrap(traces.withLock { $0.last })
+            let prompt = try XCTUnwrap(trace.promptTokens)
+            return Sample(firstToken: trace.firstTokenMs ?? 0, firstPiece: timing.firstPiece.map { $0 * 1000 },
+                          total: timing.total * 1000, prompt: prompt, readAgain: prompt - (trace.reusedTokens ?? 0))
+        }
+        func report(_ name: String, _ samples: [Sample]) throws {
+            func spread(_ values: [Double]) -> String {
+                RequestTimings.Spread(values).map { String(format: "%.1f / %.1f", $0.median, $0.p95) } ?? "-"
+            }
+            let shown = samples.compactMap(\.firstPiece)
+            print("[bench] \(name): n=\(samples.count), prompt \(spread(samples.map { Double($0.prompt) })) tokens, "
+                  + "read again \(spread(samples.map { Double($0.readAgain) })), first token \(spread(samples.map(\.firstToken))) ms, "
+                  + "first piece \(spread(shown)) ms (n=\(shown.count)), whole request \(spread(samples.map(\.total))) ms (median / p95)")
+            XCTAssertFalse(samples.isEmpty)
+        }
+
+        let mail = LongField(app: "Mail", window: "Re: Autumn hike", seed: 0)
+        let chat = LongField(app: "Slack", window: "#website", seed: 5)
+        // Load the shaders and the cache once, so the first case is not charged for it.
+        _ = try await ask(mail.request(typed: 1_400))
+
+        // One field, key by key. The start of the visible text jumps by 256 characters every 256 keys: those are apart.
+        var keys: [Sample] = [], jumps: [Sample] = []
+        _ = try await ask(mail.request(typed: 1_760))
+        for typed in 1_761...1_880 { keys.append(try await ask(mail.request(typed: typed))) }
+        try report("next key, full-size prompt", keys)
+        for index in 0..<20 {
+            let edge = PromptBuilder().maxPrefixCharacters + PromptBuilder().windowStride * (1 + index % 2)
+            _ = try await ask(mail.request(typed: edge - 1))
+            jumps.append(try await ask(mail.request(typed: edge)))
+        }
+        try report("key that moves the visible text", jumps)
+
+        var short: [Sample] = [], full: [Sample] = [], changed: [Sample] = []
+        for index in 0..<20 {
+            let other = LongField(app: "Mail", window: "Re: Plan \(index)", seed: index + 11)
+            short.append(try await ask(other.request(typed: 24 + index)))
+        }
+        try report("new field, full context, first words", short)
+        for index in 0..<20 {
+            let other = LongField(app: "Mail", window: "Re: Plan \(index)", seed: index + 11)
+            full.append(try await ask(other.request(typed: 1_500 + index)))
+        }
+        try report("new field, full context, long text", full)
+        for index in 0..<20 {
+            changed.append(try await ask(mail.request(typed: 700 + index, newLine: "Peter Lang: message number \(index), see you at the lake")))
+        }
+        try report("same field, changed context", changed)
+
+        var afterRewrite: [Sample] = []
+        for index in 0..<20 {
+            _ = try await ask(mail.request(typed: 700 + index))
+            for try await _ in backend.generate(system: "Rewrite the user's text in a more formal tone. Reply with the rewritten text only.",
+                                                user: chat.text(300), maxTokens: 40) {}
+            afterRewrite.append(try await ask(mail.request(typed: 701 + index)))
+        }
+        try report("first key after a Rewrite", afterRewrite)
+
+        var alternating: [Sample] = []
+        for index in 0..<20 {
+            alternating.append(try await ask(mail.request(typed: 700 + index)))
+            alternating.append(try await ask(chat.request(typed: 700 + index)))
+        }
+        try report("two fields in turn", alternating)
+    }
+
     func testMidLineSuggestionDoesNotRepeatSuffix() async throws {
         let backend = try await makeBackend()
         defer { backend.unload() }
@@ -249,5 +334,57 @@ final class InferenceBenchmarkTests: XCTestCase {
         #else
         throw XCTSkip("FoundationModels is not in this SDK")
         #endif
+    }
+}
+
+/// A made-up field with a full screen of context above it and a long text in it. `seed` turns the sentences, so two
+/// fields share no more than their first line.
+private struct LongField {
+    let app: String
+    let window: String
+    let seed: Int
+
+    private static let sentences = [
+        "The autumn hike is planned for the last weekend of the month, and we start at the lake in the morning.",
+        "I can drive and still have three free seats in my car, so please tell me where I should pick you up.",
+        "The mountain hut serves soup and sandwiches, but they only take cash and close at four in the afternoon.",
+        "Please remember good shoes, because the last part before the hut is steep and can be slippery after rain.",
+        "The new version of the website goes online on Thursday once the last two pages have been checked.",
+        "Could you look at the numbers for the third quarter and send me a short summary before the meeting?",
+        "The landlord wants to repair the heating next week and needs somebody at home between nine and eleven.",
+        "We moved the training to the big room, since more people signed up than we expected at the beginning.",
+        "Thank you for the photos, my parents loved them and want to print a few for the living room wall.",
+        "The supplier confirmed the delivery for Monday, but two of the boxes will arrive a few days later.",
+        "If the weather stays like this we should rather take the train and walk the short way through the forest.",
+        "I have written down the open questions and would like to go through them together tomorrow morning.",
+        "My sister recommends the small restaurant behind the station, where you usually get a table without booking.",
+    ]
+
+    private func sentence(_ index: Int) -> String {
+        let all = Self.sentences
+        // A stride that shares no factor with the 13 sentences, so every seed gives another order.
+        return all[(seed * 3 + index * (1 + seed % 12)) % all.count]
+    }
+
+    /// The first `count` characters of the field's text.
+    func text(_ count: Int) -> String {
+        var text = ""
+        var index = 20
+        while text.count < count {
+            text += (text.isEmpty ? "" : " ") + sentence(index)
+            index += 1
+        }
+        return String(text.prefix(count))
+    }
+
+    /// `newLine`: a message that just came in, the line nearest to the field.
+    func request(typed count: Int, newLine: String? = nil) -> CompletionRequest {
+        // Other words than the field's own text: the prompt leaves out screen lines that repeat it.
+        var lines = (0..<40).map { "\(["Helen", "Peter", "Maya", "Jonas"][($0 + seed) % 4]) wrote at \(8 + $0 % 12):\(10 + ($0 * 7 + seed) % 50): note \($0 * 13 + seed) about \(sentence($0).split(separator: " ").suffix(5).joined(separator: " "))" }
+        if let newLine { lines.append(newLine) }
+        let context = ContextAssembler.assemble(appName: app, windowTitle: window, pageHost: nil, visibleText: VisibleText(above: lines))
+        let vocabulary = (0..<32).map { "Project\(Character(UnicodeScalar(65 + $0 % 26)!))\($0)" }
+        return CompletionRequest(prefix: text(count), suffix: "", context: context, vocabulary: vocabulary, language: .english,
+                                 maxWords: 6, appName: app, writerName: "Alex")
     }
 }

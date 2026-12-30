@@ -218,8 +218,56 @@ quotes or `<|…>` markers). With a name, the `PromptBuilder` header starts "<Na
 more (as in "Hi Maya,"). The name comes before the app, so the KV cache survives app switches up to the app name,
 and the header only changes when the name does. `ChatCompletionAdapter.instructions` (Apple Intelligence) adds
 one rule for the instruction-tuned model: use the name only where the writer would, never as the addressee.
+German text with Swiss spelling on has a header of its own (`germanHeader`): short labels, what is on screen first
+and "App:" and "Language: German (Switzerland)" right before "Text:". There a line "Writer: <Name>" appears only
+after a sign-off with a comma or an introduction ("Mein Name ist"), because as a label it led to greetings of the writer. On 30 German texts it saved
+about 3 more keys per 100 characters; about 2 of them come from no longer telling the model "Use Swiss spelling:
+write ss, never ß." (`CompletionEngine.spelled` turns every ß into ss anyway). Without Swiss spelling it gained
+nothing, so German then keeps the sentences, as every other language does. The gain was measured in the app's engine
+only with Gemma 4 E2B, Swiss spelling on and Suggestion length 6, so only that model gets the labels
+(`PromptBuilder.forDownloadedModel`); every other model, local servers and Apple Intelligence keep the sentences.
 `RewritePrompts.system` says "If the text already has a sign-off, keep it exactly as written; do not add one."
 `InferenceBenchmarkTests.testWriterNameStaysOutOfGreetings` checks "Hi ", "Dear "… with the real model.
+
+## How fast suggestions are
+
+`CompletionEngine` times every request (`RequestStopwatch`): until the field settled, each field read, the wait for
+context, the model's first piece and the total up to the grey text, plus how it ended (`SuggestionTry.Outcome`).
+`RequestTimings` keeps the last 50 per front app, in memory only, as numbers and fixed words; nothing for blocked apps
+and sites, password fields or fields that could not be read. The "Not working here?" report shows the median and the
+95th percentile (**Speed**, **Speed by step**). A request that the next key overtook counts, without a total.
+
+**Head start.** The field is read 25 ms after a key (`Timing.settle`), when apps have applied it. The built-in model does
+not wait for that: at 8 and 15 ms (`Timing.earlyLooks`) the engine looks at the field, and the first look that certainly
+shows everything typed starts the model. `TypedRun` decides that: the last characters typed in one go have to be there,
+and they have to look different from a field that misses the last few ("hel" ends with "l" too). A click, an arrow, a paste
+or a run that proves nothing keeps the usual wait. The usual read still decides alone what shows. It builds its own
+`CompletionRequest`, and the early answer only counts when both are equal, so text the app changes a moment later
+(autocorrect) is asked about again, and nothing shows sooner than 25 ms after the key. The re-reads of a field that is
+behind are as they were: 3, each 30 ms after the last. The engine asks for the backend (`readyBackend`) only once a look
+found a field that may get a suggestion: asking keeps the model in memory and loads it again after an idle unload, which
+typing in a blocked app or a password field must not do.
+
+**Slow apps.** A read holds the main thread, and the event tap runs there too: a key pressed during a read reaches the app
+after it. One Accessibility call may take 50 ms at most, but a read makes several. After two reads in a row over 60 ms
+(`Timing.slowRead`), a new request reads the field only once the user stops for 300 ms (`Timing.slowSettle`). A suggestion
+the user types along with goes away then, since the grey text cannot follow the caret without a read for every key; the
+pause brings a new one. After an accept the rest follows as fast as anywhere. One quick read, a click or another app ends
+that. There are no early looks after a read over 20 ms.
+
+`InferenceBenchmarkTests` measures the model on its own. Debug builds score words much slower, so measure in Release:
+
+```bash
+xcodebuild -project Tabbit.xcodeproj -scheme Tabbit -derivedDataPath build/DerivedData-bench -configuration Release \
+  -destination 'platform=macOS,arch=arm64' ENABLE_TESTABILITY=YES ENABLE_HARDENED_RUNTIME=NO \
+  -only-testing:TabbitTests/InferenceBenchmarkTests test
+```
+
+The two settings are only for that command (tests need the app's internals, and a locally signed app with the hardened
+runtime does not load llama.cpp): the Release build that ships is made without them. The session replays of
+`SuggestionQualityEvalTests` print the engine's own times for a whole typed text (`[timing]` lines). Their pretend app
+answers at once; `TABBIT_QUALITY_EVAL_APP_DELAYS=1` makes it as slow as real ones, and
+`TABBIT_QUALITY_EVAL_EARLY_LOOKS=0` leaves out the head start, to compare.
 
 ## Copied text
 
@@ -256,6 +304,35 @@ thread and for at most 100 ms, and is not kept, stored, logged or put in the che
   when no alert can follow (`.alwaysAllow`, or `.default` once Tabbit asked for text since it started). macOS's first
   alert is brought up by turning the switch on, or right after the first copy if there was no text then; after it
   (`.ask`, `.alwaysDeny`) nothing is read and the row points to System Settings › Privacy & Security › Paste from Other Apps.
+
+## The model's memory
+
+llama.cpp keeps what it has read (the KV cache, 4,096 tokens), so a keystroke only costs the new tokens. A rewrite or
+translation used to push the typed text out, and the next suggestion read it all again. Now each has its own llama.cpp
+sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
+
+- Both sequences share all cells (`kv_unified`), so this needs no extra memory. Without that flag llama.cpp would split
+  the 4,096 tokens between them.
+- A rewrite sits behind the suggestion prompt, and the next suggestion removes it. So the suggestion prompt is always in
+  one piece at the start of the cache, and its words are the same as with one sequence.
+- Room for the rewrite and everything it may generate is made before it is read. If that does not fit next to the
+  suggestion prompt (selections from roughly 4,000 characters), the suggestion prompt goes, as it always did.
+- Do not let two long prompts take turns in this cache. Gemma's sliding-window layers look back only 512 tokens, and
+  llama.cpp can drop the start of the prompt that is waiting (`find_slot` counts the older cells as free), even with the
+  full-size cache. Going on from such a prompt gives wrong words without an error. Keeping the prompts of two fields
+  was tried and dropped for this: it was wrong at first, and with the check below it was no faster.
+  `LlamaSession` asks `llama_memory_seq_pos_min` before it reuses a prompt and reads it again if its start is gone.
+- For models with both sequences the context is made with `LLAMA_KV_ROWS_DISABLE` set. Otherwise llama.cpp gives the
+  attention lists of cells, which rounds differently (b13171, Gemma 4 E2B: other scores in 115 of 450 suggestions, no
+  other words) and was about 1 ms slower per suggestion; memory showed no clear difference. The variable is removed right
+  after, because llama.cpp also uses the lists for a few models with one sequence (architecture `qwen4exp`).
+- Recurrent and hybrid models cannot share or cut their state: they get one sequence for everything, as before 0.6.1.
+  They can go on from it, so typing on after an accepted suggestion only reads the new text. Never ask for their first
+  position: they keep only the newest state, so it is not 0 although nothing is lost.
+
+`InferencePromptMemoryTests` checks the bookkeeping, a tiny recurrent model it writes itself, and with the real model
+that suggestions (also from prompts of more than 600 tokens) are the same as if nothing had been rewritten, down to the
+scores, in several orders.
 
 ## Rules
 

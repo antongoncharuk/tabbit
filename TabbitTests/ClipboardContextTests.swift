@@ -328,6 +328,22 @@ final class ClipboardContextTests: XCTestCase {
         await expect("a line from Notes", from: clipboard)
     }
 
+    /// The engine's early look and its usual one ask at the same time; the second one must not go without the copy.
+    @MainActor
+    func testTwoLooksAtOnceBothGetTheCopy() async {
+        let board = makePasteboard()
+        defer { board.releaseGlobally() }
+        let clipboard = ClipboardContext(pasteboard: board)
+        write("the meeting is on Friday", to: board)
+        await expect("the meeting is on Friday", from: clipboard)
+        for _ in 0..<20 {
+            async let early = clipboard.excerpt()
+            async let usual = clipboard.excerpt()
+            let both = await [early, usual]
+            XCTAssertEqual(both, Array(repeating: Self.label + "the meeting is on Friday", count: 2))
+        }
+    }
+
     // MARK: macOS asking
 
     func testTabbitOnlyReadsWhenMacOSWillNotAsk() throws {

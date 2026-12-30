@@ -23,6 +23,41 @@ final class EngineLanguageTests: XCTestCase {
         XCTAssertFalse(h.focus.before.contains("ß"))
     }
 
+    /// The model is not told about Swiss spelling, so a ß can come at any place: here in the word being typed, on its own
+    /// between two pieces, and as a capital.
+    func testNoEszettShowsWhereverItArrives() async {
+        let h = EngineHarness(replies: [["ß", "e", " ist gro", "ß", " und HEI", "ẞ"]])
+        h.preferences.swissSpelling = true
+        h.focus.before = LanguageSamples.german + " Unsere Str"
+        h.type("a")
+
+        await h.waitUntil("the stream finished") { h.presenter.events.last == .update("sse ist gross und HEISS") }
+        let shown = h.presenter.events.compactMap { event -> String? in
+            switch event {
+            case .show(let text), .update(let text): return text
+            default: return nil
+            }
+        }
+        XCTAssertEqual(shown.filter { $0.contains("ß") || $0.contains("ẞ") }, [])
+    }
+
+    /// Typing "ss" goes on through a suggestion the model wrote with ß, also while the rest still comes in.
+    func testTypingAlongASuggestionWrittenWithEszett() async {
+        let h = EngineHarness(replies: [[" der Straß", "e", " ist", " groß"]])
+        h.preferences.swissSpelling = true
+        h.focus.before = german
+        h.backend.delayBeforeEachPiece = .milliseconds(80)
+        h.type("n")
+        await h.waitUntil("the start shows") { h.presenter.events == [.show(" der Strass")] }
+
+        h.type(" der Stras")
+        await h.waitUntil("the rest came in") { h.presenter.events.last == .update("se ist gross") }
+        h.type("se ist gros")
+        await h.waitUntil("one letter is left") { h.presenter.events.last == .update("s") }
+        XCTAssertEqual(h.backend.requests.count, 1, "typing along never asks the model again")
+        XCTAssertFalse(h.presenter.events.contains(.hide))
+    }
+
     func testWithoutSwissSpellingTheEszettStays() async {
         let h = EngineHarness(replies: [[" der Straße"]])
         h.preferences.swissSpelling = false

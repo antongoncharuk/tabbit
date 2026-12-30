@@ -215,7 +215,7 @@ enum ProviderKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct CompletionRequest {
+struct CompletionRequest: Equatable {
     /// Text before the caret.
     var prefix: String
     /// Text after the caret (for mid-line suggestions).

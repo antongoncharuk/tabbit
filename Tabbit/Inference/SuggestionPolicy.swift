@@ -937,7 +937,7 @@ struct SuggestionGuard {
     /// After these the writer may well write their own name.
     private static let ownNameLeads: Set<String> = ["is", "am", "i'm", "im", "bin", "suis", "sono", "soy"]
     /// Sign-offs followed by a comma ("Thanks, Alex").
-    private static let signOffs: Set<String> = [
+    static let signOffs: Set<String> = [
         "thanks", "regards", "best", "cheers", "greetings", "wishes", "sincerely", "love", "yours", "faithfully",
         "truly", "grüsse", "grüße", "gruss", "gruß", "dank", "merci", "cordialement", "salutations", "bises", "saluti",
         "grazie", "saludos", "gracias", "ciao",
