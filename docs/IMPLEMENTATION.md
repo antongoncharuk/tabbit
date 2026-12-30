@@ -232,7 +232,7 @@ sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
 - Room for the rewrite and everything it may generate is made before it is read. If that does not fit next to the
   suggestion prompt (selections from roughly 4,000 characters), the suggestion prompt goes, as it always did.
 - Do not let two long prompts take turns in this cache. Gemma's sliding-window layers look back only 512 tokens, and
-  llama.cpp can drop the start of the prompt that is waiting (it seems to count older cells as free), even with the
+  llama.cpp can drop the start of the prompt that is waiting (`find_slot` counts the older cells as free), even with the
   full-size cache. Going on from such a prompt gives wrong words without an error. Keeping the prompts of two fields
   was tried and dropped for this: it was wrong at first, and with the check below it was no faster.
   `LlamaSession` asks `llama_memory_seq_pos_min` before it reuses a prompt and reads it again if its start is gone.
@@ -244,8 +244,9 @@ sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
   They can go on from it, so typing on after an accepted suggestion only reads the new text. Never ask for their first
   position: they keep only the newest state, so it is not 0 although nothing is lost.
 
-`InferencePromptMemoryTests` checks the bookkeeping, and with the real model that the words are the same as with a
-memory for one prompt, in several orders.
+`InferencePromptMemoryTests` checks the bookkeeping, a tiny recurrent model it writes itself, and with the real model
+that suggestions (also from prompts of more than 600 tokens) are the same as if nothing had been rewritten, down to the
+scores, in several orders.
 
 ## Rules
 

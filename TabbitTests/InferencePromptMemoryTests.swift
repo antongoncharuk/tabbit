@@ -202,9 +202,28 @@ final class InferencePromptMemoryTests: XCTestCase {
         """
     private static let selection = "hey team, sorry but i cant make it to the meeting tomorow, my train got cancelled. can we move it to the afternoon?"
 
-    private func request(_ text: String, _ count: Int, app: String) -> CompletionRequest {
-        CompletionRequest(prefix: String(text.prefix(count)), suffix: "", context: "Window: \(app)\nVisible text:\nPlease send me the numbers before the call on Friday.",
-                          vocabulary: ["Priya", "Porto"], maxWords: 6, appName: app, writerName: "")
+    /// What a full screen adds: together with a long text, more than the 512 tokens a sliding window looks back.
+    private static let thread = """
+        Marta: The printer called. The recycled paper takes a full day longer to dry on every run.
+        Jonas: Then let us use it for the small jars only and keep the coated one for the large jars.
+        Marta: Good idea. I need the final text for the labels by Monday evening at the latest.
+        Priya: The storage hint should say between four and eight degrees, not just "keep cool".
+        Jonas: Has anybody heard from the harbour? The tracking page has said "in transit" since last week.
+        Marta: Their office opens at nine tomorrow. I can call them before the stand-up.
+        Priya: Please also ask about the second invoice. Accounting says the amount is off by 340 francs.
+        Jonas: That was the express fee. I have the confirmation in my mailbox and can forward it.
+        Marta: Perfect. The photographer comes on Thursday at two, we need six clean jars and the wooden tray.
+        Priya: I bring the tray and the linen cloth. Somebody has to pick up the flowers in the morning.
+        Jonas: I pass the shop anyway. White ones again, or something with more colour this time?
+        Marta: Yellow would fit the new label. And please keep the receipt, last time it went missing.
+        """
+
+    private func request(
+        _ text: String, _ count: Int, app: String, screen: String = "Please send me the numbers before the call on Friday.",
+        names: [String] = ["Priya", "Porto"]
+    ) -> CompletionRequest {
+        CompletionRequest(prefix: String(text.prefix(count)), suffix: "", context: "Window: \(app)\nVisible text:\n\(screen)",
+                          vocabulary: names, maxWords: 6, appName: app, writerName: "")
     }
 
     func testSuggestionAfterARewriteReadsOnlyWhatIsNew() async throws {
@@ -229,52 +248,86 @@ final class InferencePromptMemoryTests: XCTestCase {
         XCTAssertEqual(reloaded.text, afterCancel.text)
     }
 
-    /// The most likely words are the same as with a memory for one prompt, whatever was asked before. Works on
-    /// `LlamaSession`, because rewrites pick their words with a random seed.
+    /// Suggestions are the same as if nothing had ever been rewritten, to the last digit of every score, and rewrites
+    /// say the same as with a memory for one prompt, whatever was asked before. Works on `LlamaSession`, because
+    /// rewrites pick their words with a random seed.
     func testSameTextAsWithOnePromptInEveryOrder() throws {
         let url = try Self.modelURL()
         struct Step {
             var text: String
             var use: PromptMemory.Use
         }
+        struct Result: Equatable {
+            var words: [llama_token] = []
+            var scores: [TokenScore] = []
+            var promptTokens: Int
+            var reused: Int
+        }
         let builder = PromptBuilder()
         var steps: [Step] = []
+        func suggest(_ request: CompletionRequest) { steps.append(Step(text: builder.completionPrompt(for: request).text, use: .suggestion)) }
         for count in stride(from: 40, through: 760, by: 90) {
-            steps.append(Step(text: builder.completionPrompt(for: request(Self.mail, count, app: "Mail")).text, use: .suggestion))
-            steps.append(Step(text: builder.completionPrompt(for: request(Self.notes, count, app: "Notes")).text, use: .suggestion))
+            suggest(request(Self.mail, count, app: "Mail"))
+            suggest(request(Self.notes, count, app: "Notes"))
+        }
+        // Longer than the 512 tokens Gemma's sliding window looks back: only a prompt this long can lose its start.
+        let names = ["Priya", "Porto", "Marta", "Jonas", "Lindqvist", "Okonkwo", "Winterthur", "Rapperswil", "Freya", "Tomasz", "Bergamo",
+                     "Nakamura", "Oerlikon", "Siobhan", "Kowalczyk", "Aarau", "Delphine", "Vasquez", "Schaffhausen", "Ingrid"]
+        for count in stride(from: 1410, through: 1500, by: 30) {
+            suggest(request(Self.mail + "\n\n" + Self.notes, count, app: "Mail", screen: Self.thread, names: names))
+            suggest(request(Self.notes + "\n\n" + Self.mail, count, app: "Notes", screen: Self.thread, names: names))
         }
         for (index, text) in [Self.selection, Self.mail, Self.notes + "\n" + Self.mail + "\n" + Self.notes].enumerated() {
             for instruction in [RewriteInstruction(tone: .professional, custom: nil)!, RewriteInstruction(translation: .german, custom: nil)] {
                 steps.insert(Step(text: RewritePrompts.system(for: instruction, writerName: "") + "\n\n" + RewritePrompts.user(text: text, instruction: instruction),
-                                  use: .rewrite), at: 3 + index * 5)
+                                  use: .rewrite), at: 3 + index * 11)
             }
         }
         let count = steps.count
         // One after the other, backwards, and jumping, twice each.
-        XCTAssertEqual(count, 24)
+        XCTAssertEqual(count, 32)
         let orders = [Array(0..<count), Array((0..<count).reversed()), (0..<count).map { $0 * 7 % count }]
         XCTAssertEqual(Set(orders[2]).count, count, "the jumps reach every step")
+        let order = (orders + orders).flatMap { $0 }
 
-        func texts(keepsBothPrompts: Bool) throws -> [[llama_token]] {
+        func results(keepsBothPrompts: Bool, _ uses: Set<PromptMemory.Use>) throws -> [PromptMemory.Use: [Result]] {
             let session = try LlamaSession(modelURL: url, keepsBothPrompts: keepsBothPrompts)
-            return try (orders + orders).flatMap { $0 }.map { index in
-                let tokens = try session.tokenize(steps[index].text, addSpecial: true, parseSpecial: false)
-                try session.evaluate(tokens, for: steps[index].use, reserving: 400, isCancelled: { false })
-                var words: [llama_token] = []
+            XCTAssertNil(getenv("LLAMA_KV_ROWS_DISABLE"), "gone again once the model is loaded")
+            var results: [PromptMemory.Use: [Result]] = [:]
+            for step in order.map({ steps[$0] }) where uses.contains(step.use) {
+                let tokens = try session.tokenize(step.text, addSpecial: true, parseSpecial: false)
+                let reused = try session.evaluate(tokens, for: step.use, reserving: 400, isCancelled: { false })
+                var result = Result(promptTokens: tokens.count, reused: reused)
                 // Long enough for a rewrite to take up room in the cache.
-                for _ in 0..<(steps[index].use == .rewrite ? 60 : 12) {
-                    let next = try XCTUnwrap(session.nextToken(constraint: nil)).token
-                    words.append(next)
-                    try session.append(next)
+                for _ in 0..<(step.use == .rewrite ? 60 : 12) {
+                    let next = try XCTUnwrap(session.nextToken(constraint: nil))
+                    result.words.append(next.token)
+                    result.scores.append(next.score)
+                    try session.append(next.token)
                 }
-                return words
+                results[step.use, default: []].append(result)
             }
+            return results
         }
 
-        let expected = try texts(keepsBothPrompts: false)
-        let found = try texts(keepsBothPrompts: true)
-        let different = zip(expected, found).filter { $0 != $1 }.count
-        XCTAssertEqual(different, 0, "of \(expected.count) texts")
+        let found = try results(keepsBothPrompts: true, [.suggestion, .rewrite])
+        let suggestions = try XCTUnwrap(found[.suggestion]), rewrites = try XCTUnwrap(found[.rewrite])
+        let neverRewritten = try XCTUnwrap(results(keepsBothPrompts: false, [.suggestion])[.suggestion])
+        XCTAssertEqual(suggestions.count, neverRewritten.count)
+        let different = zip(suggestions, neverRewritten).filter { $0 != $1 }
+        let otherWords = different.filter { $0.words != $1.words }
+        XCTAssertEqual(different.count, 0, """
+            of \(suggestions.count) suggestions; \(otherWords.count) have other words, \
+            \(otherWords.filter { $0.0.promptTokens > 512 }.count) of them after more than 512 tokens
+            """)
+
+        let oneAtATime = try XCTUnwrap(results(keepsBothPrompts: false, [.suggestion, .rewrite])[.rewrite])
+        XCTAssertEqual(rewrites.count, oneAtATime.count)
+        XCTAssertEqual(zip(rewrites, oneAtATime).filter { $0.words != $1.words }.count, 0, "of \(rewrites.count) rewrites")
+
+        let long = suggestions.filter { $0.promptTokens > 600 }
+        XCTAssertGreaterThanOrEqual(long.count, 8 * 6, "all the long texts, in every order; the longest prompt has \(suggestions.map(\.promptTokens).max() ?? 0) tokens")
+        XCTAssertGreaterThan(long.filter { $0.reused > 600 }.count, 0, "and some of them went on from what was there")
     }
 
     func testTheLongestRewriteFitsAndSuggestionsGoOn() async throws {
