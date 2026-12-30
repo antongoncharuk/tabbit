@@ -140,7 +140,6 @@ final class OverlayController: SuggestionPresenting {
         let source = field.caretSource
         let metrics = OverlayMetrics(fontSize: field.fontSize,
                                      caretHeight: Self.lineHeight(anchor: anchor, source: source, fontSize: field.fontSize))
-        let font = metrics.font
         let scheme = sampler.cachedScheme(for: field, systemIsDark: OverlayScheme.systemIsDark) ?? .system
 
         // Keep the style while the overlay stays up in the same field: some apps miss the exact caret for one
@@ -185,7 +184,8 @@ final class OverlayController: SuggestionPresenting {
             let badgeFrame = OverlayLayout.badgeFrame(
                 caret: anchor,
                 field: fieldFrame,
-                lineWidthBeforeCaret: TextMeasurer.width(of: Self.currentLine(before: field.textBeforeCaret), font: font),
+                lineWidthBeforeCaret: TextMeasurer.width(of: Self.currentLine(before: field.textBeforeCaret),
+                                                         font: TextMeasurer.font(name: field.fontName, size: metrics.fontSize)),
                 screen: screen,
                 metrics: metrics
             )
@@ -286,7 +286,8 @@ final class OverlayController: SuggestionPresenting {
             source: field.caretSource,
             field: fieldFrame,
             screen: screen,
-            alignedWidth: TextMeasurer.width(of: alignedText, font: fieldMetrics.font),
+            alignedWidth: TextMeasurer.width(of: alignedText,
+                                             font: TextMeasurer.font(name: field.fontName, size: fieldMetrics.fontSize)),
             textWidth: wrapped?.width ?? TextMeasurer.width(of: typedPrefix + plainText(of: pillLine), font: metrics.font),
             lineCount: wrapped?.lineCount ?? 1,
             metrics: metrics
