@@ -438,6 +438,12 @@ final class CompletionEngine {
             endSession()
             expectedTail = typed
             scheduleChainedRequest(after: active)
+        } else if answersSlowly {
+            // The text cannot follow the caret without a read for every key. It goes, rather than stay at the old place,
+            // and a new request brings one back once the user stops.
+            endSession()
+            expectedTail = typed
+            scheduleRequest()
         } else {
             self.active?.isFieldStale = true
             scheduleRefresh()
@@ -702,7 +708,7 @@ final class CompletionEngine {
     }
 
     private func refreshActiveSuggestion() async {
-        guard await pause(settle) else { return }
+        guard await pause(timing.settle) else { return }
         for attempt in 0...timing.resyncAttempts {
             guard let current = active else { return }
             if let field = timed(focus.snapshot), field.pid == current.field.pid,
@@ -767,7 +773,7 @@ final class CompletionEngine {
     }
 
     private func runRequest(generation: Int, extraDelay: Duration = .zero) async {
-        let settle = settle
+        let settle = answersSlowly ? max(timing.settle, timing.slowSettle) : timing.settle
         let settleStart = ContinuousClock.now + .milliseconds(max(0, preferences.triggerDelayMs)) + extraDelay
         for early in timing.earlyLooks where early < settle && mayLookEarly {
             guard await pause(until: settleStart + early), isCurrent(generation) else { return }
@@ -969,8 +975,8 @@ final class CompletionEngine {
         return read()
     }
 
-    /// How long to wait for the app to apply a key: longer where reads are slow, so they do not hold up the next keys.
-    private var settle: Duration { slowReads >= 2 ? max(timing.settle, timing.slowSettle) : timing.settle }
+    /// Reads are so slow in this app that they hold up the next keys: none while the user types on (`Timing.slowRead`).
+    private var answersSlowly: Bool { slowReads >= 2 }
 
     /// The field does not show the last keystroke yet: the typed text, or the line break of a Return after a sign-off
     /// in mail, where the name is offered on the new line (Chromium web mail may apply it a little later). Other line

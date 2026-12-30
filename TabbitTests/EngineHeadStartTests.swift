@@ -277,6 +277,44 @@ final class EngineHeadStartTests: XCTestCase {
         XCTAssertGreaterThan(h.focus.snapshotCount, reads)
     }
 
+    /// Reads of 40 ms, and a wait for the user to stop typing that is long enough to tell apart from the usual one.
+    private func slowApp(_ replies: [[String]], slowSettle: Duration) async -> EngineHarness {
+        var timing = CompletionEngine.Timing()
+        timing.settle = .milliseconds(10)
+        timing.earlyLooks = []
+        timing.slowRead = 20
+        timing.slowSettle = slowSettle
+        let h = EngineHarness(replies: replies, timing: timing)
+        h.focus.readTime = 40
+        h.type("My na")
+        await h.waitUntil("the suggestion shows") { h.stats.shownWords.count == 1 }
+        XCTAssertEqual(h.focus.snapshotCount, 2, "both reads were slow")
+        return h
+    }
+
+    func testInASlowAppNoOldTextStaysWhileTypingAlong() async {
+        let h = await slowApp([["me", " is", " Alex."], [" is", " Alex."]], slowSettle: .milliseconds(250))
+        for letter in ["m", "e"] {
+            h.type(letter)
+            XCTAssertFalse(h.presenter.isVisible, "the grey text no longer fits the field")
+            try? await Task.sleep(for: .milliseconds(100))
+            XCTAssertFalse(h.presenter.isVisible)
+            XCTAssertEqual(h.focus.snapshotCount, 2, "no read while the user types on")
+        }
+        await h.waitUntil("it is back once the user stops") { h.presenter.isVisible }
+        XCTAssertEqual(h.backend.requests.map(\.prefix), ["My na", "My name"])
+        await h.waitUntil("all of it") { h.presenter.events.last == .update(" is Alex.") }
+        XCTAssertEqual(h.press(EngineHarness.tab), .swallow)
+        await h.waitUntil("the word is in") { h.focus.before == "My name is" }
+    }
+
+    func testInASlowAppTheRestFollowsAnAcceptAtOnce() async {
+        let h = await slowApp([["me", " is", " Alex."]], slowSettle: .seconds(5))
+        XCTAssertEqual(h.press(EngineHarness.tab), .swallow)
+        await h.waitUntil("the rest follows the caret") { h.presenter.events.last == .update(" is Alex.") }
+        XCTAssertEqual(h.backend.requests.count, 1)
+    }
+
     func testAClickForgetsThatTheAppWasSlow() async {
         var timing = CompletionEngine.Timing()
         timing.settle = .milliseconds(10)
