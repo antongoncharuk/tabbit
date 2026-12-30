@@ -166,8 +166,12 @@ final class InputCaretRecoveryTests: XCTestCase {
     func testARequestTheAppWasTooBusyForIsRepeated() {
         var requests = WebAccessibilityRequests()
         requests.didAsk(7, isLost: true, now: 100)
-        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 101))
-        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 105))
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: true, now: 100.4))
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 100.5), "a starting browser takes none")
+        XCTAssertFalse(requests.shouldAsk(7, family: .electron, isMissing: true, now: 101), "it may have taken it late")
+        requests.didAsk(7, isLost: true, now: 100.5)
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 101.4), "twice as long")
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 101.5))
         requests.didAsk(7, isLost: false, now: 105)
         XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 1000))
 

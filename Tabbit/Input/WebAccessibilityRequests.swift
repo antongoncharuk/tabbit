@@ -12,6 +12,9 @@ import Foundation
 struct WebAccessibilityRequests {
     static let firstGap: TimeInterval = 5
     static let longestGap: TimeInterval = 300
+    /// The first gap after a lost request, doubled each time up to the normal gap: a browser that is still starting takes
+    /// none at all.
+    static let lostGap: TimeInterval = 0.5
 
     struct Request: Equatable {
         /// Seconds on a monotonic clock (`ProcessInfo.systemUptime`).
@@ -30,7 +33,10 @@ struct WebAccessibilityRequests {
     /// - Parameter isMissing: The app shows that its text geometry is switched off.
     func shouldAsk(_ pid: pid_t, family: AppFamily, isMissing: Bool, now: TimeInterval) -> Bool {
         guard let request = requests[pid] else { return true }
-        return (isMissing || (request.isLost && family == .chromiumBrowser)) && now >= request.askedAt + request.gap
+        if request.isLost, family == .chromiumBrowser {
+            return now >= request.askedAt + min(Self.lostGap * pow(2, Double(request.count - 1)), request.gap)
+        }
+        return isMissing && now >= request.askedAt + request.gap
     }
 
     mutating func didAsk(_ pid: pid_t, isLost: Bool, now: TimeInterval) {
