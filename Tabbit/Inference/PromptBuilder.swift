@@ -11,9 +11,10 @@ struct PromptBuilder {
     /// The visible window moves in steps of this many characters, so it stays put while the user types.
     var windowStride = 256
     /// Screen context is kept short: a small model copies what it reads, and every line it does not need is one
-    /// more thing to drift towards. The lines nearest the field are kept.
-    var maxContextCharacters = 600
-    var maxContextLines = 12
+    /// more thing to drift towards. The lines nearest the field are kept. On long mails, chats and forum pages 1,200
+    /// characters gave more right words than 600, and 1,800 no more than that (quality evaluation, `scr-` replays).
+    var maxContextCharacters = 1200
+    var maxContextLines = 24
     var maxSuffixCharacters = 160
     /// The newest learned terms always named; terms that appear in the context are named as well, up to
     /// `maxVocabularyTerms` in all.

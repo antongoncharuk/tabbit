@@ -5,10 +5,11 @@ import Foundation
 /// Feed it text as it arrives (with the token's score, when the backend has one). It releases whole words only, once
 /// the next word has started or the model has stopped, so a half-generated word ("Th") is never shown. Each finished
 /// word is checked in turn and the suggestion ends before the first one that fails:
-/// - structure: a line break, the word limit, 48 characters, the start of the text after the caret; a sentence end
-///   (". ", "! ", "? ") ends it after that word;
+/// - structure: a line break, the word limit, 48 characters (more for a longer suggestion length), the start of the
+///   text after the caret; a sentence end (". ", "! ", "? ") ends it after that word;
 /// - confidence (`SuggestionPolicy`, scored backends only): the first word has to be likely enough for where the
-///   caret is, later words have to stay likely; a sure word whose own punctuation is unsure is shown without it;
+///   caret is, later words have to stay likely (for a longer suggestion length: on average, and it ends on the last
+///   word where they do); a sure word whose own punctuation is unsure is shown without it;
 /// - content (`SuggestionGuard`): placeholders, made-up numbers and names, emoji, loops, copied context.
 /// A suggestion that was cut (not finished by the model) does not end on "the", "for", "und", … (the end of the word
 /// being typed is never such a word), and a suggestion with no letter or digit in it is no suggestion. A word whose
@@ -64,6 +65,8 @@ struct ContinuationFilter {
     private var tokens: [Token] = []
     /// Words that passed every check, in order.
     private var kept: [Word] = []
+    /// How many of `kept` may be shown: up to the last word the whole phrase is sure enough at (`isSurePhrase`).
+    private var sureCount = 0
     /// The letters of the word still coming in, when only its punctuation is left to come ("eration" + "."): they
     /// may be shown before the next token arrives.
     private var provisional: Word?
@@ -91,9 +94,9 @@ struct ContinuationFilter {
         let position = CaretPosition.classify(prefix: request.prefix, suffix: request.suffix)
         let policy = SuggestionPolicy(thresholds: thresholds, position: position, scored: scored, userCap: request.maxWords)
         self.policy = policy
-        suggestionGuard = thresholds.guards.isEmpty ? nil : SuggestionGuard(request: request, rules: thresholds.guards)
+        suggestionGuard = thresholds.guards.isEmpty ? nil : SuggestionGuard(request: request, rules: thresholds.guards, copiedWords: policy.thresholds.maxCopiedWords)
         wordCap = policy.wordCap
-        maxCharacters = thresholds.maxCharacters
+        maxCharacters = policy.thresholds.maxCharacters
         trimsDanglingWords = thresholds.trimDanglingWords
         danglingWords = SuggestionPolicy.danglingWords(for: request.language)
         relaxingWords = SuggestionPolicy.relaxingWords(for: request.language)
@@ -170,6 +173,7 @@ struct ContinuationFilter {
             // A sure word followed by unsure punctuation ("eration" 1.00, "." 0.48) is shown without it, and the
             // suggestion ends there.
             var endsBeforePunctuation = false
+            var isSure = true
             if let policy, policy.scored {
                 let evidence = self.evidence(for: index, words: words, wordOfCharacter: wordOfCharacter)
                 if !policy.allows(evidence) {
@@ -179,6 +183,7 @@ struct ContinuationFilter {
                     word.end = punctuation
                     endsBeforePunctuation = true
                 }
+                isSure = policy.isSurePhrase(evidence)
             }
             if let suggestionGuard {
                 var texts = words[...index].map { String(received[$0.start..<$0.end]) }
@@ -194,9 +199,11 @@ struct ContinuationFilter {
             }
 
             kept.append(word)
+            if isSure { sureCount = kept.count }
             if endsBeforePunctuation { return .confidence }
             if CaretPosition.sentenceEnders.contains(received[word.end - 1]) { return .sentenceEnd }
             if kept.count >= wordCap { return .wordCap }
+            if let policy, kept.count - sureCount >= policy.thresholds.maxHeldWords { return .confidence }
             index += 1
         }
         return newline != nil ? .newline : nil
@@ -211,12 +218,16 @@ struct ContinuationFilter {
     /// `endingAt`: leave out the word's tokens that start at or after this position (its trailing punctuation).
     private func evidence(for index: Int, words: [Word], wordOfCharacter: [Int], endingAt end: Int? = nil) -> SuggestionPolicy.WordEvidence {
         var score: Float = 1, minimum: Float = 1, running: Float = 1
+        var tokenCount = 0
         var margin: Float?
         var allowedMass: Float?
         for token in tokens {
             if let end, token.start >= end { break }
             let (first, last) = attribution(of: token, words: words, wordOfCharacter: wordOfCharacter)
-            if first <= index { running *= token.score.p }
+            if first <= index {
+                running *= token.score.p
+                tokenCount += 1
+            }
             guard first <= index, index <= last else { continue }
             score *= token.score.p
             minimum = min(minimum, token.score.p)
@@ -227,7 +238,7 @@ struct ContinuationFilter {
         let followsClauseMark = index > 0 && CaretPosition.clauseMarks.contains(received[words[index - 1].end - 1])
         return SuggestionPolicy.WordEvidence(
             index: index, score: score, minimumToken: minimum, firstTokenMargin: margin, runningProduct: running,
-            minimumAllowedMass: allowedMass, startsNewWord: received.first?.isWhitespace ?? false,
+            tokenCount: tokenCount, minimumAllowedMass: allowedMass, startsNewWord: received.first?.isWhitespace ?? false,
             followsClauseMark: followsClauseMark,
             followsDanglingWord: index == 1 && trimsDanglingWords && isListed(words[0], index: 0, in: relaxingWords)
         )
@@ -257,9 +268,8 @@ struct ContinuationFilter {
             return nil
         }
         if index == 0, policy.position.openingWord, !continuesTypedWord { return nil }
-        guard policy.allows(evidence(for: index, words: words, wordOfCharacter: wordOfCharacter, endingAt: punctuation)) else {
-            return nil
-        }
+        let evidence = self.evidence(for: index, words: words, wordOfCharacter: wordOfCharacter, endingAt: punctuation)
+        guard policy.allows(evidence), policy.isSurePhrase(evidence) else { return nil }
         let shown = Word(start: word.start, end: punctuation)
         if let suggestionGuard {
             var texts = words[...index].map { String(received[$0.start..<$0.end]) }
@@ -289,7 +299,7 @@ struct ContinuationFilter {
 
     /// While streaming: up to the last kept word that the suggestion could end on.
     private func releasableEnd() -> Int {
-        let kept = self.kept + (provisional.map { [$0] } ?? [])
+        let kept = provisional.map { self.kept + [$0] } ?? Array(self.kept.prefix(sureCount))
         var count = kept.count
         if trimsDanglingWords {
             while count > 0, isDangling(kept[count - 1], index: count - 1) { count -= 1 }
@@ -304,8 +314,8 @@ struct ContinuationFilter {
     }
 
     private func finalEnd(trimming: Bool) -> Int {
-        var count = kept.count
-        if trimming, trimsDanglingWords {
+        var count = min(kept.count, sureCount)
+        if trimming || count < kept.count, trimsDanglingWords {
             while count > 0, isDangling(kept[count - 1], index: count - 1) { count -= 1 }
         }
         guard count > 0 else { return 0 }

@@ -15,8 +15,8 @@ final class ContextAssemblerTests: XCTestCase {
             Window: Re: Friday launch
             Page: mail.example.com
             Visible text:
-            Can you send the deck?
             Unsubscribe
+            Can you send the deck?
             """)
     }
 
@@ -44,9 +44,20 @@ final class ContextAssemblerTests: XCTestCase {
 
         let unwrapped = try XCTUnwrap(context)
         XCTAssertLessThanOrEqual(unwrapped.count, ContextAssembler.characterLimit)
-        XCTAssertTrue(unwrapped.contains("Earlier message 200 in the thread\nFooter"))
+        XCTAssertTrue(unwrapped.hasSuffix("Earlier message 200 in the thread"))
+        XCTAssertTrue(unwrapped.contains("Footer\n"))
         XCTAssertFalse(unwrapped.contains("Earlier message 1 in"))
         XCTAssertTrue(unwrapped.hasPrefix("App: Slack\nWindow: general\nVisible text:\n"))
+    }
+
+    func testTheMessageBeingAnsweredReachesThePromptPastALongFooter() throws {
+        let context = try XCTUnwrap(ContextAssembler.assemble(
+            appName: "Safari", windowTitle: "Re: Workshop", pageHost: "mail.example.com",
+            visibleText: VisibleText(above: ["Could you bring the printed handouts to the workshop?"],
+                                     below: (1...14).map { "Footer link \($0)" })
+        ))
+        let lines = PromptBuilder().contextLines(context, appName: "Safari", typed: "")
+        XCTAssertEqual(lines.last, "Could you bring the printed handouts to the workshop?")
     }
 
     func testFittingGivesTheTextBelowAtMostAQuarter() {

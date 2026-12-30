@@ -77,10 +77,13 @@ struct OverlayMetrics: Equatable {
     /// needs 2 x radius 6 + offset 3 = 15 pt.
     var bubbleShadowMargin: CGFloat { 16 }
 
+    /// Corners of a pill with more than one line; a pill with one line is a capsule.
+    var wrappedBubbleCornerRadius: CGFloat { 11 }
+
     /// Size of the pill for text of `textWidth`.
-    func bubbleSize(textWidth: CGFloat) -> CGSize {
+    func bubbleSize(textWidth: CGFloat, lineCount: Int = 1) -> CGSize {
         CGSize(width: lineWidth(textWidth: textWidth) + 2 * bubbleHorizontalPadding,
-               height: rowHeight + 2 * bubbleVerticalPadding)
+               height: rowHeight + CGFloat(max(lineCount, 1) - 1) * textLineHeight + 2 * bubbleVerticalPadding)
     }
 
     /// Narrowest truncated inline text worth showing before switching to the bubble.

@@ -53,6 +53,25 @@ final class InferenceCaretPositionTests: XCTestCase {
         XCTAssertEqual(word.firstWordThreshold(startsNewWord: false), defaults.midWord)
         XCTAssertEqual(word.firstWordThreshold(startsNewWord: true), defaults.afterWord)
     }
+
+    func testLaterWordLimitsLoosenWithTheSuggestionLength() {
+        func thresholds(_ length: Int, midLine: Bool = false) -> SuggestionPolicy.Thresholds {
+            SuggestionPolicy(thresholds: .default, position: .init(kind: .afterSpace, midLine: midLine), scored: true, userCap: length).thresholds
+        }
+        for length in 1...4 { XCTAssertEqual(thresholds(length), .default, "length \(length)") }
+        for length in 1...10 { XCTAssertEqual(thresholds(length, midLine: true), .default, "mid-line, length \(length)") }
+        for length in 5...10 {
+            XCTAssertGreaterThan(thresholds(length).phraseMean, 0)
+            XCTAssertGreaterThan(thresholds(length).maxCopiedWords, thresholds(4).maxCopiedWords)
+            if length > 5 { XCTAssertLessThanOrEqual(thresholds(length).phraseMean, thresholds(length - 1).phraseMean) }
+            for kind in CaretPosition.Kind.allCases {
+                XCTAssertEqual(thresholds(length).showThreshold(kind), SuggestionPolicy.Thresholds.default.showThreshold(kind),
+                               "the first word's limit stays")
+            }
+        }
+        let permissive = SuggestionPolicy(thresholds: .permissive, position: .init(kind: .afterSpace, midLine: false), scored: true, userCap: 8)
+        XCTAssertEqual(permissive.thresholds, .permissive, "limits that are already lower stay")
+    }
 }
 
 final class InferenceSuggestionGuardTests: XCTestCase {

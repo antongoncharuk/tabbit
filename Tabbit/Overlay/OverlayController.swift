@@ -29,6 +29,10 @@ final class OverlayController: SuggestionPresenting {
         var field: FieldSnapshot
     }
 
+    /// The most words that are cut at the end of the line instead of moving to the pill, so the accept-all key does
+    /// not insert a long text the user could not read.
+    private static let mostClippedWords = 4
+
     private let sampler = FieldBackgroundSampler()
     private let suggestionStyle: @MainActor () -> SuggestionStyle
     private let animatesAppearance: Bool
@@ -199,14 +203,19 @@ final class OverlayController: SuggestionPresenting {
     ) -> OverlayPlacement? {
         // A correction is set apart from the word it fixes; a completion continues the word seamlessly.
         let contentAnchor = line.isTypo ? anchor.offsetBy(dx: metrics.chipGap, dy: 0) : anchor
+        let textWidth = TextMeasurer.width(of: Self.plainText(of: line), font: metrics.font)
         let placement = OverlayLayout.placement(
             caret: contentAnchor,
             field: fieldFrame,
             screen: screen,
-            textWidth: TextMeasurer.width(of: Self.plainText(of: line), font: metrics.font),
+            textWidth: textWidth,
             caretAtLineEnd: field.isCaretAtLineEnd,
             metrics: metrics
         )
+        // A sentence that would be cut on this line is shown whole in the pill, which wraps. A few words stay here:
+        // most of them can be read, and the pill would come and go near the end of every line.
+        if case .ghost(let text) = line, placement.textWidth < textWidth,
+           text.split(whereSeparator: \.isWhitespace).count > Self.mostClippedWords { return nil }
         return placement.style == .inline ? placement : nil
     }
 
@@ -225,12 +234,15 @@ final class OverlayController: SuggestionPresenting {
         let typedPrefix: String
         let pillLine: OverlayContent.Line
         let alignedText: String
+        var wrapped: SuggestionPill.Wrapped?
         switch (kind, line) {
         case (.completion, .ghost(let text)):
             typedPrefix = SuggestionPill.typedPrefix(before: field.textBeforeCaret)
             let completion = SuggestionPill.completionText(text, typedPrefix: typedPrefix)
-            pillLine = .ghost(SuggestionPill.fitted(completion, after: typedPrefix, font: metrics.font,
-                                                    maxWidth: OverlayLayout.bubbleMaxTextWidth(screen: screen, metrics: metrics)))
+            let fitted = SuggestionPill.wrapped(completion, after: typedPrefix, font: metrics.font,
+                                                maxWidth: OverlayLayout.bubbleMaxTextWidth(screen: screen, metrics: metrics))
+            wrapped = fitted
+            pillLine = .ghost(fitted.text)
             alignedText = typedPrefix
         case (.typo(let fix), .typo(let segments)):
             // The misspelling is right above the pill, in the text: the pill shows only the fix.
@@ -248,11 +260,13 @@ final class OverlayController: SuggestionPresenting {
             field: fieldFrame,
             screen: screen,
             alignedWidth: TextMeasurer.width(of: alignedText, font: fieldMetrics.font),
-            textWidth: TextMeasurer.width(of: typedPrefix + plainText(of: pillLine), font: metrics.font),
+            textWidth: wrapped?.width ?? TextMeasurer.width(of: typedPrefix + plainText(of: pillLine), font: metrics.font),
+            lineCount: wrapped?.lineCount ?? 1,
             metrics: metrics
         )
         let content = OverlayContent(line: pillLine, textWidth: placement.textWidth, metrics: metrics,
-                                     scheme: scheme, style: .bubble, typedPrefix: typedPrefix)
+                                     scheme: scheme, style: .bubble, typedPrefix: typedPrefix,
+                                     lineCount: wrapped?.lineCount ?? 1)
         return (content, placement)
     }
 

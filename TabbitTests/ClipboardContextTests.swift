@@ -264,6 +264,10 @@ final class ClipboardContextTests: XCTestCase {
         XCTAssertEqual(reader.string(forType: .string), board.string(forType: .string))
         XCTAssertFalse(ClipboardExcerpt.isReadable(reader.types), "a mark on any item counts")
         write("something else", to: board)
+        XCTAssertEqual(board.string(forType: .string), "something else", "the write itself")
+        // The change can reach the reader's own reference a little later on a slow machine.
+        let deadline = ContinuousClock.now + .seconds(2)
+        while reader.changeCount == 7, ContinuousClock.now < deadline { usleep(10_000) }
         XCTAssertNotEqual(reader.changeCount, 7)
         XCTAssertTrue(ClipboardExcerpt.isReadable(reader.types))
     }

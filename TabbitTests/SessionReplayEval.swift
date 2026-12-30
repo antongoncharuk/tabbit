@@ -24,7 +24,7 @@ import XCTest
 /// hold no typos the writer wants fixed; they are counted apart from the prediction numbers (`typoGhosts`,
 /// `wrongTypo`, `typoBlinks`) and their key-to-ghost times are left out of `latenciesMs`.
 ///
-/// Settings are the shipped defaults (typo fixes on, four words, no trigger delay, arrow accepts on), plus the
+/// Settings are the shipped defaults (typo fixes on, six words, no trigger delay, arrow accepts on), plus the
 /// writer's name, Swiss spelling and the fixture's small made-up vocabulary.
 @MainActor
 final class SessionReplay {
@@ -38,6 +38,8 @@ final class SessionReplay {
         var quiet: Duration = .milliseconds(50)
         /// Print every request (the action it followed, the end of its prefix, what the model said) after the run.
         var trace = false
+        /// The Suggestion length to type with; nil for the app's default.
+        var wordCap: Int?
     }
 
     enum Amount: String { case word, sentence, all }
@@ -88,6 +90,7 @@ final class SessionReplay {
         preferences.userName = options.writerName
         preferences.swissSpelling = options.swissSpelling
         preferences.learnedWords = options.vocabulary
+        if let wordCap = options.wordCap { preferences.suggestionLength = wordCap }
         focus = SessionFocus(replay: replay)
         inserter = SessionInserter(focus: focus)
         let visible = VisibleText(above: replay.above ?? [], below: replay.below ?? [])

@@ -67,7 +67,7 @@ final class UpdateAlertPlanTests: XCTestCase {
                        UpdateAlertPlan(showsInDock: true, bringsToFront: false))
     }
 
-    func testTheDailyCheckStaysGentle() {
+    func testTheScheduledCheckStaysGentle() {
         XCTAssertEqual(UpdateAlertPlan.make(handledBySparkle: true, userInitiated: false),
                        UpdateAlertPlan(showsInDock: false, bringsToFront: false))
     }

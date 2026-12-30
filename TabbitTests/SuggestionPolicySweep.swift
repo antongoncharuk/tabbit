@@ -22,8 +22,8 @@ enum PolicySweep {
 
     /// The original held-out replays, for shadow runs of replays the fixture no longer has.
     static let heldOutReplays: Set<String> = ["r-chat-3", "r-de-2", "r-email-2", "r-notes-1"]
-    /// The engine's default word limit (`Preferences.suggestionLength`).
-    nonisolated static let userCap = 4
+    /// The Suggestion length the settings are replayed at (`Preferences.suggestionLength`).
+    nonisolated static let userCap = ProcessInfo.processInfo.environment["TABBIT_QUALITY_SWEEP_LENGTH"].flatMap(Int.init) ?? 6
 
     // MARK: Inputs
 
@@ -148,6 +148,7 @@ enum PolicySweep {
             ("firstTokenMargin", \.firstTokenMargin, [0, 0.05, 0.1, 0.2]),
             ("clauseCrossing", \.clauseCrossing, [0.6, 0.75, 0.9]),
             ("allowedMass", \.allowedMass, [0, 0.0001]),
+            ("phraseMean", \.phraseMean, [0, 0.6, 0.65, 0.7, 0.75, 0.8]),
         ]
         let guardAxes: [(String, SuggestionGuard.Rules)] = [
             ("markup", .markup), ("emoji", .emoji), ("specifics", .specifics), ("unknownNames", .unknownNames),
@@ -227,7 +228,7 @@ enum PolicySweep {
         }
 
         let reported = [("default", Setting(thresholds: .default)), ("best", best),
-                        ("permissive@4", Setting(thresholds: .permissiveAtUserCap, gate: false))] + candidates
+                        ("permissive@\(userCap)", Setting(thresholds: .permissiveAtUserCap, gate: false))] + candidates
         for (label, setting) in reported {
             let tune = sweep.metrics(setting, heldOut: false)
             let held = sweep.metrics(setting, heldOut: true)
@@ -404,7 +405,7 @@ private final class Sweeper {
 
     // MARK: Output
 
-    static let csvHeader = "label,gate,midWord,afterWord,afterSpace,afterClause,sentenceStart,midLineExtra,midLineSilent,nextWord,runningProduct,"
+    static let csvHeader = "label,gate,midWord,afterWord,afterSpace,afterClause,sentenceStart,midLineExtra,midLineSilent,nextWord,phraseMean,runningProduct,"
         + "minimumToken,firstTokenMargin,clauseCrossing,allowedMass,guards,violation,"
         + "tune_shownRate,tune_wordPrecision,tune_firstWordPrecision,tune_correctWords,tune_junkRate,tune_goodKept,tune_emptyCorrect,tune_meanWords,tune_caseRight,tune_caseWrong,"
         + "held_shownRate,held_wordPrecision,held_firstWordPrecision,held_correctWords,held_junkRate,held_goodKept,held_emptyCorrect,held_meanWords,held_caseRight,held_caseWrong"
@@ -422,7 +423,7 @@ private final class Sweeper {
         let values: [String] = [label, "\(setting.gate)"] + [t.midWord, t.afterWord, t.afterSpace, t.afterClause, t.sentenceStart,
                                                              t.midLineExtra].map { String(format: "%.4g", $0) }
             + [silentMidLine(t)]
-            + [t.nextWord, t.runningProduct, t.minimumToken, t.firstTokenMargin, t.clauseCrossing, t.allowedMass].map { String(format: "%.4g", $0) }
+            + [t.nextWord, t.phraseMean, t.runningProduct, t.minimumToken, t.firstTokenMargin, t.clauseCrossing, t.allowedMass].map { String(format: "%.4g", $0) }
             + ["\(t.guards.rawValue)", String(format: "%.4f", violation)] + m(tune) + m(held)
         return values.joined(separator: ",")
     }
@@ -435,9 +436,9 @@ private final class Sweeper {
     static func describe(_ setting: PolicySweep.Setting) -> String {
         let t = setting.thresholds
         return String(format: "gate %@ midWord %.2f afterWord %.2f afterSpace %.2f afterClause %.2f sentenceStart %.2f midLine+%.2f "
-                      + "silent %@ next %.2f afterDangling %.2f running %.2f minTok %.2f margin %.2f clause %.2f mass %.4g guards %d",
+                      + "silent %@ next %.2f phrase %.2f afterDangling %.2f running %.2f minTok %.2f margin %.2f clause %.2f mass %.4g guards %d",
                       setting.gate ? "on" : "off", t.midWord, t.afterWord, t.afterSpace, t.afterClause, t.sentenceStart, t.midLineExtra,
-                      silentMidLine(t), t.nextWord, t.afterDanglingWord, t.runningProduct, t.minimumToken, t.firstTokenMargin, t.clauseCrossing, t.allowedMass, t.guards.rawValue)
+                      silentMidLine(t), t.nextWord, t.phraseMean, t.afterDanglingWord, t.runningProduct, t.minimumToken, t.firstTokenMargin, t.clauseCrossing, t.allowedMass, t.guards.rawValue)
     }
 
     static func describe(_ m: PolicySweep.Metrics, baselineCorrect: Int) -> String {

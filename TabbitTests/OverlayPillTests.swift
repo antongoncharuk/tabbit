@@ -130,6 +130,43 @@ final class OverlayPillTests: XCTestCase {
 
     // MARK: Metrics
 
+    func testLongSuggestionsWrapAtSpaces() {
+        let font = NSFont.systemFont(ofSize: 13)
+        let short = SuggestionPill.wrapped(" for the late reply", after: "Sorry", font: font, maxWidth: 340)
+        XCTAssertEqual(short.text, " for the late reply")
+        XCTAssertEqual(short.lineCount, 1)
+        XCTAssertEqual(short.width, TextMeasurer.width(of: "Sorry for the late reply", font: font))
+
+        let sentence = "tive and schedule a dedicated training session for the support team next week."
+        let long = SuggestionPill.wrapped(sentence, after: "proac", font: font, maxWidth: 340)
+        let lines = ("proac" + long.text).split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(long.lineCount, 2)
+        XCTAssertEqual(long.text.replacingOccurrences(of: "\n", with: " "), sentence, "every word is there")
+        XCTAssertEqual(long.width, lines.map { TextMeasurer.width(of: $0, font: font) }.max())
+        XCTAssertLessThanOrEqual(long.width, 340)
+
+        let endless = SuggestionPill.wrapped(Array(repeating: "together", count: 60).joined(separator: " "), after: "", font: font, maxWidth: 340)
+        XCTAssertEqual(endless.lineCount, SuggestionPill.maxLines)
+        XCTAssertTrue(endless.text.hasSuffix("together…"), "cut at a word on the last line")
+        XCTAssertLessThanOrEqual(endless.width, 340)
+    }
+
+    func testAWrappedPillIsTallerAndKeepsClearOfTheLine() {
+        let metrics = OverlayMetrics(fontSize: 13, caretHeight: 17).pill
+        let one = metrics.bubbleSize(textWidth: 300), two = metrics.bubbleSize(textWidth: 300, lineCount: 2)
+        XCTAssertEqual(two.width, one.width)
+        XCTAssertEqual(two.height, one.height + metrics.textLineHeight)
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        for y in [CGFloat(400), 20] {
+            let anchor = CGRect(x: 500, y: y, width: 1, height: 17)
+            let pill = OverlayLayout.bubblePlacement(anchor: anchor, textStartX: 500, screen: screen, textWidth: 300, lineCount: 2, metrics: metrics)
+            XCTAssertEqual(pill.frame.height, two.height)
+            XCTAssertFalse(pill.frame.intersects(anchor))
+            XCTAssertTrue(screen.contains(pill.frame))
+        }
+    }
+
     func testPillFontIsClampedToAComfortableRange() {
         XCTAssertEqual(OverlayMetrics(fontSize: 9, caretHeight: 11).pill.fontSize, 12)
         XCTAssertEqual(OverlayMetrics(fontSize: 14, caretHeight: 17).pill.fontSize, 14)
@@ -324,12 +361,19 @@ final class OverlayPillControllerTests: XCTestCase {
         XCTAssertEqual(controller.placement?.style, .inline)
     }
 
-    func testLongCompletionInThePillEndsOnAWholeWord() throws {
+    func testLongCompletionInThePillWrapsAndEndsOnAWholeWord() throws {
         let long = "t can be useful to go through all of the notes from the meeting before we decide anything"
         controller.show(Suggestion(kind: .completion, text: long), for: try makeField(textBeforeCaret: "I", source: .line))
         guard case .ghost(let shown) = content().line else { return XCTFail("expected a completion") }
-        XCTAssertTrue(shown.hasSuffix("…"))
+        XCTAssertEqual(shown.replacingOccurrences(of: "\n", with: " "), long, "all of it, on more than one line")
+        XCTAssertEqual(content().lineCount, 2)
         XCTAssertLessThanOrEqual(try XCTUnwrap(controller.placement).textWidth, content().metrics.bubbleMaxTextWidth)
+
+        let endless = long + String(repeating: " and then some more", count: 10)
+        controller.show(Suggestion(kind: .completion, text: endless), for: try makeField(textBeforeCaret: "I", source: .line))
+        guard case .ghost(let cut) = content().line else { return XCTFail("expected a completion") }
+        XCTAssertTrue(cut.hasSuffix("…"))
+        XCTAssertEqual(content().lineCount, SuggestionPill.maxLines)
     }
 
     func testNoAnchorShowsNothing() throws {

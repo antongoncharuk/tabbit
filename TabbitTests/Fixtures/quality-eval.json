@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 5,
  "cases": [
   {
    "id": "email-start-01",
@@ -5922,6 +5922,367 @@
    "lang": "en",
    "typing": "fast",
    "text": "quick update: the deploy went fine, grafana looks normal. i'll keep an eye on it for the next hour and ping you if something weird shows up"
+  },
+  {
+   "id": "ctx-mail-handouts",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "window": "Re: Workshop in Zug",
+   "lang": "en",
+   "above": [
+    "From: Nora Frei",
+    "Subject: Workshop in Zug",
+    "Hi Alex, could you bring the printed handouts to the workshop? The room has a whiteboard, but I am not sure about the projector. Nora"
+   ],
+   "text": "Hi Nora,\n\nyes, I can bring the printed handouts to the workshop. Should I also bring the projector, or is there one in the room?"
+  },
+  {
+   "id": "ctx-webmail-footer",
+   "app": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "host": "mail.example.com",
+   "window": "Invoice for the website",
+   "lang": "en",
+   "above": [
+    "Invoice for the website",
+    "Daniel Roth",
+    "Hello Alex, attached is the invoice for the website. The hosting fee went up a little compared to last year. Please approve the payment when you have time. Daniel"
+   ],
+   "below": [
+    "Reply",
+    "Reply all",
+    "Forward",
+    "Add label",
+    "Print",
+    "Snooze",
+    "Report spam",
+    "Terms",
+    "Privacy",
+    "Help",
+    "Storage",
+    "Shortcuts",
+    "Settings",
+    "Last account activity"
+   ],
+   "text": "Hi Daniel,\n\nyour invoice arrived this morning. The hosting fee looks higher than last year, could you check it again before I approve the payment?"
+  },
+  {
+   "id": "ctx-teams-de-login",
+   "app": "Microsoft Teams",
+   "bundleID": "com.microsoft.teams2",
+   "window": "Chat | Marco Bühler | Microsoft Teams",
+   "lang": "de",
+   "above": [
+    "Activity",
+    "Chat",
+    "Calendar",
+    "Marco Bühler",
+    "Hoi Alex, auf der Testumgebung kommt beim Login ein Fehler. Ist vielleicht das Zertifikat abgelaufen?"
+   ],
+   "text": "hoi marco, der login-fehler kommt vom abgelaufenen zertifikat. ich erneuere das zertifikat jetzt und melde mich, wenn der login wieder geht"
+  },
+  {
+   "id": "ctx-slack-search",
+   "app": "Slack",
+   "bundleID": "com.tinyspeck.slackmacgap",
+   "window": "#support",
+   "lang": "en",
+   "above": [
+    "Threads",
+    "Drafts & sent",
+    "# general",
+    "# support",
+    "Ines: customers say the search returns no results since the migration",
+    "Tom: is the search index ok on staging?"
+   ],
+   "below": [
+    "Aa",
+    "Send now"
+   ],
+   "text": "i can reproduce it on staging too. looks like the search index was not rebuilt after the migration, i'll start the rebuild now"
+  },
+  {
+   "id": "ctx-mail-de-offerte",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "window": "Re: Offerte Bürostühle",
+   "lang": "de",
+   "above": [
+    "Von: Claudia Steiner",
+    "Betreff: Offerte Bürostühle",
+    "Guten Tag, im Anhang finden Sie die Offerte für die neuen Bürostühle. Die Montage ist im Preis nicht enthalten. Freundliche Grüsse, Claudia Steiner"
+   ],
+   "text": "Guten Tag Frau Steiner\n\nIhre Offerte für die neuen Bürostühle ist angekommen, besten Dank. Können Sie uns auch einen Preis für die Montage nennen?"
+  },
+  {
+   "id": "ctx-forum-battery",
+   "app": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "host": "forum.example.com",
+   "window": "Battery drains fast after the update",
+   "lang": "en",
+   "above": [
+    "Home",
+    "Popular",
+    "Battery drains fast after the update",
+    "Since the update the battery of my laptop only lasts three hours. I already changed the power settings. Does anyone have the same problem?"
+   ],
+   "below": [
+    "Sort by: Best",
+    "Related posts",
+    "Best keyboards for travel",
+    "About",
+    "Careers",
+    "Cookie settings"
+   ],
+   "text": "I had the same problem with the battery after the update. Resetting the power settings fixed it for me, the battery lasts a whole day again."
+  },
+  {
+   "id": "ctx-notes-clutter",
+   "app": "Notes",
+   "bundleID": "com.apple.Notes",
+   "window": "Garden party",
+   "lang": "en",
+   "above": [
+    "All iCloud",
+    "Recently Deleted",
+    "Shopping list",
+    "Milk, bread, coffee",
+    "Passport renewal",
+    "Book the photo appointment"
+   ],
+   "text": "Ideas for the garden party: ask the neighbours for extra chairs, borrow the grill from Peter and make a playlist for the evening."
+  },
+  {
+   "id": "ctx-slack-de-release",
+   "app": "Slack",
+   "bundleID": "com.tinyspeck.slackmacgap",
+   "window": "#release",
+   "lang": "de",
+   "above": [
+    "Lea: kannst du in den Release Notes noch den neuen Export ergänzen und den alten Screenshot austauschen?",
+    "Lea: danach können wir den Release veröffentlichen"
+   ],
+   "text": "ich habe die Release Notes ergänzt und den Screenshot ausgetauscht. von mir aus können wir den Release heute noch veröffentlichen"
+  },
+  {
+   "id": "ctx-chat-dinner",
+   "app": "Messages",
+   "bundleID": "com.apple.MobileSMS",
+   "window": "Mia",
+   "lang": "en",
+   "above": [
+    "Dinner on Saturday? Julia and Ben want to come too",
+    "The italian place near the station would be nice, but we need to book a table"
+   ],
+   "text": "sounds good, i'll book a table for four at the italian place. can you ask Julia if she is still vegetarian?"
+  },
+  {
+   "id": "scr-mail-thread",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "window": "Re: Autumn hike",
+   "lang": "en",
+   "above": [
+    "Inbox",
+    "Starred",
+    "Sent",
+    "Drafts 3",
+    "Archive",
+    "Search",
+    "Compose",
+    "New message",
+    "Mark as unread",
+    "More options",
+    "From: Helen Moser",
+    "Subject: Autumn hike",
+    "Hi everyone, the autumn hike is planned for the last weekend of the month. We start at the lake in Brunnen, walk up to the mountain hut and stay there for lunch. The hut serves soup and sandwiches, but they only take cash. The way back goes through the forest and takes about two hours.",
+    "From: Peter Lang",
+    "Subject: Re: Autumn hike",
+    "Great plan! I can drive and still have three free seats in my car. My dog would come along if nobody minds. Does anyone have a good rain jacket I could borrow? Mine is broken since the last trip.",
+    "From: Helen Moser",
+    "Subject: Re: Autumn hike",
+    "The dog is very welcome. I will reserve a big table at the mountain hut this week, so please tell me if you eat vegetarian. Also remember good shoes, the last part before the hut is steep and can be slippery after the rain.",
+    "From: Helen Moser",
+    "Subject: Re: Autumn hike",
+    "Hi Alex, we are still missing your answer. Are you joining us, and do you need a seat in a car? Best, Helen"
+   ],
+   "below": [
+    "Reply",
+    "Reply all",
+    "Forward"
+   ],
+   "text": "Hi Helen,\n\nyes, I'm joining you and I would take a seat in Peter's car. I have a rain jacket he can borrow, and I will bring cash for the mountain hut."
+  },
+  {
+   "id": "scr-teams-server",
+   "app": "Microsoft Teams",
+   "bundleID": "com.microsoft.teams2",
+   "window": "Chat | Backend | Microsoft Teams",
+   "lang": "en",
+   "above": [
+    "Activity",
+    "Chat",
+    "Teams",
+    "Calendar",
+    "Calls",
+    "Files",
+    "Backend",
+    "Posts",
+    "Notes",
+    "Jonas: the nightly backup failed again, the disk on the database server is almost full",
+    "Mira: again? we deleted the old log files only two weeks ago",
+    "Jonas: yes, the logs grow much faster since we turned on debug logging for the payment service",
+    "Mira: that was only meant for the test week. who can turn it off?",
+    "Jonas: not me, i have no access to the config of the payment service. i think only Alex and Sven do",
+    "Sven: i'm on the train until noon and the connection is terrible, sorry",
+    "Mira: ok. the customer demo starts after lunch, so it would be good to have the server stable before that",
+    "Jonas: i can clean up the old backups in the meantime, that gives us a bit of space",
+    "Mira: thanks Jonas! please keep the last one from the weekend, just in case",
+    "Mira: Alex, could you have a look at the payment service?"
+   ],
+   "below": [
+    "Type a message",
+    "Format",
+    "Attach",
+    "Emoji",
+    "Send"
+   ],
+   "text": "sure, i'll turn off debug logging for the payment service now and check the disk on the database server before the customer demo"
+  },
+  {
+   "id": "scr-de-umzug",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "window": "Re: Umzug ins neue Büro",
+   "lang": "de",
+   "above": [
+    "Posteingang",
+    "Gesendet",
+    "Entwürfe",
+    "Archiv",
+    "Papierkorb",
+    "Suchen",
+    "Von: Sandra Keller",
+    "Betreff: Umzug ins neue Büro",
+    "Liebes Team, der Umzug ins neue Büro findet Ende Monat statt. Die Umzugsfirma bringt die Kartons am Montag. Bitte beschriftet eure Kartons mit Namen und Stockwerk, damit am neuen Ort alles am richtigen Platz landet. Die Pflanzen und die Kaffeemaschine transportieren wir selbst.",
+    "Von: Beat Huber",
+    "Betreff: Re: Umzug ins neue Büro",
+    "Hallo zusammen, ich kümmere mich um die Kaffeemaschine und nehme sie im Auto mit. Für die Pflanzen brauchen wir noch jemanden mit einem grösseren Auto. Die Schlüssel für das alte Büro sammle ich am letzten Tag ein.",
+    "Von: Sandra Keller",
+    "Betreff: Re: Umzug ins neue Büro",
+    "Danke Beat! Die Bildschirme packt die Umzugsfirma ein, die Kabel bitte vorher ausstecken und in einen Beutel legen. Im neuen Büro gibt es keine festen Plätze mehr, jeder bekommt ein Schliessfach.",
+    "Von: Sandra Keller",
+    "Betreff: Re: Umzug ins neue Büro",
+    "Hoi Alex, könntest du die Pflanzen transportieren? Und hast du deine Kartons schon beschriftet? Liebe Grüsse, Sandra"
+   ],
+   "below": [
+    "Antworten",
+    "Allen antworten",
+    "Weiterleiten"
+   ],
+   "text": "Hoi Sandra\n\nja, ich kann die Pflanzen transportieren, mein Auto ist gross genug. Meine Kartons sind beschriftet und die Kabel habe ich schon ausgesteckt."
+  },
+  {
+   "id": "scr-forum-recipe",
+   "app": "Safari",
+   "bundleID": "com.apple.Safari",
+   "window": "My bread does not rise",
+   "lang": "en",
+   "above": [
+    "Home",
+    "Categories",
+    "Latest",
+    "Members",
+    "Log out",
+    "My bread does not rise",
+    "Posted by breadfan in Baking",
+    "I bake bread every weekend and it used to work very well. Since we moved into the new flat the dough hardly rises. I use the same flour, the same dry yeast and the same oven temperature as before. The kitchen is quite cold in the morning. I let the dough rest for one hour, exactly like the recipe says. What am I doing wrong?",
+    "Reply by oldbaker",
+    "Check the date on the yeast first. Dry yeast loses its strength when the packet has been open for a while. You can test it in warm water with a bit of sugar, it should foam after a few minutes.",
+    "Reply by breadfan",
+    "The yeast is new and it foams nicely, so it cannot be that. The crust is fine too, only the inside stays heavy.",
+    "Reply by crusty",
+    "Do you use tap water? Very cold water also slows everything down."
+   ],
+   "below": [
+    "Write a reply",
+    "Similar topics",
+    "Which flour for pizza",
+    "How to store sourdough",
+    "Oven stone or tray",
+    "About this forum",
+    "Rules",
+    "Contact",
+    "Privacy"
+   ],
+   "text": "If the yeast foams, the cold kitchen is the problem. Let the dough rest longer than one hour, or put it in the oven with only the light on.",
+   "host": "forum.example.com"
+  },
+  {
+   "id": "scr-slack-website",
+   "app": "Slack",
+   "bundleID": "com.tinyspeck.slackmacgap",
+   "window": "#website",
+   "lang": "en",
+   "above": [
+    "Home",
+    "DMs",
+    "Activity",
+    "Later",
+    "More",
+    "Channels",
+    "# general",
+    "# random",
+    "# website",
+    "# design",
+    "Direct messages",
+    "Lena: the new landing page is live on staging, please have a look before we publish it",
+    "Tim: looks great! the photo in the header is very big though, it takes ages to load on my phone",
+    "Lena: good point, i can compress it. anything else?",
+    "Tim: the contact form sends the mail twice when i click the button quickly",
+    "Lena: oh no. that is probably the missing check in the submit handler",
+    "Tim: and the opening hours in the footer are still the old ones",
+    "Lena: i'll fix the footer and the photo today",
+    "Tim: perfect. then only the contact form is left",
+    "Lena: i have never touched the code of the form, that was written before my time",
+    "Tim: we could also publish without the form and add it next week",
+    "Lena: i would rather wait, customers use it every day",
+    "Lena: @Alex could you take the form?"
+   ],
+   "below": [
+    "Message #website",
+    "Aa",
+    "Shift + Return to add a new line"
+   ],
+   "text": "yes, i can take the contact form. i'll add the check in the submit handler so the mail is only sent once, then we can publish the landing page"
+  },
+  {
+   "id": "scr-de-schule",
+   "app": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "window": "Elternabend",
+   "lang": "de",
+   "above": [
+    "Startseite",
+    "Nachrichten",
+    "Kalender",
+    "Dateien",
+    "Abmelden",
+    "Elternabend der Klasse 4b",
+    "Liebe Eltern, am Elternabend sprechen wir über das Klassenlager im Juni. Wir fahren mit dem Zug nach Davos und wohnen dort in einem Lagerhaus. Die Kinder kochen in Gruppen, deshalb suchen wir noch zwei Erwachsene, die in der Küche helfen.",
+    "Bitte teilen Sie uns mit, ob Ihr Kind Allergien hat oder Medikamente nehmen muss. Die Liste mit dem Gepäck erhalten Sie am Elternabend. Handys und elektronische Spiele bleiben zu Hause.",
+    "Das Schulhaus ist ab halb sieben offen, Parkplätze gibt es hinter der Turnhalle. Wer nicht kommen kann, meldet sich bitte vorher ab und erhält die Unterlagen per Mail.",
+    "Freundliche Grüsse, Monika Baumann"
+   ],
+   "below": [
+    "Antworten",
+    "Drucken",
+    "Impressum",
+    "Datenschutz"
+   ],
+   "text": "Liebe Frau Baumann\n\nleider kann ich nicht an den Elternabend kommen. Können Sie mir die Unterlagen per Mail schicken? Im Klassenlager helfe ich gerne in der Küche.",
+   "host": "schule.example.com"
   }
  ],
  "sessionVocabulary": [

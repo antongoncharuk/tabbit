@@ -191,7 +191,7 @@ copy made in the last five minutes in front of the other context as one labelled
 request in a field that may get a suggestion (never a secure field, a blocked app or a blocked site), off the main
 thread and for at most 100 ms, and is not kept, stored, logged or put in the check-up report. Off means the object is gone.
 
-- `ClipboardExcerpt.maxCharacters` (300) is half of `PromptBuilder.maxContextCharacters`, so window, page and visible
+- `ClipboardExcerpt.maxCharacters` (300) is a quarter of `PromptBuilder.maxContextCharacters`, so window, page and visible
   text still fit.
 - Skipped: files, what password managers mark, copies from another device, copies made in a blocked app or in Tabbit's
   own windows (the front app is looked at once a second and at every app switch), and copies without a plain word (a

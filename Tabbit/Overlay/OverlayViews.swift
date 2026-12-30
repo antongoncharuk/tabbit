@@ -21,6 +21,8 @@ struct OverlayContent: Equatable {
     var style: OverlayPlacement.Style
     /// In the pill: the part of the current word already typed, drawn in ink before a completion.
     var typedPrefix: String = ""
+    /// Lines the text is broken into; more than one only in the pill.
+    var lineCount = 1
 
     static let empty = OverlayContent(
         line: .ghost(""),
@@ -43,22 +45,24 @@ struct OverlayContentView: View {
             row(palette)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         case .bubble:
-            let size = metrics.bubbleSize(textWidth: content.textWidth)
+            let size = metrics.bubbleSize(textWidth: content.textWidth, lineCount: content.lineCount)
+            let shape = RoundedRectangle(cornerRadius: content.lineCount > 1 ? metrics.wrappedBubbleCornerRadius : size.height / 2,
+                                         style: .continuous)
             row(palette)
                 .padding(.horizontal, metrics.bubbleHorizontalPadding)
                 .frame(width: size.width, height: size.height, alignment: .leading)
                 .background(
-                    Capsule(style: .continuous)
+                    shape
                         .fill(palette.bubbleFill)
                         .shadow(color: palette.bubbleContactShadow, radius: 1, x: 0, y: 0.5)
                         .shadow(color: palette.bubbleShadow, radius: 6, x: 0, y: 3)
                 )
                 .overlay(
-                    Capsule(style: .continuous)
+                    shape
                         .strokeBorder(palette.bubbleBorder, lineWidth: 0.5)
                 )
                 .overlay(
-                    Capsule(style: .continuous)
+                    shape
                         .stroke(palette.bubbleOuterRing, lineWidth: 0.5)
                         .padding(-0.25)
                 )
@@ -78,10 +82,11 @@ struct OverlayContentView: View {
     }
 
     private func row(_ palette: OverlayPalette) -> some View {
-        HStack(spacing: content.metrics.chipGap) {
+        // The keycap follows the last line.
+        HStack(alignment: content.lineCount > 1 ? .lastTextBaseline : .center, spacing: content.metrics.chipGap) {
             lineText(palette)
                 .font(Font(content.metrics.font as CTFont))
-                .lineLimit(1)
+                .lineLimit(content.lineCount)
                 .truncationMode(.tail)
                 .frame(width: content.textWidth, alignment: .leading)
             TabKeycap(metrics: content.metrics, color: palette.ghost)

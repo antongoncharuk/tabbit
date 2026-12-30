@@ -191,7 +191,7 @@ brew install --cask tabbit
 
 Tabbit is signed with an Apple Developer ID and notarised by Apple, so it opens like any other Mac app. On first launch it walks you through the permissions and the model download.
 
-**Updates:** Tabbit looks for a new version when it starts and once a day while it runs, and installs it in place when you say yes. You can also choose **Check for Updates** in the menu bar. Older versions are on the [Releases](https://github.com/platret/tabbit/releases) page.
+**Updates:** Tabbit looks for a new version when it starts and every four hours while it runs, and installs it in place when you say yes. You can also choose **Check for Updates** in the menu bar. Older versions are on the [Releases](https://github.com/platret/tabbit/releases) page.
 
 ### Build from source
 
