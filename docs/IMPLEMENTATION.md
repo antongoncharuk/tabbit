@@ -183,6 +183,26 @@ one rule for the instruction-tuned model: use the name only where the writer wou
 `RewritePrompts.system` says "If the text already has a sign-off, keep it exactly as written; do not add one."
 `InferenceBenchmarkTests.testWriterNameStaysOutOfGreetings` checks "Hi ", "Dear "… with the real model.
 
+## How fast suggestions are
+
+`CompletionEngine` times every request (`RequestStopwatch`): until the field settled, each field read, the wait for
+context, the model's first piece and the total up to the grey text, plus how it ended (`SuggestionTry.Outcome`).
+`RequestTimings` keeps the last 50 per front app, in memory only, as numbers and fixed words; nothing for blocked apps
+and sites, password fields or fields that could not be read. The "Not working here?" report shows the median and the
+95th percentile (**Speed**, **Speed by step**). A request that the next key overtook counts, without a total.
+
+`InferenceBenchmarkTests` measures the model on its own. Debug builds score words much slower, so measure in Release:
+
+```bash
+xcodebuild -project Tabbit.xcodeproj -scheme Tabbit -derivedDataPath build/DerivedData-bench -configuration Release \
+  -destination 'platform=macOS,arch=arm64' ENABLE_TESTABILITY=YES ENABLE_HARDENED_RUNTIME=NO \
+  -only-testing:TabbitTests/InferenceBenchmarkTests test
+```
+
+The two settings are only for that command (tests need the app's internals, and a locally signed app with the hardened
+runtime does not load llama.cpp): the Release build that ships is made without them. The session replays of
+`SuggestionQualityEvalTests` print the engine's own times for a whole typed text (`[timing]` lines).
+
 ## Copied text
 
 `Preferences.useClipboardContext` (Settings › General › Use recent clipboard text) is off by default. While it is on,

@@ -163,6 +163,7 @@ final class SuggestionQualityEvalTests: XCTestCase {
         let wrongCost = Self.environment["TABBIT_QUALITY_EVAL_WRONG_COST"].flatMap(Double.init) ?? 2
         let headline = StickSummary(cases: results, steps: steps, sessions: sessions, wrongCost: wrongCost)
         headline.lines.forEach { print("[stick] \($0)") }
+        StepTimes.lines(sessions).forEach { print("[timing] \($0)") }
 
         let filterKeys = ["ONLY", "CASES", "REPLAY", "SESSION", "MIN_ACCEPT", "WRONG_COST", "QUIET_MS", "MODEL", "SHADOW", "LENGTH", "CONTEXT"]
         let report = EvalReport(

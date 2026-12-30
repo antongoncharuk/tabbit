@@ -103,6 +103,7 @@ final class SessionReplay {
         )
         result = SessionResult(id: replay.id, app: replay.app, lang: replay.lang, split: replay.resolvedSplit,
                                typing: replay.isFast ? "fast" : "wait", chars: target.count)
+        engine.timingSink = { [weak self] in self?.result.requestTimes.append(StepTimes($0)) }
     }
 
     // MARK: Run
@@ -509,6 +510,8 @@ struct SessionResult: Encodable {
     var wallSeconds = 0.0
     /// From the key to the completion ghost it brought (typo fixes left out: no model call).
     var latenciesMs: [Double] = []
+    /// What the engine itself measured, one entry per request that read the field (`RequestTiming`).
+    var requestTimes: [StepTimes] = []
     /// The simulated user's picture of the engine and the engine disagreed (should be 0).
     var mismatches = 0
     var notes: [String] = []
@@ -526,6 +529,45 @@ struct SessionResult: Encodable {
             + "B100 \(per100(predictionBlinks)) "
             + "· requests \(requests) GPU \(Int(gpuBusyMs)) ms · \(String(format: "%.1f", wallSeconds)) s"
             + (mismatches > 0 ? " · MISMATCHES \(mismatches): \(notes.prefix(3).joined(separator: "; "))" : "")
+    }
+}
+
+/// `RequestTiming` for the result file, in milliseconds.
+struct StepTimes: Encodable {
+    var settled: Double?
+    var rereads: Int
+    var fieldReads: [Double]
+    var contextWait: Double?
+    var firstPiece: Double?
+    var total: Double?
+    var outcome: String?
+
+    init(_ timing: RequestTiming) {
+        settled = timing.settled
+        rereads = timing.rereads
+        fieldReads = timing.fieldReads
+        contextWait = timing.contextWait
+        firstPiece = timing.firstPiece
+        total = timing.total
+        outcome = timing.outcome?.words
+    }
+
+    /// Median and p95 of each step over the suggestions that showed, one line per step.
+    static func lines(_ sessions: [SessionResult]) -> [String] {
+        ["wait", "fast"].flatMap { typing -> [String] in
+            let all = sessions.filter { $0.typing == typing }.flatMap(\.requestTimes)
+            let shown = all.filter { $0.total != nil && $0.firstPiece != nil }
+            guard !shown.isEmpty else { return [] }
+            let steps: [(String, [Double])] = [
+                ("key to grey text", shown.compactMap(\.total)), ("field settled", shown.compactMap(\.settled)),
+                ("context wait", shown.compactMap(\.contextWait)), ("first model piece", shown.compactMap(\.firstPiece)),
+                ("everything else", shown.map { $0.total! - ($0.settled ?? 0) - ($0.contextWait ?? 0) - ($0.firstPiece ?? 0) }),
+            ]
+            return ["\(typing) typing: \(all.count) requests, \(shown.count) suggestions from the model"]
+                + steps.compactMap { name, values in
+                    RequestTimings.Spread(values).map { String(format: "  %@: median %.1f ms, p95 %.1f ms (n=%d)", name, $0.median, $0.p95, values.count) }
+                }
+        }
     }
 }
 
