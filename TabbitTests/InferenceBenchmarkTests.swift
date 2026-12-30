@@ -63,6 +63,20 @@ final class InferenceBenchmarkTests: XCTestCase {
         print("[bench] \(label) ttft \(ttft) ms  total \(String(format: "%4.0f", timing.total * 1000)) ms  | \(prefix)⟨\(timing.text)⟩")
     }
 
+    /// The numbered next words right after a suggestion, as the app asks for them (the prompt is cached).
+    func testWordChoicesLatency() async throws {
+        let backend = try await makeBackend()
+        defer { backend.unload() }
+        for prefix in Self.prefixes {
+            _ = try await measure(backend.complete(request(prefix)))
+            var words: [String] = []
+            let start = Date()
+            for try await word in backend.wordChoices(request(prefix)) { words.append(word) }
+            print(String(format: "[bench] choices %4.0f ms  | ", Date().timeIntervalSince(start) * 1000) + prefix + "⟨" + words.joined(separator: "|") + "⟩")
+            XCTAssertFalse(words.isEmpty, prefix)
+        }
+    }
+
     func testCompletionLatencyColdAndWarm() async throws {
         let backend = try await makeBackend()
         defer { backend.unload() }
