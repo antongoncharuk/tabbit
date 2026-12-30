@@ -30,6 +30,8 @@ final class CompletionEngine {
         var contextPause: TimeInterval = 1
         /// Context that is still partial (a slow source missed the time box) is asked for again this much later.
         var contextRetry: Duration = .milliseconds(400)
+        /// The numbered next words show once the user stops typing this long after the suggestion is complete.
+        var choicePause: Duration = .milliseconds(450)
         /// How long after an accept (or the previous undo) the undo key still takes it back.
         var undoLifetime: TimeInterval = 5
         /// After Tab, Shift-Tab or a click, focus may move to another field a little later (Chromium and WebKit
@@ -101,6 +103,14 @@ final class CompletionEngine {
         let prefixIsWholeText: Bool
     }
 
+    /// One of the numbered next words.
+    private struct WordChoice {
+        /// What goes into the field, with a leading space when it starts a new word.
+        var text: String
+        /// The whole word, also when `text` only finishes the typed one.
+        var label: String
+    }
+
     private static let maximumPendingWords = 64
     private static let maximumPendingSentences = 8
 
@@ -120,6 +130,11 @@ final class CompletionEngine {
     private let logger = Logger(subsystem: Brand.bundleID, category: "Engine")
 
     private var active: ActiveSuggestion?
+    /// The numbered next words on screen. The first one is the suggestion's own next word.
+    private var choices: [WordChoice] = []
+    private var choicesTask: Task<Void, Never>?
+    /// What the model was asked for the suggestion on screen, so the choices reuse its cached prompt. Gone with the suggestion.
+    private var choiceRequest: CompletionRequest?
     /// Bumped whenever pending work becomes stale; async steps compare it before touching state.
     private var generation = 0
     private var requestTask: Task<Void, Never>?
@@ -248,7 +263,7 @@ final class CompletionEngine {
         settleTypeOver(after: intent)
 
         switch plan {
-        case .acceptNextWord, .acceptSentence, .acceptAll, .undo:
+        case .acceptNextWord, .acceptSentence, .acceptAll, .acceptChoice, .undo:
             break
         case .advance, .dismiss, .restart:
             // Anything else the user does makes the last accept final.
@@ -262,6 +277,8 @@ final class CompletionEngine {
             accept(.sentence)
         case .acceptAll:
             accept(.all)
+        case .acceptChoice(let index):
+            acceptChoice(index)
         case .advance(let typed):
             advance(by: typed)
         case .dismiss:
@@ -297,12 +314,13 @@ final class CompletionEngine {
     private var shownSuggestion: ShownSuggestion? {
         guard let active, presenter.isVisible else { return nil }
         return ShownSuggestion(remaining: active.progress.remaining, isTypo: active.replacesTypedText,
-                               isAtLineEnd: !active.isFieldStale && active.field.isKnownToBeAtLineEnd)
+                               isAtLineEnd: !active.isFieldStale && active.field.isKnownToBeAtLineEnd,
+                               choiceCount: choices.count)
     }
 
     private func trackTyping(_ key: KeyStroke, intent: KeyIntent, plan: KeyPlan) {
         switch (intent, plan) {
-        case (_, .acceptNextWord), (_, .acceptSentence), (_, .acceptAll), (_, .undo):
+        case (_, .acceptNextWord), (_, .acceptSentence), (_, .acceptAll), (_, .acceptChoice), (_, .undo):
             wordTracker.reset()
         case (.text(let text), _):
             pendingTypedWords += wordTracker.type(text)
@@ -324,7 +342,7 @@ final class CompletionEngine {
     /// (`accept`, `undoLastAccept`), so a sentence finished with Tabbit's help still counts.
     private func trackSentences(_ key: KeyStroke, intent: KeyIntent, plan: KeyPlan) {
         switch (intent, plan) {
-        case (_, .acceptNextWord), (_, .acceptSentence), (_, .acceptAll), (_, .undo):
+        case (_, .acceptNextWord), (_, .acceptSentence), (_, .acceptAll), (_, .acceptChoice), (_, .undo):
             break
         case (.text(let text), _):
             queueSentences(sentenceTracker.type(text))
@@ -366,6 +384,7 @@ final class CompletionEngine {
     }
 
     private func advance(by typed: String) {
+        dropChoices()
         guard active?.progress.consumeTyped(typed) == true, let active else { return }
         if active.progress.remaining.isEmpty {
             endSession()
@@ -382,6 +401,7 @@ final class CompletionEngine {
 
     private func accept(_ amount: AcceptAmount) {
         guard let current = active else { return }
+        dropChoices()
         let field = current.field
         switch current.kind {
         case .typo(let fix):
@@ -636,6 +656,7 @@ final class CompletionEngine {
                 active?.field = field
                 active?.isFieldStale = false
                 presenter.update(remainingText: String(current.progress.remaining), for: field)
+                scheduleChoices()
                 return
             }
             if attempt < timing.resyncAttempts {
@@ -942,6 +963,8 @@ final class CompletionEngine {
         if suggestionID == nil, let held { suggestionID = showCompletion(held, requestedFor: field) }
         guard let suggestionID, active?.id == suggestionID else { return }
         recordShownIfNeeded()
+        choiceRequest = request
+        scheduleChoices()
     }
 
     /// When the caret is inside a word, the suggestion has to finish it into a word the spell checker, the vocabulary,
@@ -1090,6 +1113,76 @@ final class CompletionEngine {
         }
     }
 
+    // MARK: Word choices
+
+    /// Lists other next words once the user pauses at a suggestion from the model.
+    private func scheduleChoices() {
+        choicesTask?.cancel()
+        guard preferences.showWordChoices, choiceRequest != nil else { return }
+        choicesTask = Task { [weak self] in await self?.runChoices() }
+    }
+
+    private func runChoices() async {
+        guard await pause(timing.choicePause), let current = active, !current.isFieldStale, var request = choiceRequest,
+              let backend = backend(), backend.isReady else { return }
+        request.prefix = current.field.textBeforeCaret
+        request.suffix = current.field.textAfterCaret
+        var words: [String] = []
+        do {
+            for try await word in backend.wordChoices(request) { words.append(word) }
+        } catch {
+            if !(error is CancellationError) { logger.error("Word choices failed: \(error.localizedDescription)") }
+            return
+        }
+        guard !Task.isCancelled, active?.id == current.id else { return }
+        let list = wordChoices(from: words, for: current, request: request)
+        guard list.count > 1, presenter.showChoices(list.map(\.label)) else { return }
+        choices = list
+    }
+
+    /// The suggestion's own next word, then the model's other words, without ones the user turned down here.
+    private func wordChoices(from words: [String], for current: ActiveSuggestion, request: CompletionRequest) -> [WordChoice] {
+        func choice(_ text: String) -> WordChoice {
+            let start = text.first?.isWhitespace == true ? "" : Self.typedWord(before: request.prefix)
+            return WordChoice(text: text, label: (start + text).trimmingCharacters(in: .whitespaces))
+        }
+        var list = [choice(String(WordChunker.nextChunk(of: current.progress.remaining)))]
+        for word in words where list.count < WordChoiceSearch.maxWords {
+            guard let text = CompletionCleaner.clean(spelled(word), prefix: request.prefix, suffix: request.suffix)?.text,
+                  finishesARealWord(text, request: request),
+                  rejections.verdict(on: text, after: request.prefix) != .turnedDown else { continue }
+            let next = choice(text)
+            if !list.contains(where: { SuggestionGuard.normalized($0.label) == SuggestionGuard.normalized(next.label) }) {
+                list.append(next)
+            }
+        }
+        return list
+    }
+
+    private func dropChoices() {
+        choicesTask?.cancel()
+        choicesTask = nil
+        guard !choices.isEmpty else { return }
+        choices = []
+        presenter.showChoices([])
+    }
+
+    /// The first choice is the suggestion's next word, so the rest of it stays. Another word takes the suggestion's
+    /// place and is accepted whole, through the same path (undo, statistics, learning, the next request).
+    private func acceptChoice(_ index: Int) {
+        guard let current = active, choices.indices.contains(index) else { return }
+        if index > 0 {
+            let consumed = String(current.progress.consumed)
+            var progress = SuggestionProgress(text: consumed + choices[index].text)
+            _ = progress.consumeTyped(consumed)
+            active = ActiveSuggestion(
+                id: UUID(), kind: .completion, progress: progress, field: current.field, prefixTail: current.prefixTail,
+                prefixIsWholeText: current.prefixIsWholeText, typoWord: nil, isShownRecorded: true
+            )
+        }
+        accept(.word)
+    }
+
     // MARK: Turned down
 
     /// Points `rejections` at `field`, forgetting what was turned down in another one.
@@ -1118,7 +1211,7 @@ final class CompletionEngine {
         guard let typeOver = pendingTypeOver else { return }
         pendingTypeOver = nil
         switch intent {
-        case .deleteBackward, .shortcut:
+        case .deleteBackward, .shortcut, .choice:
             return
         case .acceptWord, .acceptAll, .acceptSentence, .acceptWordAtLineEnd, .escape, .text, .other:
             useRejections(of: typeOver.field)
@@ -1256,6 +1349,8 @@ final class CompletionEngine {
     private func endSession(declined: Bool = true) {
         refreshTask?.cancel()
         refreshTask = nil
+        dropChoices()
+        choiceRequest = nil
         guard active != nil else { return }
         recordShownIfNeeded()
         if declined, let word = active?.typoWord {

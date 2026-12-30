@@ -213,6 +213,17 @@ final class InferenceLogitStatsTests: XCTestCase {
         XCTAssertNil(topAllowed(logits, []))
     }
 
+    func testBestListsTheAllowedTokensInOrder() {
+        let logits: [Float] = [1, 4, 2, 5, 3]
+        var scratch = [Float](repeating: 0, count: logits.count)
+        let best = logits.withUnsafeBufferPointer { input in
+            scratch.withUnsafeMutableBufferPointer { LogitStats.best(3, logits: input, scratch: $0, allows: { $0 != 1 }) }
+        }
+        let total = logits.map { exp($0) }.reduce(0, +)
+        XCTAssertEqual(best.map(\.index), [3, 4, 2])
+        XCTAssertEqual(best[0].probability, exp(5) / total, accuracy: 1e-5)
+    }
+
     func testFarBelowAllowedTokensAreScoredAgainstEachOther() throws {
         let result = try XCTUnwrap(topAllowed([100, 10, 9], [1, 2]))
         XCTAssertEqual(result.index, 1)

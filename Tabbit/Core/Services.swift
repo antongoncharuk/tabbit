@@ -62,7 +62,14 @@ protocol SuggestionPresenting: AnyObject {
     func show(_ suggestion: Suggestion, for field: FieldSnapshot)
     /// Update after the user typed characters that match the start of the suggestion (no new model call).
     func update(remainingText: String, for field: FieldSnapshot)
+    /// Lists numbered next words with the suggestion on screen; an empty list takes them away. `show`, `update` and
+    /// `hide` take them away too. False when the user cannot see them.
+    @discardableResult func showChoices(_ words: [String]) -> Bool
     func hide()
+}
+
+extension SuggestionPresenting {
+    @discardableResult func showChoices(_ words: [String]) -> Bool { false }
 }
 
 /// A local language model.
@@ -73,10 +80,19 @@ protocol CompletionBackend: AnyObject {
     func prepare() async throws
     /// Continue the text. Streams text pieces; finishes at the word limit, a newline or end of sentence.
     func complete(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error>
+    /// The likeliest next words, likeliest first, each as it would be inserted at the caret.
+    func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error>
     /// Chat-style generation (used for rewriting).
     func generate(system: String, user: String, maxTokens: Int) -> AsyncThrowingStream<String, Error>
     func cancelAll()
     func unload()
+}
+
+extension CompletionBackend {
+    /// None: only the built-in models tell how likely each word is.
+    func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
 }
 
 /// Extra context for the model: page text, on-screen text, window title.

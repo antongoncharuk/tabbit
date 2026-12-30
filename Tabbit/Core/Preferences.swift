@@ -53,6 +53,7 @@ final class Preferences {
         acceptAllKey = Self.decode(KeyCombo.self, defaults.data(forKey: Keys.acceptAllKey)) ?? .grave
         undoKey = Self.decode(KeyCombo.self, defaults.data(forKey: Keys.undoKey)) ?? .escape
         acceptWithArrowKeys = defaults.object(forKey: Keys.acceptWithArrowKeys) as? Bool ?? true
+        showWordChoices = defaults.object(forKey: Keys.showWordChoices) as? Bool ?? true
         textShortcuts = TextShortcutRules.sanitized(Self.decode([TextShortcut].self, defaults.data(forKey: Keys.textShortcuts)) ?? [])
         rewritePresets = RewritePresetRules.decoded(defaults.data(forKey: Keys.rewritePresets))
         if useClipboardContext { clipboardContext = makeClipboardContext() }
@@ -255,6 +256,9 @@ final class Preferences {
     /// → takes the rest of the sentence and ⌥→ one word while a suggestion shows at the end of a line. On by default.
     var acceptWithArrowKeys: Bool { didSet { defaults.set(acceptWithArrowKeys, forKey: Keys.acceptWithArrowKeys) } }
 
+    /// Lists numbered next words when the user pauses at a suggestion; ⌃ with the number takes one. On by default.
+    var showWordChoices: Bool { didSet { defaults.set(showWordChoices, forKey: Keys.showWordChoices) } }
+
     // MARK: Blocklist & vocabulary
 
     var blockedApps: [BlockedApp] { didSet { store(blockedApps, Keys.blockedApps) } }
@@ -314,13 +318,14 @@ final class Preferences {
         }
     }
 
-    /// Restores the default keys and the arrow accepts. Only those: the user's name, the About me details and other
+    /// Restores the default keys, the arrow accepts and the word choices. Only those: the user's name, the About me details and other
     /// settings stay.
     func resetKeyboard() {
         acceptWordKey = .tab
         acceptAllKey = .grave
         undoKey = .escape
         acceptWithArrowKeys = true
+        showWordChoices = true
     }
 
     static let defaultBlockedApps: [BlockedApp] = [
@@ -379,6 +384,7 @@ final class Preferences {
         static let acceptAllKey = "acceptAllKey"
         static let undoKey = "undoKey"
         static let acceptWithArrowKeys = "acceptWithArrowKeys"
+        static let showWordChoices = "showWordChoices"
         static let blockedApps = "blockedApps"
         static let blockedSites = "blockedSites"
         static let learnedWords = "learnedWords"

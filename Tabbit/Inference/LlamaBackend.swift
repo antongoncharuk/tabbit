@@ -68,6 +68,12 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
         }
     }
 
+    func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error> {
+        run { [self] job, yield in
+            try runWordChoices(request, job: job, yield: yield)
+        }
+    }
+
     func generate(system: String, user: String, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
         run { [self] job, yield in
             try runChat(system: system, user: user, maxTokens: maxTokens, job: job, yield: yield)
@@ -179,6 +185,31 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
         }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
         logger.debug("Completion: \(tokens.count) prompt tokens, \(generated) generated, \(elapsed, format: .fixed(precision: 0)) ms")
+    }
+
+    // MARK: - Word choices
+
+    /// The prompt is the one the suggestion came from, so it is still cached and each step only reads the few tokens
+    /// of the word being tried.
+    private func runWordChoices(_ request: CompletionRequest, job: Job, yield: (String) -> Void) throws {
+        guard let session else { throw LlamaError.notLoaded }
+        let started = DispatchTime.now()
+        let prompt = promptBuilder.completionPrompt(for: request)
+        let search = WordChoiceSearch()
+        let tokens = TokenWindow.fit(
+            try session.tokenize(prompt.text, addSpecial: true, parseSpecial: false),
+            limit: session.contextLength - search.maxSteps - 1, keepingFirst: 1
+        )
+        let words = try search.words(healing: prompt.healing) { path, constraint in
+            try session.evaluate(tokens + path, isCancelled: { job.isCancelled })
+            return session.nextTokens(WordChoiceSearch.breadth, constraint: constraint).map {
+                WordChoiceSearch.Next(token: $0.token, bytes: Array(session.piece($0.token)), probability: $0.probability,
+                                      endsText: session.isEndOfGeneration($0.token))
+            }
+        }
+        words.forEach(yield)
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
+        logger.debug("Word choices: \(words.count) in \(elapsed, format: .fixed(precision: 0)) ms")
     }
 
     // MARK: - Chat
