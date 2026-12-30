@@ -22,6 +22,10 @@ final class IntentServices {
     private let showSettings: @MainActor (SettingsPage?) -> Void
     private let didChangeSettings: @MainActor () -> Void
     private let now: () -> Date
+    private var runningRewrites = 0
+
+    /// A Shortcuts rewrite has the model. Suggestions wait meanwhile: a new request would cancel the rewrite.
+    var isRewriting: Bool { runningRewrites > 0 }
 
     /// - Parameters:
     ///   - backend: a ready model, or throws `TabbitIntentError.noModel` / `.modelStillLoading`.
@@ -167,6 +171,8 @@ final class IntentServices {
             throw TabbitIntentError.textTooLong(limit: RewritePrompts.maxSelectionLength, translating: translating)
         }
         let backend = try await backend()
+        runningRewrites += 1
+        defer { runningRewrites -= 1 }
         let stream = backend.generate(
             system: RewritePrompts.system(for: instruction, writerName: preferences.userName,
                                           swissSpelling: preferences.swissSpelling),

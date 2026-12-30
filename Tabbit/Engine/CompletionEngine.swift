@@ -849,13 +849,11 @@ final class CompletionEngine {
     }
 
     private func streamCompletion(for field: FieldSnapshot, generation: Int) async {
-        guard let backend = backend(), backend.isReady else {
-            logger.debug("No suggestion: no model is ready")
-            note(.modelNotReady)
-            return
-        }
+        guard readyBackend() != nil else { return }
         let context = await contextIfEnabled(for: field)
         guard isCurrent(generation) else { return }
+        // Asked again: a Shortcuts rewrite may have taken the model while the context came in.
+        guard let backend = readyBackend() else { return }
         note(.waitingForModel)
 
         let maxWords = maxSuggestionWords
@@ -942,6 +940,15 @@ final class CompletionEngine {
         if suggestionID == nil, let held { suggestionID = showCompletion(held, requestedFor: field) }
         guard let suggestionID, active?.id == suggestionID else { return }
         recordShownIfNeeded()
+    }
+
+    private func readyBackend() -> CompletionBackend? {
+        guard let backend = backend(), backend.isReady else {
+            logger.debug("No suggestion: no model is ready")
+            note(.modelNotReady)
+            return nil
+        }
+        return backend
     }
 
     /// When the caret is inside a word, the suggestion has to finish it into a word the spell checker, the vocabulary,
