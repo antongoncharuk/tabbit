@@ -1,0 +1,11 @@
+<h2>Tabbit 0.7.0: better suggestions, and a list to pick from</h2>
+<p>There is a new recommended model that guesses your next words better. Already using Tabbit? You stay on your old model until you switch, see below.</p>
+<ul>
+  <li><strong>New model: Gemma 4 E2B Base.</strong> In our test, 51 of 100 grey words were right instead of 38. The price: suggestions are slightly shorter, about 2.5 words instead of 3. There is also Gemma 4 E4B Base (5.3 GB), which is slightly better and needs more memory.</li>
+  <li><strong>How to switch.</strong> Open Settings › Models, download <strong>Gemma 4 E2B Base</strong> (3.4 GB) and select it. Tabbit does not do this for you.</li>
+  <li><strong>Keep your old model for Rewrite.</strong> The Base models can’t rewrite or translate, so Tabbit loads a second model for that: Gemma 4 E2B or another one you downloaded, or else Apple Intelligence. It is freed again after a few minutes.</li>
+  <li><strong>Pick the next word by number.</strong> Pause at a suggestion and a small list under it shows up to five next words. <kbd>Control</kbd> + <kbd>1</kbd> to <kbd>5</kbd> takes one. This works with the models Tabbit downloads, not with Apple Intelligence, Ollama or LM Studio. You can turn it off in Settings › Keyboard › Numbered word choices.</li>
+  <li><strong>The rabbit covers less text.</strong> It no longer sits on your words in plain text files in TextEdit and in other fields with a wide font.</li>
+  <li><strong>Fixed:</strong> typing no longer cancels a rewrite or translation started from the Shortcuts app, and ordinary text such as “Hansen, Hanna” is no longer mistaken for a password field.</li>
+</ul>
+<p>We measured the model on 24 English and German texts on one fast Mac (M5 Pro), and set it up with the same texts, so your gain may be smaller. Better or worse for you? Tell us on <a href="https://github.com/platret/tabbit/issues">GitHub</a>.</p>

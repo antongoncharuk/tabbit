@@ -23,7 +23,7 @@ export const VERSION: string = __TABBIT_VERSION__;
  *  release changes the size by a megabyte or more. */
 export const APP_SIZE = "14 MB";
 /** The recommended and the smallest model with their downloads, as on /models/ (Tabbit/Inference/ModelCatalog.swift). */
-export const MODEL_SIZE = { name: "Gemma 4 E2B", size: "3.1 GB" } as const;
+export const MODEL_SIZE = { name: "Gemma 4 E2B Base", size: "3.4 GB" } as const;
 export const SMALLEST_MODEL = { name: "Gemma 3 1B", size: "0.8 GB" } as const;
 
 /** The name of the release feed (site/feed.ts), as a feed reader shows it. */
@@ -46,7 +46,7 @@ export const GLANCE: Fact[] = [
   },
   {
     term: "Where the AI runs",
-    text: "On your Mac. Gemma 4 E2B through llama.cpp by default, other Gemma, Qwen and Llama models, Apple Intelligence on macOS 26, or a model you run in Ollama or LM Studio on the same Mac.",
+    text: "On your Mac. Gemma 4 E2B Base through llama.cpp by default, other Gemma, Qwen and Llama models, Apple Intelligence on macOS 26, or a model you run in Ollama or LM Studio on the same Mac.",
     line: "On your Mac: Gemma, Qwen or Llama, Apple Intelligence, Ollama or LM Studio.",
     more: { label: "Models", href: "/models/" },
   },
