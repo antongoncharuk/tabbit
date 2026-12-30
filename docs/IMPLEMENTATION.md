@@ -236,7 +236,10 @@ sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
   full-size cache. Going on from such a prompt gives wrong words without an error. Keeping the prompts of two fields
   was tried and dropped for this: it was wrong at first, and with the check below it was no faster.
   `LlamaSession` asks `llama_memory_seq_pos_min` before it reuses a prompt and reads it again if its start is gone.
-- `LLAMA_KV_ROWS_DISABLE` is set because llama.cpp's shortcut for unified caches rounds differently.
+- For models with both sequences the context is made with `LLAMA_KV_ROWS_DISABLE` set. Otherwise llama.cpp gives the
+  attention lists of cells, which rounds differently (b13171, Gemma 4 E2B: other scores in 115 of 450 suggestions, no
+  other words) and was about 1 ms slower per suggestion; memory showed no clear difference. The variable is removed right
+  after, because llama.cpp also uses the lists for a few models with one sequence (architecture `qwen4exp`).
 - Recurrent and hybrid models cannot share or cut their state: they get one sequence for everything, as before 0.6.1.
   They can go on from it, so typing on after an accepted suggestion only reads the new text. Never ask for their first
   position: they keep only the newest state, so it is not 0 although nothing is lost.

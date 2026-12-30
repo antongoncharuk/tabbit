@@ -68,7 +68,7 @@ final class LlamaSession {
         contextParams.swa_full = true
         contextParams.no_perf = true
 
-        guard let context = llama_init_from_model(model, contextParams) else {
+        guard let context = LlamaRuntime.makeContext(model, contextParams) else {
             llama_model_free(model)
             throw LlamaError.contextCreationFailed
         }
@@ -371,9 +371,6 @@ enum LlamaRuntime {
     private static let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Inference")
 
     private static let initialization: Void = {
-        // With a unified cache llama.cpp collects the cells a prompt uses before the attention runs. That rounds a
-        // little differently, enough to change a word now and then. Off, suggestions are computed as with one sequence.
-        setenv("LLAMA_KV_ROWS_DISABLE", "1", 1)
         // Only errors: llama.cpp's info and warning output is load-time noise.
         llama_log_set({ level, text, _ in
             guard level == GGML_LOG_LEVEL_ERROR, let text else { return }
@@ -385,4 +382,20 @@ enum LlamaRuntime {
     static func initializeOnce() {
         _ = initialization
     }
+
+    /// With a unified cache llama.cpp hands the attention a list of the cells a prompt uses, instead of masking the
+    /// others. That rounds differently than with one sequence: in 450 test suggestions no word changed but 115 had other
+    /// scores, which decide how much is shown, and each took about 1 ms longer. Only an environment variable turns it
+    /// off, which llama.cpp reads while it makes a context. It is gone again afterwards: some models with one sequence
+    /// are built around such lists.
+    static func makeContext(_ model: OpaquePointer, _ params: llama_context_params) -> OpaquePointer? {
+        contextLock.withLock {
+            if params.kv_unified { setenv(noCellLists, "1", 1) }
+            defer { if params.kv_unified { unsetenv(noCellLists) } }
+            return llama_init_from_model(model, params)
+        }
+    }
+
+    private static let noCellLists = "LLAMA_KV_ROWS_DISABLE"
+    private static let contextLock = NSLock()
 }

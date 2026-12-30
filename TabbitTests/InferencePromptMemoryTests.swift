@@ -98,6 +98,7 @@ final class InferencePromptMemoryTests: XCTestCase {
         try TinyRecurrentModel.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         let session = try LlamaSession(modelURL: url)
+        XCTAssertNil(getenv("LLAMA_KV_ROWS_DISABLE"), "only for models that keep two prompts, or some others lose what makes them quick")
         func read(_ tokens: [llama_token], with session: LlamaSession) throws -> Int {
             try session.evaluate(tokens, for: .suggestion, reserving: 20, isCancelled: { false })
         }
