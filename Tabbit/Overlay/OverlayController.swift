@@ -184,8 +184,9 @@ final class OverlayController: SuggestionPresenting {
             let badgeFrame = OverlayLayout.badgeFrame(
                 caret: anchor,
                 field: fieldFrame,
-                lineWidthBeforeCaret: TextMeasurer.width(of: Self.currentLine(before: field.textBeforeCaret),
-                                                         font: TextMeasurer.font(name: field.fontName, size: metrics.fontSize)),
+                lineWidthBeforeCaret: field.lineStartX.map { anchor.minX - $0 }
+                    ?? TextMeasurer.width(of: Self.currentLine(before: field.textBeforeCaret),
+                                          font: TextMeasurer.font(name: field.fontName, size: metrics.fontSize)),
                 screen: screen,
                 metrics: metrics
             )
