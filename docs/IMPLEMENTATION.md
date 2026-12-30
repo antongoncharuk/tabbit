@@ -219,6 +219,29 @@ thread and for at most 100 ms, and is not kept, stored, logged or put in the che
   alert is brought up by turning the switch on, or right after the first copy if there was no text then; after it
   (`.ask`, `.alwaysDeny`) nothing is read and the row points to System Settings › Privacy & Security › Paste from Other Apps.
 
+## The model's memory
+
+llama.cpp keeps what it has read (the KV cache, 4,096 tokens), so a keystroke only costs the new tokens. A rewrite or
+translation used to push the typed text out, and the next suggestion read it all again. Now each has its own llama.cpp
+sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
+
+- Both sequences share all cells (`kv_unified`), so this needs no extra memory. Without that flag llama.cpp would split
+  the 4,096 tokens between them.
+- A rewrite sits behind the suggestion prompt, and the next suggestion removes it. So the suggestion prompt is always in
+  one piece at the start of the cache, and its words are the same as with one sequence.
+- Room for the rewrite and everything it may generate is made before it is read. If that does not fit next to the
+  suggestion prompt (selections from roughly 4,000 characters), the suggestion prompt goes, as it always did.
+- Do not let two long prompts take turns in this cache. Gemma's sliding-window layers look back only 512 tokens, and
+  llama.cpp can drop the start of the prompt that is waiting (it seems to count older cells as free), even with the
+  full-size cache. Going on from such a prompt gives wrong words without an error. Keeping the prompts of two fields
+  was tried and dropped for this: it was wrong at first, and with the check below it was no faster.
+  `LlamaSession` asks `llama_memory_seq_pos_min` before it reuses a prompt and reads it again if its start is gone.
+- `LLAMA_KV_ROWS_DISABLE` is set because llama.cpp's shortcut for unified caches rounds differently.
+- Recurrent and hybrid models cannot share or cut their state: they get one sequence for everything.
+
+`InferencePromptMemoryTests` checks the bookkeeping, and with the real model that the words are the same as with a
+memory for one prompt, in several orders.
+
 ## Rules
 
 - Coordinates in `FieldSnapshot` are Quartz global (top-left origin). Convert with `CGRect.appKitRect(fromQuartz:)`.
