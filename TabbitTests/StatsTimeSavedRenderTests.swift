@@ -1,3 +1,5 @@
+// The sample statistics are only in Debug builds; the Release benchmark builds without this file.
+#if DEBUG
 import SwiftUI
 import XCTest
 @testable import Tabbit
@@ -57,3 +59,4 @@ final class StatsTimeSavedRenderTests: XCTestCase {
         }
     }
 }
+#endif
