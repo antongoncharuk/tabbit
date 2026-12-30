@@ -25,9 +25,9 @@ from the key to the grey text in the last 50 tries in that app, **Speed by step*
 | Step | Meaning |
 |---|---|
 | `app shows the key` | From the key until the app's text had it, with Tabbit's own short wait. |
-| `field read` | One look at the text and the caret. High numbers: the app is slow to answer. |
+| `field read` | One look at the text and the caret. High numbers: the app is slow to answer. Over 40 ms, suggestions wait until you stop typing for 0.3 seconds, so Tabbit does not hold up your keys. |
 | `context` | Waiting for the window, page and clipboard text the model also reads. |
-| `model` | From asking the model to its first words. |
+| `model` | From when the text and the context are known to the model's first words. Often shorter than the model takes: it already starts when an early look shows the key. |
 
 Each pair is the time half of the tries stay within, then 95 of 100. `read again` counts tries where the app did not show
 the key at the first look. The times are kept in memory only, and none for blocked
