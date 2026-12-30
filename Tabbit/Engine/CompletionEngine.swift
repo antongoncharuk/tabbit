@@ -25,8 +25,9 @@ final class CompletionEngine {
         var earlyLookLimit: Double = 20
         /// An app that takes longer than this for two reads in a row, in milliseconds, answers slowly. A key pressed
         /// during a read has to wait for it, so there the field is only read once the user stops for `slowSettle`, at the
-        /// price of suggestions while typing. Measured in a slow test app at 157 ms a key: with reads of 79 ms, half of
-        /// the keys waited 22 ms or longer; with reads of 42 ms, half of them 0.1 ms at most, so that stays as it is.
+        /// price of suggestions while typing. Measured twice in a slow test app at 157 ms a key: with reads of about
+        /// 80 ms, half of the keys waited 18 and 22 ms or longer; with reads of about 45 ms, half of them 0.1 and 4 ms at
+        /// most (1 in 20 about 40 ms), so there suggestions while typing are worth more.
         var slowRead: Double = 60
         var slowSettle: Duration = .milliseconds(300)
         /// Wait between re-reads while the field does not show the expected text yet.
