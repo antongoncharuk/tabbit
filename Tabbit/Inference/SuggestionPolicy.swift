@@ -128,13 +128,13 @@ struct SuggestionPolicy {
 
         /// For base models (`ModelEntry.isBase`), whose scores are lower than a chat model's and mean more. From a shadow
         /// run of Gemma 4 E2B on 24 texts the limits had not been tuned on (`scripts/tune_phrase_limits.py`): at these
-        /// first-word limits the first word is right about 88 % (inside a word), 59 % (after a finished one) and 70 %
+        /// first-word limits the first word is right about 88 % (inside a word), 52 % (after a finished one) and 61 %
         /// (after a space) of the time. After a clause mark and at a sentence start there were too few cases to tell,
-        /// so those two are careful guesses. `restChance`: about half of all shown words match what was typed at 0.04.
-        /// Read by hand, nearly all phrases of 3 or more words from 0.05 to 0.10 were something the writer could have
-        /// meant, and about three in four from 0.02 to 0.05, which only finishing the sentence allows.
+        /// so those two are careful guesses. `restChance`: half of all shown words match what was typed at 0.05, 42 %
+        /// at 0.01, which only finishing the sentence allows. Read by hand, nearly all phrases of 3 or more words from
+        /// 0.05 to 0.10 were something the writer could have meant, and about three in four from 0.02 to 0.05.
         static let base = Thresholds(
-            midWord: 0.2, afterWord: 0.5, afterSpace: 0.35, afterClause: 0.5, sentenceStart: 0.5, nextWord: 0,
+            midWord: 0.2, afterWord: 0.35, afterSpace: 0.25, afterClause: 0.5, sentenceStart: 0.5, nextWord: 0,
             afterDanglingWord: 0, runningProduct: 0, minimumToken: 0, firstTokenMargin: 0, clauseCrossing: 0, restChance: 0.05
         )
 
@@ -163,7 +163,7 @@ struct SuggestionPolicy {
             // Read by hand on the tuning texts: of the phrases of 4 or more words with an average of 0.80 or more, 78 %
             // read as something the writer could have meant, from 0.75 to 0.80 about half, from 0.70 to 0.75 one in nine.
             if phraseMean == 0, restChance == 0 { loosened.phraseMean = finishesSentence ? 0.75 : 0.80 }
-            if finishesSentence { loosened.restChance = min(restChance, 0.02) }
+            if finishesSentence { loosened.restChance = min(restChance, 0.01) }
             // A reply says the words of the message again ("yes, I can bring the printed handouts to the workshop").
             loosened.maxCopiedWords = max(maxCopiedWords, 8)
             loosened.nextWord = 0
