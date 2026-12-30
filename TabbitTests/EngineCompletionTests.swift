@@ -35,6 +35,9 @@ final class FakeFocus: FocusReading {
     var label: String?
     /// False: the app gives no text, so `before` and `after` stand for nothing.
     var isTextReadable = true
+    /// Reads without a caret before the pretend app has its text boxes.
+    var readsWithoutCaret = 0
+    var isCaretComing = false
     /// Tells pretend fields apart (another compose window in the same app); the app's pid stays the same.
     var elementID: pid_t?
     /// How long a read takes, in milliseconds: an app that answers slowly.
@@ -62,10 +65,12 @@ final class FakeFocus: FocusReading {
             }
         }
         guard isFocused else { return nil }
+        let hasCaret = readsWithoutCaret == 0
+        if !hasCaret { readsWithoutCaret -= 1 }
         return FieldSnapshot(
             appBundleID: bundleID, appName: appName, pid: pid, element: element ?? AXUIElementCreateApplication(elementID ?? pid),
             textBeforeCaret: before, textAfterCaret: after, selectedText: "",
-            caretRect: CGRect(x: 100, y: 100, width: 1, height: 16), fieldFrame: CGRect(x: 0, y: 90, width: 400, height: 36),
+            caretRect: hasCaret ? CGRect(x: 100, y: 100, width: 1, height: 16) : nil, fieldFrame: CGRect(x: 0, y: 90, width: 400, height: 36),
             fontSize: 13, isSecure: isSecure, browserHost: browserHost, windowTitle: "Untitled", hints: hints,
             isTextReadable: isTextReadable
         )
@@ -308,6 +313,7 @@ final class EngineHarness {
         timing.settle = .zero
         timing.resync = .milliseconds(5)
         timing.resyncAttempts = 5
+        timing.caretComing = .milliseconds(5)
         timing.contextTimeout = .milliseconds(50)
         timing.contextPause = contextPause
         timing.undoLifetime = undoLifetime
@@ -361,6 +367,27 @@ final class EngineHarness {
 
 @MainActor
 final class EngineCompletionTests: XCTestCase {
+    /// Issue 34: the first sentence after Obsidian opened.
+    func testASentenceFinishedBeforeTheCaretIsKnownStillGetsItsSuggestion() async {
+        let h = EngineHarness(replies: [[" from you."]])
+        h.focus.isCaretComing = true
+        h.focus.readsWithoutCaret = 8
+        h.focus.before = "I am looking forward to hearin"
+        h.type("g")
+        await h.waitUntil("it shows without another key") { h.presenter.isVisible }
+    }
+
+    func testAFieldThatNeverHasACaretIsReadOnce() async {
+        let h = EngineHarness(replies: [[" from you."]])
+        h.focus.readsWithoutCaret = .max
+        h.focus.before = "I am looking forward to hearin"
+        h.type("g")
+        await h.waitUntil("read") { h.focus.snapshotCount > 0 }
+        await h.settle()
+        XCTAssertEqual(h.focus.snapshotCount, 1)
+        XCTAssertFalse(h.presenter.isVisible)
+    }
+
     func testTheReportHearsWhyNothingWasShown() async {
         let h = EngineHarness(replies: [["me", " is", " Alex."]])
         XCTAssertNil(h.engine.lastTry(in: "com.apple.TextEdit"))

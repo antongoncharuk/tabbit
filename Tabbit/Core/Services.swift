@@ -29,6 +29,8 @@ protocol FocusReading: AnyObject {
     func frontmostApp() -> (bundleID: String, name: String)?
     /// Host of the frontmost browser tab, if the frontmost app is a browser.
     func frontmostBrowserHost() -> String?
+    /// The app in front was asked for its text boxes a moment ago, so a missing caret may still come.
+    var isCaretComing: Bool { get }
     /// The caret may have moved without typing (click, scroll, app switch): drop any caret estimate.
     func forgetCaretEstimate()
     /// The text of a field's visible label, read only when asked; nil when it has none. Never logged or stored.
@@ -40,6 +42,7 @@ protocol FocusReading: AnyObject {
 
 extension FocusReading {
     func earlySnapshot() -> FieldSnapshot? { snapshot() }
+    var isCaretComing: Bool { false }
     func forgetCaretEstimate() {}
     func fieldLabel(of element: AXUIElement) -> String? { nil }
     func glance() -> FieldGlance? {

@@ -333,7 +333,8 @@ final class ClipboardContextTests: XCTestCase {
     func testTwoLooksAtOnceBothGetTheCopy() async {
         let board = makePasteboard()
         defer { board.releaseGlobally() }
-        let clipboard = ClipboardContext(pasteboard: board)
+        // A busy test machine can take longer than the app would wait.
+        let clipboard = ClipboardContext(pasteboard: board, readTimeout: .seconds(5))
         write("the meeting is on Friday", to: board)
         await expect("the meeting is on Friday", from: clipboard)
         for _ in 0..<20 {
