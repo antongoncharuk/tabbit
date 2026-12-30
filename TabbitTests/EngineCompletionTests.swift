@@ -157,6 +157,8 @@ final class FakeBackend: CompletionBackend {
     private(set) var requests: [CompletionRequest] = []
     /// Requests nobody waited for to the end.
     private(set) var stopped = 0
+    /// How often the engine asked for the backend: each time keeps a real model in memory, or loads it again.
+    var lookups = 0
 
     init(replies: [[String]]) {
         self.replies = replies
@@ -294,7 +296,7 @@ final class EngineHarness {
         let backend = backend
         engine = CompletionEngine(
             preferences: preferences, keyMonitor: monitor, focus: focus, inserter: inserter, presenter: presenter,
-            backend: { backend }, context: context, stats: stats, vocabulary: vocabulary, phrases: phrases,
+            backend: { backend.lookups += 1; return backend }, context: context, stats: stats, vocabulary: vocabulary, phrases: phrases,
             typoDetector: TypoDetector(spellChecker: spellChecker), timing: customTiming ?? timing
         )
         engine.start()

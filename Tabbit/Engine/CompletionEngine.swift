@@ -155,6 +155,9 @@ final class CompletionEngine {
     private var typedRun = TypedRun()
     private var headStart: HeadStart?
     private var headStartTask: Task<Void, Never>?
+    /// False once the engine asked for a model and got none that is ready, or not the built-in one: early looks are then
+    /// for nothing. Remembered, because asking has a price (`readyBackend`).
+    private var modelCanStartEarly = true
     /// How long the last read of the field took, in milliseconds, and how many in a row were slow (`Timing.slowRead`).
     private var lastReadTime = 0.0
     private var slowReads = 0
@@ -852,8 +855,8 @@ final class CompletionEngine {
 
     /// Only for the built-in model: a request too many costs a local server or Apple Intelligence more.
     private var mayLookEarly: Bool {
-        guard typedRun.canProveArrival, lastReadTime <= timing.earlyLookLimit,
-              let backend = backend(), backend.isReady, backend.kind == .llama, let app = focus.frontmostApp() else { return false }
+        guard typedRun.canProveArrival, lastReadTime <= timing.earlyLookLimit, modelCanStartEarly,
+              let app = focus.frontmostApp() else { return false }
         return app.bundleID != Brand.bundleID && !preferences.isBlocked(bundleID: app.bundleID)
     }
 
@@ -867,15 +870,25 @@ final class CompletionEngine {
         guard RequestGate.eligibility(of: field, preferences: preferences) == nil,
               RequestGate.suggestionRejection(for: field) == nil, RequestGate.modelRejection(for: field) == nil else { return true }
         if case .asks = aboutMePurpose(of: field, facts: AboutMeFacts(preferences: preferences)) { return true }
+        guard let backend = readyBackend(), backend.kind == .llama else { return true }
         // On its own: the first context in a field can take a while, and the usual read does not wait for this one.
         headStartTask = Task { [weak self] in
             guard let self else { return }
             let context = await self.contextIfEnabled(for: field)
-            guard self.isCurrent(generation), let backend = self.backend(), backend.isReady else { return }
+            guard self.isCurrent(generation) else { return }
             let request = self.completionRequest(for: field, context: context)
             self.headStart = HeadStart(request: request, backend: backend, stream: backend.complete(request))
         }
         return true
+    }
+
+    /// The model to ask, when one is ready. Only for a field that may get a suggestion: asking keeps the model in memory,
+    /// and loads it again after it was unloaded for being idle (`InferenceService.backend`). Typing in a terminal or a
+    /// password field must do neither.
+    private func readyBackend() -> CompletionBackend? {
+        let ready = backend().flatMap { $0.isReady ? $0 : nil }
+        modelCanStartEarly = ready?.kind == .llama
+        return ready
     }
 
     /// The early answer when it was asked for with exactly this request; any other one is stopped.
@@ -1010,7 +1023,7 @@ final class CompletionEngine {
     }
 
     private func streamCompletion(for field: FieldSnapshot, generation: Int) async {
-        guard let backend = backend(), backend.isReady else {
+        guard let backend = readyBackend() else {
             logger.debug("No suggestion: no model is ready")
             note(.modelNotReady)
             return

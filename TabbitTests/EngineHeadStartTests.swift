@@ -143,19 +143,13 @@ final class EngineHeadStartTests: XCTestCase {
         XCTAssertEqual(h.backend.requests[1].prefix, "My names")
     }
 
-    func testNoEarlyLooksInSlowAppsBlockedAppsAndForOtherModels() async {
-        for prepare in [
-            { $0.preferences.blockedApps = [BlockedApp(bundleID: "com.apple.TextEdit", name: "TextEdit")] },
-            { $0.backend.kind = .ollama },
-            { $0.backend.isReady = false },
-        ] as [(EngineHarness) -> Void] {
-            let h = harness([[" x"]])
-            prepare(h)
-            h.type("I saw th")
-            try? await Task.sleep(for: .milliseconds(100))
-            XCTAssertEqual(h.focus.snapshotCount, 0)
-            h.press(EngineHarness.escape)
-        }
+    func testNoEarlyLooksInSlowAndBlockedApps() async {
+        let h = harness([[" x"]])
+        h.preferences.blockedApps = [BlockedApp(bundleID: "com.apple.TextEdit", name: "TextEdit")]
+        h.type("I saw th")
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(h.focus.snapshotCount, 0)
+        h.press(EngineHarness.escape)
 
         var timing = CompletionEngine.Timing()
         timing.settle = .milliseconds(Self.settle)
@@ -169,6 +163,60 @@ final class EngineHeadStartTests: XCTestCase {
         slow.type("e")
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(slow.focus.snapshotCount, reads, "the last read took too long")
+    }
+
+    func testOtherModelsGetNoHeadStart() async {
+        for prepare in [{ $0.kind = .ollama }, { $0.isReady = false }] as [(FakeBackend) -> Void] {
+            let h = harness([[" old", " friend"], [" old", " friend"]])
+            prepare(h.backend)
+            h.type("I saw th")
+            try? await Task.sleep(for: .milliseconds(100))
+            XCTAssertTrue(h.backend.requests.isEmpty)
+            await h.waitUntil("the first request ended") { h.engine.lastTry(in: "com.apple.TextEdit") != nil }
+            try? await Task.sleep(for: .milliseconds(60))
+
+            // Known from the first request on, so the field is not read early for nothing.
+            let reads = h.focus.snapshotCount
+            h.type("e")
+            try? await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(h.focus.snapshotCount, reads)
+            h.press(EngineHarness.escape)
+        }
+    }
+
+    func testTheHeadStartComesBackOnceTheModelIsLoaded() async {
+        let h = harness([[" old", " friend"], [" old", " friend"]])
+        h.backend.isReady = false
+        h.type("I saw th")
+        await h.waitUntil("no model was ready") { h.engine.lastTry(in: "com.apple.TextEdit")?.outcome == .modelNotReady }
+        h.backend.isReady = true
+        h.type("e")
+        await h.waitUntil("the suggestion shows") { h.stats.shownWords.count == 1 }
+
+        let start = Date()
+        h.type("m")
+        await h.waitUntil("the model was asked") { h.backend.requests.count == 2 }
+        XCTAssertLessThan(Date().timeIntervalSince(start) * 1000, Self.settle)
+    }
+
+    /// Asking for the backend keeps the model in memory, and loads it again after it was unloaded for being idle.
+    func testTheModelIsLeftAloneWhereNothingIsEverSuggested() async {
+        for (place, prepare) in [
+            ("a blocked app", { $0.preferences.blockedApps = [BlockedApp(bundleID: "com.apple.TextEdit", name: "TextEdit")] }),
+            ("Tabbit itself", { $0.focus.bundleID = Brand.bundleID }),
+            ("a blocked site", { $0.focus.browserHost = "bank.example.com"; $0.preferences.blockedSites = ["bank.example.com"] }),
+            ("a password field", { $0.focus.isSecure = true }),
+            ("no field", { $0.focus.isFocused = false }),
+            ("suggestions off", { $0.preferences.suggestionsEnabled = false }),
+        ] as [(String, (EngineHarness) -> Void)] {
+            let h = harness([[" x"]])
+            prepare(h)
+            for letter in ["I saw th", "e", "m"] {
+                h.type(letter)
+                try? await Task.sleep(for: .milliseconds(Self.settle + 50))
+            }
+            XCTAssertEqual(h.backend.lookups, 0, place)
+        }
     }
 
     func testTheNextKeyStopsTheEarlyRequest() async {
