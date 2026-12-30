@@ -18,6 +18,7 @@
  *
  * The pictures in src/assets/tour/ are the welcome tour of Tabbit 0.4.2 drawn by its own code: OnboardingView through
  * ImageRenderer at 2x, light, US key names, with the states OnboardingTests.swift uses for its review renders.
+ * brain.webp and brain-downloading.webp are from 0.7.0, which recommends another model.
  * installer.webp is scripts/dmg/background.html. None of them is a macOS dialog, and none is made up.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -328,8 +329,8 @@ export function StartPage() {
               <TourWindow
                 crops={[[30, 166, 336, 188]]}
                 frames={[
-                  { src: brain, label: "Before", alt: "The model screen offers Gemma 4 E2B, recommended, 3.1 GB, with a Download button, and Apple Intelligence, built into macOS, with a Use button." },
-                  { src: brainDownloading, label: "Downloading", alt: "The same screen while Gemma 4 E2B downloads, at 42 percent. The bunny says: Keep going, it finishes in the background." },
+                  { src: brain, label: "Before", alt: "The model screen offers Gemma 4 E2B Base, recommended, 3.4 GB, with a Download button, and Apple Intelligence, built into macOS, with a Use button." },
+                  { src: brainDownloading, label: "Downloading", alt: "The same screen while Gemma 4 E2B Base downloads, at 42 percent. The bunny says: Keep going, it finishes in the background." },
                 ]}
               />
             }
