@@ -26,6 +26,8 @@ struct FieldSnapshot {
     var fieldFrame: CGRect?
     /// Best guess of the field's font point size (from AX attributed string or caret height).
     var fontSize: CGFloat?
+    /// PostScript name of the field's font, when Accessibility reports it.
+    var fontName: String?
     /// True for password / one-time-code / card fields, or while secure input is on. Never read or suggest there.
     var isSecure: Bool
     /// Host of the page when the field is inside a browser (e.g. "mail.google.com").

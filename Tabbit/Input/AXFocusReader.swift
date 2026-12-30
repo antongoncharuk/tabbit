@@ -161,8 +161,9 @@ final class AXFocusReader: FocusReading {
 
         let font = font(element, window: text.window)
         snapshot.fontSize = font?.size
+        snapshot.fontName = font?.name
         var trace = CaretTrace()
-        let anchor = caretAnchor(element, snapshot: snapshot, text: text, fontName: font?.name, family: app.family,
+        let anchor = caretAnchor(element, snapshot: snapshot, text: text, family: app.family,
                                  budget: probe == nil ? Self.fallbackBudget : Self.checkupBudget, trace: &trace)
         probe?.caretTrace = trace
         probe?.hasSelection = !selection.isEmpty
@@ -441,7 +442,6 @@ final class AXFocusReader: FocusReading {
         _ element: AXElement,
         snapshot: FieldSnapshot,
         text: TextAroundCaret,
-        fontName: String?,
         family: AppFamily,
         budget: TimeInterval,
         trace: inout CaretTrace
@@ -478,7 +478,7 @@ final class AXFocusReader: FocusReading {
         let deadline = clock() + budget
         let hasTimeLeft = { clock() < deadline }
 
-        let measuringFont = Self.measuringFont(name: fontName, size: snapshot.fontSize ?? Self.defaultFontSize)
+        let measuringFont = TextMeasurer.font(name: snapshot.fontName, size: snapshot.fontSize ?? Self.defaultFontSize)
         let measure: (String) -> CGFloat = { TextMeasurer.width(of: $0, font: measuringFont) }
         var run: TextRun?
         var runAnchor: CaretAnchor?
@@ -606,11 +606,6 @@ final class AXFocusReader: FocusReading {
         bundleID: String, fieldLength: Int, isReadable: Bool = true, hasNoGeometry: Bool = false
     ) -> Bool {
         AppCatalog.allowsFieldFrameAnchor(bundleID) || (isReadable && (fieldLength == 0 || hasNoGeometry))
-    }
-
-    /// The app's font when it is installed here, else the system font at the same size.
-    private static func measuringFont(name: String?, size: CGFloat) -> NSFont {
-        name.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size)
     }
 
     private func rememberIfPrecise(_ anchor: CaretAnchor, element: AXElement, snapshot: FieldSnapshot, text: TextAroundCaret) {
