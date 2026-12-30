@@ -50,7 +50,7 @@ final class AppServices {
             focus: focusReader,
             inserter: textInserter,
             presenter: overlay,
-            backend: { inference.backend },
+            backend: { IntentServices.shared.isRewriting ? nil : inference.backend },
             context: context,
             stats: stats,
             vocabulary: vocabulary,
