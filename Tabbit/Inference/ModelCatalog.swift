@@ -1,19 +1,27 @@
 import Foundation
 
 /// The models offered on the Models page. GGUF files are Q4_K_M quantisations from Unsloth on Hugging Face;
-/// sizes are the exact file sizes reported by the Hugging Face API.
+/// sizes are the exact file sizes reported by the Hugging Face API. Each download is pinned to a commit (`revision`): a file
+/// Unsloth replaces later would have another size and be turned down. To offer a newer one, change both.
 enum ModelCatalog {
     static let appleIntelligenceID = "apple-intelligence"
     static let defaultModelID = "gemma-4-e2b"
 
     static let entries: [ModelEntry] = [
-        gguf("gemma-4-e4b", "Gemma 4 E4B", .google, repo: "unsloth/gemma-4-E4B-it-GGUF", file: "gemma-4-E4B-it-Q4_K_M.gguf", bytes: 4_977_171_584),
-        gguf("gemma-4-e2b", "Gemma 4 E2B", .google, repo: "unsloth/gemma-4-E2B-it-GGUF", file: "gemma-4-E2B-it-Q4_K_M.gguf", bytes: 3_106_738_272, recommended: true),
-        gguf("gemma-3-4b", "Gemma 3 4B", .google, repo: "unsloth/gemma-3-4b-it-GGUF", file: "gemma-3-4b-it-Q4_K_M.gguf", bytes: 2_489_894_016),
-        gguf("qwen-3-1.7b", "Qwen 3 1.7B", .qwen, repo: "unsloth/Qwen3-1.7B-GGUF", file: "Qwen3-1.7B-Q4_K_M.gguf", bytes: 1_107_409_472),
-        gguf("gemma-3-1b", "Gemma 3 1B", .google, repo: "unsloth/gemma-3-1b-it-GGUF", file: "gemma-3-1b-it-Q4_K_M.gguf", bytes: 806_058_272),
-        gguf("qwen-3-4b", "Qwen 3 4B", .qwen, repo: "unsloth/Qwen3-4B-GGUF", file: "Qwen3-4B-Q4_K_M.gguf", bytes: 2_497_281_312),
-        gguf("llama-3.1-8b", "Llama 3.1 8B", .meta, repo: "unsloth/Llama-3.1-8B-Instruct-GGUF", file: "Llama-3.1-8B-Instruct-Q4_K_M.gguf", bytes: 4_920_739_200),
+        gguf("gemma-4-e4b", "Gemma 4 E4B", .google, repo: "unsloth/gemma-4-E4B-it-GGUF", revision: "bfc15c382204943c3a8fff0c750b94ae2364d7a3",
+             file: "gemma-4-E4B-it-Q4_K_M.gguf", bytes: 4_977_171_584),
+        gguf("gemma-4-e2b", "Gemma 4 E2B", .google, repo: "unsloth/gemma-4-E2B-it-GGUF", revision: "0314792d7f1f7e229411f620751375812bb9faf2",
+             file: "gemma-4-E2B-it-Q4_K_M.gguf", bytes: 3_106_738_272, recommended: true),
+        gguf("gemma-3-4b", "Gemma 3 4B", .google, repo: "unsloth/gemma-3-4b-it-GGUF", revision: "5c28c76ebfeeee5f3676f0518e5fc2ab67beffb4",
+             file: "gemma-3-4b-it-Q4_K_M.gguf", bytes: 2_489_894_016),
+        gguf("qwen-3-1.7b", "Qwen 3 1.7B", .qwen, repo: "unsloth/Qwen3-1.7B-GGUF", revision: "bd59ef4c1c7af8b7ade0d473f3ab0d48b9f1d338",
+             file: "Qwen3-1.7B-Q4_K_M.gguf", bytes: 1_107_409_472),
+        gguf("gemma-3-1b", "Gemma 3 1B", .google, repo: "unsloth/gemma-3-1b-it-GGUF", revision: "f7694be509de1c4ab9afc29f8353a315326c64f3",
+             file: "gemma-3-1b-it-Q4_K_M.gguf", bytes: 806_058_272),
+        gguf("qwen-3-4b", "Qwen 3 4B", .qwen, repo: "unsloth/Qwen3-4B-GGUF", revision: "9b5c4f3506ac99d74e59ecd9aa9abb05537b7f59",
+             file: "Qwen3-4B-Q4_K_M.gguf", bytes: 2_497_281_312),
+        gguf("llama-3.1-8b", "Llama 3.1 8B", .meta, repo: "unsloth/Llama-3.1-8B-Instruct-GGUF", revision: "918a0c01c1f0d89bc6c34596124c71a18cd42522",
+             file: "Llama-3.1-8B-Instruct-Q4_K_M.gguf", bytes: 4_920_739_200),
         ModelEntry(
             id: appleIntelligenceID,
             name: "Apple Intelligence",
@@ -51,7 +59,7 @@ enum ModelCatalog {
 
     private static func gguf(
         _ id: String, _ name: String, _ vendor: ModelEntry.Vendor,
-        repo: String, file: String, bytes: Int64, recommended: Bool = false
+        repo: String, revision: String, file: String, bytes: Int64, recommended: Bool = false
     ) -> ModelEntry {
         ModelEntry(
             id: id,
@@ -61,7 +69,7 @@ enum ModelCatalog {
             detail: "\(formattedSize(bytes)) · runs on this Mac with llama.cpp",
             sizeBytes: bytes,
             fileName: file,
-            downloadURL: URL(string: "https://huggingface.co/\(repo)/resolve/main/\(file)"),
+            downloadURL: URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file)"),
             recommended: recommended
         )
     }

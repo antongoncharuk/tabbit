@@ -42,6 +42,7 @@ final class InferenceModelStoreTests: XCTestCase {
             XCTAssertEqual(url.host, "huggingface.co")
             XCTAssertTrue(url.path.hasPrefix("/unsloth/"), entry.id)
             XCTAssertEqual(url.lastPathComponent, entry.fileName)
+            XCTAssertNotNil(url.path.range(of: "/resolve/[0-9a-f]{40}/", options: .regularExpression), entry.id)
             XCTAssertTrue(entry.fileName.hasSuffix("Q4_K_M.gguf"))
             XCTAssertGreaterThan(entry.sizeBytes, 500_000_000)
         }
