@@ -16,6 +16,13 @@ final class CompletionEngine {
     struct Timing {
         /// Added to the trigger delay so the target app has applied the keystroke and Accessibility reflects it.
         var settle: Duration = .milliseconds(25)
+        /// Early looks at the field while `settle` runs (from its start). The first one that certainly shows the typed
+        /// text (`TypedRun`) lets the model start; nothing is shown before the usual read. Measured in five apps: a read
+        /// 8 ms after the key had the letter in 124 of 154 tries, after 15 ms in 294 of 294.
+        var earlyLooks: [Duration] = [.milliseconds(8), .milliseconds(15)]
+        /// No early looks while the app took longer than this for the last read, in milliseconds: every read holds up the
+        /// main thread, and the event tap with it. Ordinary apps took 13 at most.
+        var earlyLookLimit: Double = 20
         /// Wait between re-reads while the field does not show the expected text yet.
         var resync: Duration = .milliseconds(30)
         var resyncAttempts = 3
@@ -101,6 +108,14 @@ final class CompletionEngine {
         let prefixIsWholeText: Bool
     }
 
+    /// A model request that started before the field was read the usual way. It only counts when that read asks for
+    /// exactly the same.
+    private struct HeadStart {
+        let request: CompletionRequest
+        let backend: CompletionBackend
+        let stream: AsyncThrowingStream<String, Error>
+    }
+
     private static let maximumPendingWords = 64
     private static let maximumPendingSentences = 8
 
@@ -131,6 +146,12 @@ final class CompletionEngine {
     /// Sentences the user finished, offered to phrase learning once the next snapshot shows the field is eligible
     /// and nothing can still change them (a typo fix on offer, an accept the undo key could take back).
     private var pendingSentences: [String] = []
+    /// What was typed in one go up to now, to tell early whether the field shows it.
+    private var typedRun = TypedRun()
+    private var headStart: HeadStart?
+    private var headStartTask: Task<Void, Never>?
+    /// How long the last read of the field took, in milliseconds.
+    private var lastReadTime = 0.0
     /// Text the last keystroke or insertion puts before the caret; a request waits until the field shows it.
     private var expectedTail: String?
     /// The last key was Return or Enter passing through: a request may wait for its line break (`isBehind`).
@@ -265,6 +286,7 @@ final class CompletionEngine {
         }
         let plan = KeyPolicy.plan(for: intent, showing: showing, undoRequested: undoRequested)
         expectsLineBreak = plan == .restart && intent == .other && KeyClassifier.endsLine(key)
+        followRun(key, intent: intent, plan: plan)
         trackTyping(key, intent: intent, plan: plan)
         trackSentences(key, intent: intent, plan: plan)
         settleTypeOver(after: intent)
@@ -320,6 +342,20 @@ final class CompletionEngine {
         guard let active, presenter.isVisible else { return nil }
         return ShownSuggestion(remaining: active.progress.remaining, isTypo: active.replacesTypedText,
                                isAtLineEnd: !active.isFieldStale && active.field.isKnownToBeAtLineEnd)
+    }
+
+    /// What an accept puts in joins the run where it is inserted.
+    private func followRun(_ key: KeyStroke, intent: KeyIntent, plan: KeyPlan) {
+        switch (intent, plan) {
+        case (_, .acceptNextWord), (_, .acceptSentence), (_, .acceptAll), (.escape, .dismiss):
+            break
+        case (.text(let typed), .advance), (.text(let typed), .restart):
+            typedRun.type(typed)
+        case (.deleteBackward, .restart) where !KeyClassifier.deletesMoreThanOneCharacter(key):
+            typedRun.deleteBackward()
+        default:
+            typedRun.reset()
+        }
     }
 
     private func trackTyping(_ key: KeyStroke, intent: KeyIntent, plan: KeyPlan) {
@@ -459,6 +495,8 @@ final class CompletionEngine {
         focus.forgetCaretEstimate()
         dismissSuggestion()
         pendingTypeOver = nil
+        typedRun.reset()
+        lastReadTime = 0
         wordTracker.reset()
         pendingTypedWords.removeAll()
         sentenceTracker.reset()
@@ -475,6 +513,7 @@ final class CompletionEngine {
     private func insertAccepted(_ chunk: String, into field: FieldSnapshot, suggestionID: UUID) {
         guard inserter.insert(chunk, into: field) else {
             logger.error("Could not insert the accepted text")
+            typedRun.reset()
             sentenceTracker.abandon()
             forgetUndo()
             if active?.id == suggestionID { endSession() }
@@ -482,6 +521,7 @@ final class CompletionEngine {
         }
         stats.recordAccepted(words: WordChunker.wordCount(chunk), keystrokesSaved: max(0, chunk.count - 1), app: field.appName)
 
+        typedRun.type(chunk)
         guard let active, active.id == suggestionID else { return }
         if active.progress.remaining.isEmpty {
             endSession()
@@ -502,6 +542,8 @@ final class CompletionEngine {
         }
         stats.recordTypoAccepted(app: field.appName)
         if let word { vocabulary.suppress(word) }
+        typedRun.reset()
+        typedRun.type(fix.corrected)
         expectedTail = fix.corrected
         scheduleRequest()
     }
@@ -653,7 +695,7 @@ final class CompletionEngine {
         guard await pause(timing.settle) else { return }
         for attempt in 0...timing.resyncAttempts {
             guard let current = active else { return }
-            if let field = focus.snapshot(), field.pid == current.field.pid,
+            if let field = timed(focus.snapshot), field.pid == current.field.pid,
                TextRules.text(field.textBeforeCaret, endsWith: current.expectedPrefixTail) {
                 active?.field = field
                 active?.isFieldStale = false
@@ -695,7 +737,10 @@ final class CompletionEngine {
         stopwatch = RequestStopwatch()
         requestTask = Task { [weak self] in
             await self?.runRequest(generation: generation, extraDelay: extraDelay)
-            if self?.isCurrent(generation) == true { self?.keepTiming() }
+            if self?.isCurrent(generation) == true {
+                self?.dropHeadStart()
+                self?.keepTiming()
+            }
         }
     }
 
@@ -704,6 +749,7 @@ final class CompletionEngine {
         generation &+= 1
         requestTask?.cancel()
         requestTask = nil
+        dropHeadStart()
     }
 
     private func isCurrent(_ generation: Int) -> Bool {
@@ -711,8 +757,13 @@ final class CompletionEngine {
     }
 
     private func runRequest(generation: Int, extraDelay: Duration = .zero) async {
-        let delay = timing.settle + .milliseconds(max(0, preferences.triggerDelayMs)) + extraDelay
-        guard await pause(delay), isCurrent(generation) else { return }
+        let settle = timing.settle
+        let settleStart = ContinuousClock.now + .milliseconds(max(0, preferences.triggerDelayMs)) + extraDelay
+        for early in timing.earlyLooks where early < settle && mayLookEarly {
+            guard await pause(until: settleStart + early), isCurrent(generation) else { return }
+            if lookEarly(generation: generation) { break }
+        }
+        guard await pause(until: settleStart + settle), isCurrent(generation) else { return }
 
         // Cheap check first, so blocked apps (terminals) are never even read.
         if let app = focus.frontmostApp(), app.bundleID == Brand.bundleID || preferences.isBlocked(bundleID: app.bundleID) {
@@ -790,6 +841,50 @@ final class CompletionEngine {
         await streamCompletion(for: field, generation: generation)
     }
 
+    // MARK: Head start
+
+    /// Only for the built-in model: a request too many costs a local server or Apple Intelligence more.
+    private var mayLookEarly: Bool {
+        guard typedRun.canProveArrival, lastReadTime <= timing.earlyLookLimit,
+              let backend = backend(), backend.isReady, backend.kind == .llama, let app = focus.frontmostApp() else { return false }
+        return app.bundleID != Brand.bundleID && !preferences.isBlocked(bundleID: app.bundleID)
+    }
+
+    /// Reads the field before the usual wait is over and, when it certainly shows the typed text and the model would be
+    /// asked there, asks it already. True when there is no point in another early look. Everything else (word counts,
+    /// typo fixes, what shows and where) is left to the usual read, so an app that changes the text a moment later
+    /// (autocorrect, a completion in an address bar) is treated as ever.
+    private func lookEarly(generation: Int) -> Bool {
+        guard let field = readField(early: true), !field.isSecure else { return true }
+        guard typedRun.hasArrived(in: field.textBeforeCaret), field.caretRect != nil else { return false }
+        guard RequestGate.eligibility(of: field, preferences: preferences) == nil,
+              RequestGate.suggestionRejection(for: field) == nil, RequestGate.modelRejection(for: field) == nil else { return true }
+        if case .asks = aboutMePurpose(of: field, facts: AboutMeFacts(preferences: preferences)) { return true }
+        // On its own: the first context in a field can take a while, and the usual read does not wait for this one.
+        headStartTask = Task { [weak self] in
+            guard let self else { return }
+            let context = await self.contextIfEnabled(for: field)
+            guard self.isCurrent(generation), let backend = self.backend(), backend.isReady else { return }
+            let request = self.completionRequest(for: field, context: context)
+            self.headStart = HeadStart(request: request, backend: backend, stream: backend.complete(request))
+        }
+        return true
+    }
+
+    /// The early answer when it was asked for with exactly this request; any other one is stopped.
+    private func takeHeadStart(for request: CompletionRequest, from backend: CompletionBackend) -> AsyncThrowingStream<String, Error>? {
+        defer { dropHeadStart() }
+        guard let headStart, headStart.backend === backend, headStart.request == request else { return nil }
+        return headStart.stream
+    }
+
+    /// Letting go of a stream nobody reads stops its request.
+    private func dropHeadStart() {
+        headStartTask?.cancel()
+        headStartTask = nil
+        headStart = nil
+    }
+
     /// The rest of the learned phrase the user is typing, through the same path as a model's suggestion (so the
     /// accept keys, undo and statistics treat it the same). False when no phrase fits.
     private func showPhrase(for field: FieldSnapshot) -> Bool {
@@ -824,6 +919,8 @@ final class CompletionEngine {
             if field.isSecure { return field }
             guard isBehind(field) else {
                 stopwatch?.noteSettled()
+                // The app changed what was typed (autocorrect, a dead key): nothing to compare the next keys with.
+                if !TextRules.text(field.textBeforeCaret, endsWith: typedRun.text) { typedRun.reset() }
                 return field
             }
             if attempt < timing.resyncAttempts {
@@ -837,10 +934,16 @@ final class CompletionEngine {
     }
 
     /// Reads the field for the running request, and times it.
-    private func readField() -> FieldSnapshot? {
+    private func readField(early: Bool = false) -> FieldSnapshot? {
         let start = RequestStopwatch.now()
         defer { stopwatch?.noteRead(since: start) }
-        return focus.snapshot()
+        return timed(early ? focus.earlySnapshot : focus.snapshot)
+    }
+
+    private func timed(_ read: () -> FieldSnapshot?) -> FieldSnapshot? {
+        let start = RequestStopwatch.now()
+        defer { lastReadTime = RequestStopwatch.now() - start }
+        return read()
     }
 
     /// The field does not show the last keystroke yet: the typed text, or the line break of a Return after a sign-off
@@ -905,16 +1008,7 @@ final class CompletionEngine {
         stopwatch?.noteContext(since: contextStart)
         note(.waitingForModel)
 
-        let maxWords = maxSuggestionWords
-        var request = CompletionRequest(
-            prefix: field.textBeforeCaret, suffix: field.textAfterCaret, context: context,
-            vocabulary: vocabulary.words, phrases: phrases.phrases, maxWords: maxWords, appName: field.appName,
-            writerName: preferences.userName, writingStyle: preferences.writingStyle(forBundleID: field.appBundleID, host: field.browserHost)
-        )
-        request.language = languageDetector.language(for: field)
-        request.swissSpelling = preferences.swissSpelling
-        // Only for the content rules: the details never go into a prompt.
-        request.ownFacts = AboutMeFacts(preferences: preferences).guardExemptions
+        let request = completionRequest(for: field, context: context)
         var raw = ""
         var suggestionID: UUID?
         /// The start of a suggestion the user turned down here ("the" of "the cat"), waiting for the rest of the stream
@@ -928,7 +1022,7 @@ final class CompletionEngine {
         var isBelowFloor = false
         let asked = RequestStopwatch.now()
         do {
-            for try await piece in backend.complete(request) {
+            for try await piece in takeHeadStart(for: request, from: backend) ?? backend.complete(request) {
                 guard isCurrent(generation) else { return }
                 stopwatch?.notePiece(since: asked)
                 raw += piece
@@ -991,6 +1085,19 @@ final class CompletionEngine {
         if suggestionID == nil, let held { suggestionID = showCompletion(held, requestedFor: field) }
         guard let suggestionID, active?.id == suggestionID else { return }
         recordShownIfNeeded()
+    }
+
+    private func completionRequest(for field: FieldSnapshot, context: String?) -> CompletionRequest {
+        var request = CompletionRequest(
+            prefix: field.textBeforeCaret, suffix: field.textAfterCaret, context: context,
+            vocabulary: vocabulary.words, phrases: phrases.phrases, maxWords: maxSuggestionWords, appName: field.appName,
+            writerName: preferences.userName, writingStyle: preferences.writingStyle(forBundleID: field.appBundleID, host: field.browserHost)
+        )
+        request.language = languageDetector.language(for: field)
+        request.swissSpelling = preferences.swissSpelling
+        // Only for the content rules: the details never go into a prompt.
+        request.ownFacts = AboutMeFacts(preferences: preferences).guardExemptions
+        return request
     }
 
     /// When the caret is inside a word, the suggestion has to finish it into a word the spell checker, the vocabulary,
@@ -1322,9 +1429,11 @@ final class CompletionEngine {
         stats.recordSuggestionShown(words: WordChunker.wordCount(current.progress.text), app: current.field.appName)
     }
 
-    private func pause(_ duration: Duration) async -> Bool {
+    private func pause(_ duration: Duration) async -> Bool { await pause(until: .now + duration) }
+
+    private func pause(until deadline: ContinuousClock.Instant) async -> Bool {
         do {
-            try await Task.sleep(for: duration)
+            try await Task.sleep(until: deadline, clock: .continuous)
             return true
         } catch {
             return false

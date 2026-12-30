@@ -8,11 +8,12 @@ struct RequestTiming: Equatable {
     var settled: Double?
     /// How often the field had to be read again because it did not show the key yet.
     var rereads = 0
-    /// Each read of the field, in order: until it settled, and the one right before the suggestion shows.
+    /// Each read of the field, in order: early looks, until it settled, and the one right before the suggestion shows.
     var fieldReads: [Double] = []
     /// Waiting for the screen, page and clipboard context.
     var contextWait: Double?
-    /// From asking the model to the first text it gives.
+    /// From when the field and the context are known to the model's first text. Shorter than the model takes when it had
+    /// a head start.
     var firstPiece: Double?
     /// From the key to the grey text.
     var total: Double?

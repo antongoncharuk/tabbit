@@ -152,6 +152,8 @@ final class FakeBackend: CompletionBackend {
     var replies: [[String]]
     var delayBeforeEachPiece: Duration = .zero
     private(set) var requests: [CompletionRequest] = []
+    /// Requests nobody waited for to the end.
+    private(set) var stopped = 0
 
     init(replies: [[String]]) {
         self.replies = replies
@@ -171,7 +173,10 @@ final class FakeBackend: CompletionBackend {
                 }
                 continuation.finish()
             }
-            continuation.onTermination = { _ in producer.cancel() }
+            continuation.onTermination = { [weak self] end in
+                producer.cancel()
+                if case .cancelled = end { Task { @MainActor in self?.stopped += 1 } }
+            }
         }
     }
 
