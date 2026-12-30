@@ -37,6 +37,8 @@ final class FakeFocus: FocusReading {
     var isTextReadable = true
     /// Tells pretend fields apart (another compose window in the same app); the app's pid stays the same.
     var elementID: pid_t?
+    /// How long a read takes, in milliseconds: an app that answers slowly.
+    var readTime = 0.0
     private(set) var snapshotCount = 0
     private(set) var labelReads = 0
     private(set) var glanceCount = 0
@@ -50,6 +52,7 @@ final class FakeFocus: FocusReading {
 
     func snapshot() -> FieldSnapshot? {
         snapshotCount += 1
+        if readTime > 0 { usleep(UInt32(readTime * 1000)) }
         if let pending = late {
             if pending.reads == 0 {
                 before += pending.text
@@ -172,6 +175,10 @@ final class FakeBackend: CompletionBackend {
             continuation.finish()
         }
     }
+    /// Requests nobody waited for to the end.
+    private(set) var stopped = 0
+    /// How often the engine asked for the backend: each time keeps a real model in memory, or loads it again.
+    var lookups = 0
 
     init(replies: [[String]]) {
         self.replies = replies
@@ -191,7 +198,10 @@ final class FakeBackend: CompletionBackend {
                 }
                 continuation.finish()
             }
-            continuation.onTermination = { _ in producer.cancel() }
+            continuation.onTermination = { [weak self] end in
+                producer.cancel()
+                if case .cancelled = end { Task { @MainActor in self?.stopped += 1 } }
+            }
         }
     }
 
@@ -307,7 +317,7 @@ final class EngineHarness {
         let backend = backend
         engine = CompletionEngine(
             preferences: preferences, keyMonitor: monitor, focus: focus, inserter: inserter, presenter: presenter,
-            backend: { backend }, context: context, stats: stats, vocabulary: vocabulary, phrases: phrases,
+            backend: { backend.lookups += 1; return backend }, context: context, stats: stats, vocabulary: vocabulary, phrases: phrases,
             typoDetector: TypoDetector(spellChecker: spellChecker), timing: customTiming ?? timing
         )
         engine.start()

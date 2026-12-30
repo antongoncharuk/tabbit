@@ -119,6 +119,8 @@ final class CheckupReportTests: XCTestCase {
             "Site blocked: no",
             "Suggestions: on",
             "Last try: none in this app",
+            "Speed: not measured yet",
+            "Speed by step: not measured yet",
             "Provider: llama",
             "Model: gemma-3-1b",
             "Model state: ready",

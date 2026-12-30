@@ -138,7 +138,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             try session.tokenize(prompt.text, addSpecial: true, parseSpecial: false),
             limit: budget, keepingFirst: 1
         )
-        try session.evaluate(tokens, isCancelled: { job.isCancelled })
+        let reused = try session.evaluate(tokens, for: .suggestion, reserving: maxTokens, isCancelled: { job.isCancelled })
 
         var healing = HealingConstraint(prompt.healing)
         var healingScalarsToDrop = prompt.healing.unicodeScalars.count
@@ -146,11 +146,16 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
         var generated = 0
         var endOfText = false
         let sink = traceSink
-        var trace = sink.map { _ in CompletionTrace(prefix: request.prefix, healing: prompt.healing) }
+        var trace = sink.map { _ in
+            CompletionTrace(prefix: request.prefix, healing: prompt.healing, promptTokens: tokens.count, reusedTokens: reused)
+        }
 
         for _ in 0..<maxTokens {
             if job.isCancelled { throw CancellationError() }
             guard let (token, score) = session.nextToken(constraint: healing.isSatisfied ? nil : healing) else { break }
+            if trace != nil, trace?.firstTokenMs == nil {
+                trace?.firstTokenMs = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
+            }
             if session.isEndOfGeneration(token) {
                 endOfText = true
                 break
@@ -184,7 +189,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             sink(trace)
         }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
-        logger.debug("Completion: \(tokens.count) prompt tokens, \(generated) generated, \(elapsed, format: .fixed(precision: 0)) ms")
+        logger.debug("Completion: \(tokens.count) prompt tokens (\(reused) reused), \(generated) generated, \(elapsed, format: .fixed(precision: 0)) ms")
     }
 
     // MARK: - Word choices
@@ -201,7 +206,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             limit: session.contextLength - search.maxSteps - 1, keepingFirst: 1
         )
         let words = try search.words(healing: prompt.healing) { path, constraint in
-            try session.evaluate(tokens + path, isCancelled: { job.isCancelled })
+            try session.evaluate(tokens + path, for: .suggestion, reserving: 0, isCancelled: { job.isCancelled })
             return session.nextTokens(WordChoiceSearch.breadth, constraint: constraint).map {
                 WordChoiceSearch.Next(token: $0.token, bytes: Array(session.piece($0.token)), probability: $0.probability,
                                       endsText: session.isEndOfGeneration($0.token))
@@ -225,7 +230,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             try session.tokenize(prompt, addSpecial: addBOS, parseSpecial: true),
             limit: budget, keepingFirst: 1
         )
-        try session.evaluate(tokens, isCancelled: { job.isCancelled })
+        try session.evaluate(tokens, for: .rewrite, reserving: maxTokens, isCancelled: { job.isCancelled })
 
         let sampler = Self.makeChatSampler(vocabularySize: session.vocabularySize)
         defer { llama_sampler_free(sampler) }
@@ -263,6 +268,11 @@ struct CompletionTrace: Codable {
 
     var prefix: String
     var healing: String
+    /// The prompt's length, and how much of it was still in the cache. nil in traces recorded before these were kept.
+    var promptTokens: Int?
+    var reusedTokens: Int?
+    /// From the start of the work to the first token, the prompt read included.
+    var firstTokenMs: Double?
     var steps: [Step] = []
     /// The model ended on its own rather than running out of tokens or being cut.
     var endOfText = false

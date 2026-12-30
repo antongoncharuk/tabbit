@@ -91,6 +91,13 @@ final class AXFocusReader: FocusReading {
         return readField(element, pid: pid, app: app, probe: &noProbe, readsText: { _ in true })
     }
 
+    /// An editor that has not laid out the typed text yet may give no caret: that must not pause the caret lookups.
+    func earlySnapshot() -> FieldSnapshot? {
+        let history = probeHistory
+        defer { probeHistory = history }
+        return snapshot()
+    }
+
     /// Reads the focused `element` of app `pid` into a snapshot; nil when it is not an editable text field or
     /// has no caret. Notes what it finds on the way in `probe` (when one is passed) for the diagnostic report:
     /// role names, yes/no checks and how the caret lookups ended. `readsText` gets the page's host (nil outside a
