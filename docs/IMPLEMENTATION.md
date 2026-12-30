@@ -268,6 +268,35 @@ thread and for at most 100 ms, and is not kept, stored, logged or put in the che
   alert is brought up by turning the switch on, or right after the first copy if there was no text then; after it
   (`.ask`, `.alwaysDeny`) nothing is read and the row points to System Settings › Privacy & Security › Paste from Other Apps.
 
+## The model's memory
+
+llama.cpp keeps what it has read (the KV cache, 4,096 tokens), so a keystroke only costs the new tokens. A rewrite or
+translation used to push the typed text out, and the next suggestion read it all again. Now each has its own llama.cpp
+sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
+
+- Both sequences share all cells (`kv_unified`), so this needs no extra memory. Without that flag llama.cpp would split
+  the 4,096 tokens between them.
+- A rewrite sits behind the suggestion prompt, and the next suggestion removes it. So the suggestion prompt is always in
+  one piece at the start of the cache, and its words are the same as with one sequence.
+- Room for the rewrite and everything it may generate is made before it is read. If that does not fit next to the
+  suggestion prompt (selections from roughly 4,000 characters), the suggestion prompt goes, as it always did.
+- Do not let two long prompts take turns in this cache. Gemma's sliding-window layers look back only 512 tokens, and
+  llama.cpp can drop the start of the prompt that is waiting (`find_slot` counts the older cells as free), even with the
+  full-size cache. Going on from such a prompt gives wrong words without an error. Keeping the prompts of two fields
+  was tried and dropped for this: it was wrong at first, and with the check below it was no faster.
+  `LlamaSession` asks `llama_memory_seq_pos_min` before it reuses a prompt and reads it again if its start is gone.
+- For models with both sequences the context is made with `LLAMA_KV_ROWS_DISABLE` set. Otherwise llama.cpp gives the
+  attention lists of cells, which rounds differently (b13171, Gemma 4 E2B: other scores in 115 of 450 suggestions, no
+  other words) and was about 1 ms slower per suggestion; memory showed no clear difference. The variable is removed right
+  after, because llama.cpp also uses the lists for a few models with one sequence (architecture `qwen4exp`).
+- Recurrent and hybrid models cannot share or cut their state: they get one sequence for everything, as before 0.6.1.
+  They can go on from it, so typing on after an accepted suggestion only reads the new text. Never ask for their first
+  position: they keep only the newest state, so it is not 0 although nothing is lost.
+
+`InferencePromptMemoryTests` checks the bookkeeping, a tiny recurrent model it writes itself, and with the real model
+that suggestions (also from prompts of more than 600 tokens) are the same as if nothing had been rewritten, down to the
+scores, in several orders.
+
 ## Rules
 
 - Coordinates in `FieldSnapshot` are Quartz global (top-left origin). Convert with `CGRect.appKitRect(fromQuartz:)`.
