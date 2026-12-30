@@ -65,6 +65,8 @@ final class EngineWordChoiceTests: XCTestCase {
 
     private func harnessShowingChoices() async -> EngineHarness {
         let h = EngineHarness(replies: [["me is Alex."], [" is big"]], knownWords: ["my", "name", "nation", "navy", "is", "alex", "big"])
+        // On by default on Swiss Macs, where a word in an unknown language may be dialect and is not checked.
+        h.preferences.swissSpelling = false
         h.backend.choices = ["me", "tion", "vy", "qq"]
         h.type("My na")
         await h.waitUntil("the choices are listed") { !h.presenter.choices.isEmpty }
