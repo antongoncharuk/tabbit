@@ -50,9 +50,9 @@ enum LanguageDetection {
     }
 }
 
-/// The language of each field, decided once and then kept, so the prompt header (and the model's cache behind it)
-/// stays the same while the user types. Remembers only which field, how long its text was and the result,
-/// never the text.
+/// The language of each field, decided once per paragraph and then kept, so the prompt header (and the model's cache
+/// behind it) stays the same while the user types. A new paragraph keeps the language of the one before until it says
+/// enough itself. Remembers only which field, how long its text was, which paragraph and the result, never the text.
 @MainActor
 final class LanguageDetector {
     /// While the language is not known yet, the text has to grow this much before it is looked at again.
@@ -66,6 +66,8 @@ final class LanguageDetector {
         var length: Int
         /// nil while undecided.
         var language: WritingLanguage?
+        /// The line breaks before the paragraph that told the language; nil when only the text before it did.
+        var paragraph: Int?
     }
 
     private var current: FieldLanguage?
@@ -77,16 +79,24 @@ final class LanguageDetector {
 
     /// The language written in `field`, or nil while it cannot be told.
     func language(for field: FieldSnapshot) -> WritingLanguage? {
-        let length = field.textBeforeCaret.count
+        let text = field.textBeforeCaret
+        let length = text.count
+        let lineBreaks = text.count(where: \.isNewline)
+        var kept: WritingLanguage?
         if let known = current, isSameField(known, field), length >= known.length {
-            if let language = known.language { return language }
-            if length - known.length < Self.recheckGrowth { return nil }
+            if known.language == nil ? length - known.length < Self.recheckGrowth : known.paragraph == lineBreaks {
+                return known.language
+            }
+            kept = known.language
         }
-        // Another field, a field whose text got shorter than before (a message sent, the text cleared), or
-        // enough new text to try again.
-        let language = detect(field.textBeforeCaret)
+        // Another field, a field whose text got shorter than before (a message sent, the text cleared), another
+        // paragraph, or enough new text to try again.
+        let paragraph = text.lastIndex(where: \.isNewline).map { String(text[text.index(after: $0)...]) } ?? text
+        let own = detect(paragraph)
+        if own == nil, let kept { return kept }
+        let language = own ?? (lineBreaks > 0 ? detect(text) : nil)
         current = FieldLanguage(pid: field.pid, element: field.element, elementHash: CFHash(field.element),
-                                length: length, language: language)
+                                length: length, language: language, paragraph: own == nil ? nil : lineBreaks)
         return language
     }
 
