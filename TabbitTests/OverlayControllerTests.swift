@@ -65,6 +65,19 @@ final class OverlayControllerTests: XCTestCase {
         XCTAssertFalse(controller.contentPanel.isKeyWindow)
     }
 
+    func testTheBadgeStaysLeftOfAWideFont() throws {
+        let typed = "will fill in a list"
+        var field = try makeField(textBeforeCaret: typed)
+        field.fontName = "Menlo-Regular"
+        let font = try XCTUnwrap(NSFont(name: "Menlo-Regular", size: 13))
+        let lineStart: CGFloat = 270
+        field.caretRect?.origin.x = lineStart + (typed as NSString).size(withAttributes: [.font: font]).width
+        controller.show(Suggestion(kind: .completion, text: " of names"), for: field)
+
+        XCTAssertTrue(controller.badgePanel.isVisible)
+        XCTAssertLessThanOrEqual(controller.badgePanel.frame.maxX, lineStart)
+    }
+
     func testUpdateShrinksAndFollowsTheCaret() throws {
         let field = try makeField(textBeforeCaret: "My na")
         controller.show(Suggestion(kind: .completion, text: "me is Alex."), for: field)
