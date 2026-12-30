@@ -34,7 +34,6 @@ final class Preferences {
         let wasSetUp = defaults.bool(forKey: Keys.hasCompletedOnboarding) || defaults.object(forKey: Keys.onboardingVersion) != nil
         selectedModelID = defaults.string(forKey: Keys.selectedModelID)
             ?? (wasSetUp ? ModelCatalog.rewriteModelID : ModelCatalog.defaultModelID)
-        defaults.set(selectedModelID, forKey: Keys.selectedModelID)
         ollamaAddress = defaults.string(forKey: Keys.ollamaAddress) ?? ""
         lmStudioAddress = defaults.string(forKey: Keys.lmStudioAddress) ?? ""
         ollamaModel = defaults.string(forKey: Keys.ollamaModel) ?? ""
@@ -116,6 +115,8 @@ final class Preferences {
     var hasCompletedOnboarding: Bool {
         get { onboardingVersion >= Self.currentOnboardingVersion }
         set {
+            // Without a pick of their own: keeps the model this user started with (see `init`).
+            if newValue { defaults.set(selectedModelID, forKey: Keys.selectedModelID) }
             onboardingVersion = newValue ? Self.currentOnboardingVersion : 0
             // Finished: nothing to come back to. Asked for again: the tour starts from the top.
             tourProgress = nil
