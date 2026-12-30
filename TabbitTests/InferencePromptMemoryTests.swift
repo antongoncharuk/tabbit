@@ -89,6 +89,41 @@ final class InferencePromptMemoryTests: XCTestCase {
         XCTAssertEqual(memory.slots, [[], []])
     }
 
+    // MARK: With a model that keeps only its newest state
+
+    /// A recurrent model cannot go back in a text, but it can go on: after an accepted suggestion only the new text is
+    /// read. Its memory never starts at position 0, which must not be taken for a lost start.
+    func testRecurrentModelReadsOnlyWhatIsNew() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-mamba-\(UUID().uuidString).gguf")
+        try TinyRecurrentModel.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let session = try LlamaSession(modelURL: url)
+        func read(_ tokens: [llama_token], with session: LlamaSession) throws -> Int {
+            try session.evaluate(tokens, for: .suggestion, reserving: 20, isCancelled: { false })
+        }
+
+        var text = try session.tokenize("the quick brown fox jumps over the lazy dog", addSpecial: true, parseSpecial: false)
+        XCTAssertEqual(try read(text, with: session), 0)
+        for _ in 0..<5 {
+            let next = try XCTUnwrap(session.nextToken(constraint: nil)).token
+            text.append(next)
+            try session.append(next)
+        }
+        let known = text.count
+        text += try session.tokenize("and on", addSpecial: false, parseSpecial: false)
+        XCTAssertEqual(try read(text, with: session), known, "the accepted words are still there")
+
+        // Going back is not possible: everything is read again, and nothing of the longer text is left in the state.
+        let shorter = Array(text.prefix(known - 3))
+        XCTAssertEqual(try read(shorter, with: session), 0)
+        let again = try XCTUnwrap(session.nextToken(constraint: nil))
+        let new = try LlamaSession(modelURL: url)
+        XCTAssertEqual(try read(shorter, with: new), 0)
+        let first = try XCTUnwrap(new.nextToken(constraint: nil))
+        XCTAssertEqual(again.token, first.token)
+        XCTAssertEqual(again.score.p, first.score.p)
+    }
+
     // MARK: With the real model
 
     private final class LastTrace: @unchecked Sendable { var value: CompletionTrace? }

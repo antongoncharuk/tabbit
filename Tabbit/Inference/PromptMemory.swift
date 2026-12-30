@@ -38,6 +38,7 @@ struct PromptMemory {
     }
 
     var activeCount: Int { slots[active].count }
+    var keepsBoth: Bool { slots.count > 1 }
 
     /// Makes room for `tokens` and updates the books. `reserving` is how many tokens may be generated after them, so
     /// a rewrite can never run out of room half way.
@@ -46,7 +47,7 @@ struct PromptMemory {
         var plan = Plan(slot: active, reused: TokenWindow.reusableCount(cached: slots[active], new: tokens))
         slots[active].removeSubrange(plan.reused...)
 
-        if slots.count > 1 {
+        if keepsBoth {
             let other = 1 - active
             let fits = slots[other].count + tokens.count + reserving <= capacity
             if !slots[other].isEmpty, use == .suggestion || !fits {

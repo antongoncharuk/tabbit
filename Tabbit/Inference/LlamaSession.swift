@@ -190,11 +190,20 @@ final class LlamaSession {
         let memory = llama_get_memory(context)
         let slot = llama_seq_id(plan.slot)
         if let dropped = plan.dropped { llama_memory_seq_rm(memory, llama_seq_id(dropped), -1, -1) }
-        // Not every model can forget part of a text. And a sliding-window model may have lost the start of one, which
-        // shows in nothing but wrong words. In both cases the prompt is read from the start.
-        let isCut = llama_memory_seq_rm(memory, slot, llama_pos(plan.reused), -1)
-        if isCut, plan.reused == 0 || llama_memory_seq_pos_min(memory, slot) == 0 { return plan.reused }
-        llama_memory_seq_rm(memory, slot, -1, -1)
+        // Not every model can forget part of a text: then the prompt is read from the start.
+        var isInPlace = llama_memory_seq_rm(memory, slot, llama_pos(plan.reused), -1)
+        if prompts.keepsBoth, plan.reused > 0 {
+            // While a second prompt is read, a sliding-window model may lose the start of the first, which shows in
+            // nothing but wrong words. Only asked here: a recurrent model, which always has one sequence, keeps its
+            // newest state alone, so its first position is never 0 although it remembers everything.
+            isInPlace = isInPlace && llama_memory_seq_pos_min(memory, slot) == 0
+        }
+        if isInPlace { return plan.reused }
+        if prompts.keepsBoth {
+            llama_memory_seq_rm(memory, slot, -1, -1)
+        } else {
+            llama_memory_clear(memory, true)
+        }
         prompts.restartActive()
         return 0
     }

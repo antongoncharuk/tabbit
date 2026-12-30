@@ -237,7 +237,9 @@ sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
   was tried and dropped for this: it was wrong at first, and with the check below it was no faster.
   `LlamaSession` asks `llama_memory_seq_pos_min` before it reuses a prompt and reads it again if its start is gone.
 - `LLAMA_KV_ROWS_DISABLE` is set because llama.cpp's shortcut for unified caches rounds differently.
-- Recurrent and hybrid models cannot share or cut their state: they get one sequence for everything.
+- Recurrent and hybrid models cannot share or cut their state: they get one sequence for everything, as before 0.6.1.
+  They can go on from it, so typing on after an accepted suggestion only reads the new text. Never ask for their first
+  position: they keep only the newest state, so it is not 0 although nothing is lost.
 
 `InferencePromptMemoryTests` checks the bookkeeping, and with the real model that the words are the same as with a
 memory for one prompt, in several orders.
