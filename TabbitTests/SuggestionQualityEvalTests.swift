@@ -77,7 +77,8 @@ final class SuggestionQualityEvalTests: XCTestCase {
         let replays = fixtures.flatMap(\.replays)
         let vocabulary = fixtures.compactMap(\.sessionVocabulary).first ?? []
         let runStart = Date()
-        var promptBuilder = PromptBuilder()
+        let modelID = ModelCatalog.entries.first { $0.fileName == modelURL.lastPathComponent }?.id ?? ""
+        var promptBuilder = PromptBuilder.forDownloadedModel(id: modelID)
         if let characters = Self.environment["TABBIT_QUALITY_EVAL_CONTEXT"].flatMap(Int.init) {
             promptBuilder.maxContextCharacters = characters
             promptBuilder.maxContextLines = characters / 50
@@ -869,7 +870,7 @@ enum QualityChecks {
         if shown.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x2000) }) {
             flags.append("emoji")
         }
-        let leaks = ["Text:", "Context:", "is writing the text below", "Visible text", "Language:", "Names", "Writer:",
+        let leaks = ["Text:", "Context:", "is writing the text below", "Visible text", "Language:", "Names:", "Names and terms", "Writer:",
                      "Phrases the writer", "App:", "Window:", "Continue in", "Swiss spelling", "after the cursor"]
         if leaks.contains(where: { shown.localizedCaseInsensitiveContains($0) }) { flags.append("promptLeak") }
 

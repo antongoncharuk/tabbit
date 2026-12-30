@@ -22,9 +22,15 @@ struct PromptBuilder {
     var maxVocabularyTerms = 32
     /// A trailing partial word longer than this is left alone instead of being healed.
     var maxHealingCharacters = 24
-    /// German text with Swiss spelling gets `germanHeader`. Off for the backends it was never measured with
-    /// (`LocalServerBackend`, `AppleIntelligenceBackend`).
-    var labelsSwissGerman = true
+    /// German text with Swiss spelling gets `germanHeader`. Only on for the model it was measured with
+    /// (`forDownloadedModel`).
+    var labelsSwissGerman = false
+
+    /// The labels saved keys with Gemma 4 E2B. A small test with Gemma 4 E4B showed no clear gain, and no other model was
+    /// tried, so all of them keep the sentences.
+    static func forDownloadedModel(id: String) -> PromptBuilder {
+        PromptBuilder(labelsSwissGerman: id == ModelCatalog.defaultModelID)
+    }
 
     struct CompletionPrompt: Equatable {
         var header: String
@@ -92,12 +98,12 @@ struct PromptBuilder {
         return lines.joined(separator: "\n") + "\n\nText:\n"
     }
 
-    /// German text with Swiss spelling gets short labels instead of English sentences, with the app and the language right
+    /// With Gemma 4 E2B, German text with Swiss spelling gets short labels instead of English sentences, with the app and the language right
     /// before the text. On 30 German texts that saved about 3 more keys per 100 characters, without clearly more wrong
     /// suggestions. Most of it (about 2) comes from leaving out `WritingLanguage.swissSpellingLine`: the model need not be
     /// told, because the engine writes every ß as ss before a suggestion shows (`SwissSpelling`). Without Swiss spelling the
     /// labels gained nothing on German texts, nor on English ones, so all other text keeps the sentences.
-    /// The gain was measured in the app's engine only with Gemma 4 E2B and a suggestion length of 6 words.
+    /// Measured in the app's engine with a suggestion length of 6 words.
     private func germanHeader(for request: CompletionRequest, typedWindow: Substring) -> String {
         let app = request.appName.trimmingCharacters(in: .whitespacesAndNewlines)
         var lines = contextLines(request.context, appName: app, typed: typedWindow)

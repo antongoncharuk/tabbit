@@ -1,7 +1,7 @@
 import XCTest
 @testable import Tabbit
 
-/// The header of German text with Swiss spelling, with everything in it: names, tone and the rest of the line first, then
+/// The header Gemma 4 E2B gets for German text with Swiss spelling, with everything in it: names, tone and the rest of the line first, then
 /// the app and the language right before the text, and the same on every keystroke. All other text keeps the prompt of 0.6.0.
 final class InferencePromptOrderTests: XCTestCase {
     private func request(prefix: String) -> CompletionRequest {
@@ -14,7 +14,7 @@ final class InferencePromptOrderTests: XCTestCase {
     }
 
     func testStyleAndLanguageLinesSitInTheirFixedOrder() {
-        let lines = PromptBuilder().header(for: request(prefix: "Hallo zusammen, wir sehen uns")).components(separatedBy: "\n")
+        let lines = PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").header(for: request(prefix: "Hallo zusammen, wir sehen uns")).components(separatedBy: "\n")
         XCTAssertEqual(lines, [
             "Names: Zürich",
             "Tone: casual and relaxed, like a message to a friend.",
@@ -27,7 +27,7 @@ final class InferencePromptOrderTests: XCTestCase {
     }
 
     func testTheCombinedHeaderStaysTheSameWhileTyping() {
-        let builder = PromptBuilder()
+        let builder = PromptBuilder.forDownloadedModel(id: "gemma-4-e2b")
         XCTAssertEqual(builder.header(for: request(prefix: "Hallo zusammen, wir")),
                        builder.header(for: request(prefix: "Hallo zusammen, wir sehen uns morgen")))
     }
@@ -71,7 +71,7 @@ final class InferencePromptOrderTests: XCTestCase {
             (.english, true, ""), (.english, false, ""), (nil, true, ""), (nil, false, ""),
         ]
         for (language, swiss, lines) in expected {
-            let prompt = PromptBuilder().completionPrompt(for: fullRequest(language, swiss: swiss))
+            let prompt = PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").completionPrompt(for: fullRequest(language, swiss: swiss))
             XCTAssertEqual(prompt.text, sentences(lines), "\(language?.name ?? "unknown"), Swiss spelling \(swiss)")
             XCTAssertEqual(prompt.healing, " ")
         }
@@ -81,7 +81,7 @@ final class InferencePromptOrderTests: XCTestCase {
         var request = CompletionRequest(prefix: "Hallo zus", suffix: "", context: nil, vocabulary: [], maxWords: 6, appName: "",
                                         writerName: "")
         request.language = .german
-        let prompt = PromptBuilder().completionPrompt(for: request)
+        let prompt = PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").completionPrompt(for: request)
         XCTAssertEqual(prompt.text, "A person is writing the text below.\nLanguage: German. Continue in German.\n\nText:\nHallo")
         XCTAssertEqual(prompt.healing, " zus")
     }
@@ -105,9 +105,12 @@ final class InferencePromptOrderTests: XCTestCase {
     }
     #endif
 
-    func testTheBuiltInModelGetsTheLabelsForSwissGerman() {
-        let backend = LlamaBackend(modelURL: URL(fileURLWithPath: "/nowhere.gguf"))
-        XCTAssertEqual(backend.promptBuilder.completionPrompt(for: fullRequest(.german, swiss: true)).text, """
+    func testOnlyTheMeasuredModelGetsTheLabelsForSwissGerman() {
+        let request = fullRequest(.german, swiss: true)
+        for id in ModelCatalog.entries.map(\.id) + ["custom:my.gguf", ""] where id != "gemma-4-e2b" {
+            XCTAssertEqual(PromptBuilder.forDownloadedModel(id: id).completionPrompt(for: request).text, oldSwissGerman, id)
+        }
+        XCTAssertEqual(PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").completionPrompt(for: request).text, """
         Window: Offerte
         Visible text:
         Passt der Freitag?

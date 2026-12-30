@@ -186,9 +186,8 @@ after a sign-off with a comma, because as a label it led to greetings of the wri
 about 3 more keys per 100 characters; about 2 of them come from no longer telling the model "Use Swiss spelling:
 write ss, never ß." (`CompletionEngine.spelled` turns every ß into ss anyway). Without Swiss spelling it gained
 nothing, so German then keeps the sentences, as every other language does. The gain was measured in the app's engine
-only with Gemma 4 E2B, Swiss spelling on and Suggestion length 6. The other downloadable models get the labels without
-having been measured that way; local servers and Apple Intelligence keep the sentences
-(`PromptBuilder.labelsSwissGerman`).
+only with Gemma 4 E2B, Swiss spelling on and Suggestion length 6, so only that model gets the labels
+(`PromptBuilder.forDownloadedModel`); every other model, local servers and Apple Intelligence keep the sentences.
 `RewritePrompts.system` says "If the text already has a sign-off, keep it exactly as written; do not add one."
 `InferenceBenchmarkTests.testWriterNameStaysOutOfGreetings` checks "Hi ", "Dear "… with the real model.
 

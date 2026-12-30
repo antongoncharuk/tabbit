@@ -215,7 +215,7 @@ final class InferenceService {
         switch selection.provider {
         case .llama:
             guard let url = selection.fileURL else { throw LoadError.modelNotDownloaded(selection.modelName) }
-            return LlamaBackend(modelURL: url)
+            return LlamaBackend(modelURL: url, promptBuilder: .forDownloadedModel(id: selection.modelID))
         case .apple:
             #if canImport(FoundationModels)
             if #available(macOS 26, *) { return AppleIntelligenceBackend() }

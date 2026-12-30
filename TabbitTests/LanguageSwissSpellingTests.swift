@@ -68,7 +68,7 @@ final class LanguagePromptTests: XCTestCase {
     }
 
     private func lines(_ request: CompletionRequest) -> [String] {
-        PromptBuilder().header(for: request).components(separatedBy: "\n")
+        PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").header(for: request).components(separatedBy: "\n")
     }
 
     func testGermanAndFrenchLines() {
@@ -79,10 +79,10 @@ final class LanguagePromptTests: XCTestCase {
     }
 
     func testEnglishOrUnknownChangesNothing() {
-        let plain = PromptBuilder().header(for: CompletionRequest(prefix: "Hi", suffix: "", context: nil, vocabulary: [],
+        let plain = PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").header(for: CompletionRequest(prefix: "Hi", suffix: "", context: nil, vocabulary: [],
                                                                    maxWords: 6, appName: "Mail", writerName: ""))
-        XCTAssertEqual(PromptBuilder().header(for: request(prefix: "Hi", language: .english, swiss: true)), plain)
-        XCTAssertEqual(PromptBuilder().header(for: request(prefix: "Hi", language: nil, swiss: true)), plain)
+        XCTAssertEqual(PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").header(for: request(prefix: "Hi", language: .english, swiss: true)), plain)
+        XCTAssertEqual(PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").header(for: request(prefix: "Hi", language: nil, swiss: true)), plain)
     }
 
     func testTheWriterIsNamedOnlyAfterAGermanSignOff() {
@@ -125,7 +125,7 @@ final class LanguagePromptTests: XCTestCase {
     }
 
     func testTheHeaderStaysTheSameWhileTyping() {
-        let builder = PromptBuilder()
+        let builder = PromptBuilder.forDownloadedModel(id: "gemma-4-e2b")
         let first = builder.completionPrompt(for: request(prefix: "Hallo zusammen, ich", language: .german, swiss: true))
         let second = builder.completionPrompt(for: request(prefix: "Hallo zusammen, ich wollte", language: .german, swiss: true))
         XCTAssertEqual(first.header, second.header)
