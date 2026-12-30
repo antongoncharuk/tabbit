@@ -133,10 +133,16 @@ final class LanguageDetectorCacheTests: XCTestCase {
         let detector = LanguageDetector()
         let english = LanguageSamples.english + "\n"
         XCTAssertEqual(detector.language(for: field(english)), .english)
+        XCTAssertFalse(detector.isSure, "an empty line says nothing")
         XCTAssertEqual(detector.language(for: field(english + "Hoi Peter")), .english, "too short to tell")
+        XCTAssertFalse(detector.isSure)
         let german = english + LanguageSamples.german
         XCTAssertEqual(detector.language(for: field(german)), .german)
+        XCTAssertTrue(detector.isSure)
+        XCTAssertEqual(detector.language(for: field(german + " Und")), .german)
+        XCTAssertTrue(detector.isSure)
         XCTAssertEqual(detector.language(for: field(german + "\nLiebe")), .german)
+        XCTAssertFalse(detector.isSure)
         XCTAssertEqual(detector.language(for: field(String(german.dropLast(5)))), .german, "some of it deleted")
     }
 

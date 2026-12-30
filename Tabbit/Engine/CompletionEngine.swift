@@ -867,10 +867,12 @@ final class CompletionEngine {
         if purpose == .unknown, showAboutMeText(in: field, facts: facts) { flushSentences(); return }
         // And their name on the line after "Best regards," in mail, a line start the model is never asked at.
         if purpose == .unknown, showSignOffName(in: field, facts: facts) { flushSentences(); return }
+        let language = languageDetector.language(for: field)
         if preferences.fixTypos,
            let match = typoDetector.fix(prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
                                         vocabulary: vocabulary.words + phrases.terms, declined: declinedTypos,
-                                        language: languageDetector.language(for: field), swissSpelling: preferences.swissSpelling) {
+                                        language: language, isLanguageSure: languageDetector.isSure,
+                                        swissSpelling: preferences.swissSpelling) {
             // The sentences wait: accepting the fix changes the one just finished ("… tomorow. " → "… tomorrow. "),
             // and the misspelled version must not count towards learning it.
             showTypo(match, in: field)

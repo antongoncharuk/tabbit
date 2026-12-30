@@ -166,6 +166,18 @@ private final class LanguageRecordingSpellChecker: SpellChecking {
     func learnWord(_ word: String) {}
 }
 
+/// English and German, each with its own words.
+final class TwoLanguageSpellChecker: SpellChecking {
+    private let known: [String: Set<String>] = ["en": ["dance", "the"], "de": ["danke"]]
+    let preferredLanguages = ["en", "de"]
+
+    func isKnownWord(_ word: String, language: String?) -> Bool { known[language ?? ""]?.contains(word) ?? false }
+    func guesses(for word: String, language: String?) -> [String] { ["danke": ["dance"], "teh": ["the"]][word] ?? [] }
+    func language(of text: String) -> String? { "en" }
+    func hasLearnedWord(_ word: String) -> Bool { false }
+    func learnWord(_ word: String) {}
+}
+
 @MainActor
 final class LanguageTypoTests: XCTestCase {
     private let checker = FakeSpellChecker(
@@ -218,6 +230,18 @@ final class LanguageTypoTests: XCTestCase {
         fallback.guessedLanguage = "en_GB"
         _ = TypoDetector(spellChecker: fallback).fix(prefix: "on teh ", suffix: "", vocabulary: [], declined: [])
         XCTAssertTrue(fallback.languages.allSatisfy { $0 == "en_GB" }, "with no language known, the spell checker tells")
+    }
+
+    /// "danke" at the start of a German line under an English text (issue 49).
+    func testAWordOfAnotherOwnLanguageIsLeftAloneUntilTheLanguageIsSure() {
+        let detector = TypoDetector(spellChecker: TwoLanguageSpellChecker())
+        func fix(_ prefix: String, isSure: Bool) -> String? {
+            detector.fix(prefix: prefix, suffix: "", vocabulary: [], declined: [], language: .english,
+                         isLanguageSure: isSure)?.fix.corrected
+        }
+        XCTAssertNil(fix("Thanks.\nHoi Peter, danke ", isSure: false))
+        XCTAssertEqual(fix("Thanks for the danke ", isSure: true), "dance ")
+        XCTAssertEqual(fix("Thanks.\nteh ", isSure: false), "the ", "right in neither language")
     }
 
     /// The user's own variant of the detected language: British spelling is never "fixed" to American.

@@ -71,6 +71,8 @@ final class LanguageDetector {
     }
 
     private var current: FieldLanguage?
+    /// Whether the caret's own paragraph told the last answer of `language(for:)`, not just the text before it.
+    private(set) var isSure = false
     private let detect: (String) -> WritingLanguage?
 
     init(detect: @escaping (String) -> WritingLanguage? = LanguageDetection.detect(_:)) {
@@ -85,6 +87,7 @@ final class LanguageDetector {
         var kept: WritingLanguage?
         if let known = current, isSameField(known, field), length >= known.length {
             if known.language == nil ? length - known.length < Self.recheckGrowth : known.paragraph == lineBreaks {
+                isSure = known.language != nil
                 return known.language
             }
             kept = known.language
@@ -93,6 +96,7 @@ final class LanguageDetector {
         // paragraph, or enough new text to try again.
         let paragraph = text.lastIndex(where: \.isNewline).map { String(text[text.index(after: $0)...]) } ?? text
         let own = detect(paragraph)
+        isSure = own != nil
         if own == nil, let kept { return kept }
         let language = own ?? (lineBreaks > 0 ? detect(text) : nil)
         current = FieldLanguage(pid: field.pid, element: field.element, elementHash: CFHash(field.element),

@@ -94,10 +94,12 @@ final class TypoDetector {
     ///   - vocabulary: learned and added words, plus the words inside learned phrases; never corrected.
     ///   - declined: lower-cased words whose fix the user already dismissed this session.
     ///   - language: the language detected before the caret (`LanguageDetector`); nil lets the spell checker tell.
+    ///   - isLanguageSure: false while the paragraph is too short to tell its language: a word that is right in another
+    ///     of the user's spelling languages is then left alone.
     ///   - swissSpelling: ss is right where German elsewhere writes ß, so a word with ss is never "fixed" to ß
     ///     and no fix brings a ß in.
     func fix(prefix: String, suffix: String, vocabulary: [String], declined: Set<String>,
-             language detected: WritingLanguage? = nil, swissSpelling: Bool = false) -> TypoMatch? {
+             language detected: WritingLanguage? = nil, isLanguageSure: Bool = true, swissSpelling: Bool = false) -> TypoMatch? {
         guard let candidate = TypoTrigger.candidate(prefix: prefix, suffix: suffix),
               TypoTrigger.shouldCheck(candidate) else { return nil }
         let word = candidate.word
@@ -107,6 +109,9 @@ final class TypoDetector {
         let language = Self.spellingLanguage(for: detected, preferred: spellChecker.preferredLanguages)
             ?? spellChecker.language(of: String(prefix.suffix(languageSampleLength)))
         guard !spellChecker.isKnownWord(word, language: language) else { return nil }
+        if !isLanguageSure, spellChecker.preferredLanguages.contains(where: { spellChecker.isKnownWord(word, language: $0) }) {
+            return nil
+        }
         // "Strasse" is right in Switzerland when the dictionary knows "Straße".
         if swissSpelling, SwissSpelling.eszettVariants(of: word).contains(where: {
             spellChecker.isKnownWord($0, language: language)
