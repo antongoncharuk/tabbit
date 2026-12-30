@@ -49,6 +49,7 @@ struct PromptBuilder {
     }
 
     private func header(for request: CompletionRequest, typedWindow: Substring) -> String {
+        if request.language == .german { return germanHeader(for: request, typedWindow: typedWindow) }
         var lines: [String] = []
         let app = request.appName.trimmingCharacters(in: .whitespacesAndNewlines)
         // The name is said once, as the subject. A base model continues text rather than following rules, so
@@ -74,9 +75,8 @@ struct PromptBuilder {
         // The tone the user picked for this app; the same on every keystroke, so the cached header stays put.
         if let tone = request.writingStyle.promptLine { lines.append(tone) }
 
-        // The language being written and its spelling: fixed per field once detected, so the cached header stays put.
+        // The language being written: fixed per field once detected, so the cached header stays put.
         if let line = request.language?.promptLine { lines.append(line) }
-        if request.swissSpelling, request.language == .german { lines.append(WritingLanguage.swissSpellingLine) }
 
         let suffix = Self.sameLineSuffix(request.suffix, maxCharacters: maxSuffixCharacters)
         if !suffix.isEmpty {
@@ -84,6 +84,26 @@ struct PromptBuilder {
         }
 
         return lines.joined(separator: "\n") + "\n\nText:\n"
+    }
+
+    /// German text gets short labels instead of English sentences, with the app and the language right before the text.
+    /// That saved about 3 more keys per 100 characters on German texts at the same number of wrong suggestions. English
+    /// texts gained nothing from it and lost good next words, so the other languages keep the sentences.
+    private func germanHeader(for request: CompletionRequest, typedWindow: Substring) -> String {
+        let app = request.appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var lines = contextLines(request.context, appName: app, typed: typedWindow)
+        let terms = vocabulary(request.vocabulary, context: request.context)
+        if !terms.isEmpty { lines.append("Names: " + terms.joined(separator: ", ")) }
+        if let tone = request.writingStyle.promptLine { lines.append(tone) }
+        let suffix = Self.sameLineSuffix(request.suffix, maxCharacters: maxSuffixCharacters)
+        if !suffix.isEmpty { lines.append("After the cursor: \"\(suffix)\"") }
+        if !app.isEmpty { lines.append("App: \(app)") }
+        // Only where the writer's own name goes. As a label that is always there it led to greetings of the writer
+        // ("Hi Maya,"), and the rest of the text was no better for it.
+        let name = Self.writerName(request.writerName)
+        if !name.isEmpty, Self.isAfterSignOff(typedWindow) { lines.append("Writer: \(name)") }
+        lines.append("Language: German" + (request.swissSpelling ? " (Switzerland)" : ""))
+        return lines.joined(separator: "\n") + "\nText:\n"
     }
 
     // MARK: - Pieces (internal for tests)
@@ -185,6 +205,13 @@ struct PromptBuilder {
     /// so the header (and the KV cache behind it) stays put while the user types.
     static func writerName(_ raw: String) -> String {
         UserName.promptSafe(raw)
+    }
+
+    /// The caret is after a sign-off with a comma, or in the word after it ("Liebe Grüsse, Ma").
+    static func isAfterSignOff(_ typed: Substring) -> Bool {
+        guard let end = typed.lastIndex(where: { !isWordCharacter($0) }),
+              let word = typed[...end].suffix(80).split(whereSeparator: \.isWhitespace).last, word.hasSuffix(",") else { return false }
+        return SuggestionGuard.signOffs.contains(SuggestionGuard.normalized(String(word)))
     }
 
     /// The rule that tells an instruction-following chat model whose text it is, or nil without a name. Only the

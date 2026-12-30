@@ -178,8 +178,10 @@ code never reads settings. None of these parameters has a default, so a new call
 quotes or `<|…>` markers). With a name, the `PromptBuilder` header starts "<Name> is writing the text below in
 <App>." and says nothing more about it: a base model continues text, so extra rules only make the name show up
 more (as in "Hi Maya,"). The name comes before the app, so the KV cache survives app switches up to the app name,
-and the header only changes when the name does. `ChatCompletionAdapter.instructions` (Apple Intelligence) adds
-one rule for the instruction-tuned model: use the name only where the writer would, never as the addressee.
+and the header only changes when the name does. German text has a header of its own (`germanHeader`): short labels,
+what is on screen first and "App:" and "Language: German" right before "Text:". There a line "Writer: <Name>" appears
+only after a sign-off with a comma, because as a label it led to greetings of the writer.
+`ChatCompletionAdapter.instructions` (Apple Intelligence) adds one rule for the instruction-tuned model: use the name only where the writer would, never as the addressee.
 `RewritePrompts.system` says "If the text already has a sign-off, keep it exactly as written; do not add one."
 `InferenceBenchmarkTests.testWriterNameStaysOutOfGreetings` checks "Hi ", "Dear "… with the real model.
 

@@ -27,12 +27,13 @@ enum WritingLanguage: String, CaseIterable {
         }
     }
 
-    /// The prompt header line that keeps the model in this language; nil for English.
+    /// The prompt header line that keeps the model in this language; nil for English. German has a header of its own
+    /// (`PromptBuilder.germanHeader`).
     var promptLine: String? {
         self == .english ? nil : "Language: \(name). Continue in \(name)."
     }
 
-    /// Asks for Swiss spelling in German text (see `SwissSpelling`).
+    /// Asks for Swiss spelling when German text is rewritten or translated (see `SwissSpelling`).
     static let swissSpellingLine = "Use Swiss spelling: write ss, never ß."
 
     /// The spell checker language for typo fixes ("de", "fr", …).

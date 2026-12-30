@@ -1,8 +1,8 @@
 import XCTest
 @testable import Tabbit
 
-/// The header lines that writing style and language add, together: tone first, then language and spelling,
-/// all after the phrases and before the rest of the current line, and the same on every keystroke.
+/// The German header with everything in it: names, tone and the rest of the line first, then the app and the language
+/// right before the text, and the same on every keystroke.
 final class InferencePromptOrderTests: XCTestCase {
     private func request(prefix: String) -> CompletionRequest {
         var request = CompletionRequest(prefix: prefix, suffix: "bis morgen", context: nil, vocabulary: ["Zürich"],
@@ -16,13 +16,11 @@ final class InferencePromptOrderTests: XCTestCase {
     func testStyleAndLanguageLinesSitInTheirFixedOrder() {
         let lines = PromptBuilder().header(for: request(prefix: "Hallo zusammen, wir sehen uns")).components(separatedBy: "\n")
         XCTAssertEqual(lines, [
-            "A person is writing the text below in Mail.",
-            "Names and terms the writer uses: Zürich.",
+            "Names: Zürich",
             "Tone: casual and relaxed, like a message to a friend.",
-            "Language: German. Continue in German.",
-            "Use Swiss spelling: write ss, never ß.",
-            "The current line continues after the cursor with: \"bis morgen\"",
-            "",
+            "After the cursor: \"bis morgen\"",
+            "App: Mail",
+            "Language: German (Switzerland)",
             "Text:",
             "",
         ])

@@ -73,7 +73,7 @@ final class LanguagePromptTests: XCTestCase {
 
     func testGermanAndFrenchLines() {
         XCTAssertEqual(lines(request(language: .german, swiss: false)),
-                       ["A person is writing the text below in Mail.", "Language: German. Continue in German.", "", "Text:", ""])
+                       ["App: Mail", "Language: German", "Text:", ""])
         XCTAssertEqual(lines(request(language: .french, swiss: false)),
                        ["A person is writing the text below in Mail.", "Language: French. Continue in French.", "", "Text:", ""])
     }
@@ -85,22 +85,41 @@ final class LanguagePromptTests: XCTestCase {
         XCTAssertEqual(PromptBuilder().header(for: request(prefix: "Hi", language: nil, swiss: true)), plain)
     }
 
-    func testSwissLineOnlyWithGermanAndSwissSpelling() {
-        XCTAssertTrue(lines(request(language: .german, swiss: true)).contains(WritingLanguage.swissSpellingLine))
-        XCTAssertEqual(WritingLanguage.swissSpellingLine, "Use Swiss spelling: write ss, never ß.")
-        XCTAssertFalse(lines(request(language: .german, swiss: false)).contains(WritingLanguage.swissSpellingLine))
-        XCTAssertFalse(lines(request(language: .french, swiss: true)).contains(WritingLanguage.swissSpellingLine))
-        XCTAssertFalse(lines(request(language: nil, swiss: true)).contains(WritingLanguage.swissSpellingLine))
+    func testTheWriterIsNamedOnlyAfterAGermanSignOff() {
+        func header(_ typed: String) -> [String] {
+            var request = request(prefix: typed, language: .german, swiss: true)
+            request.writerName = "Maya Rossi"
+            return lines(request)
+        }
+        for typed in ["Bis morgen!\n\nLiebe Grüsse, ", "Bis morgen!\n\nFreundliche Grüsse,\n", "Merci, Ma"] {
+            XCTAssertEqual(header(typed), ["App: Mail", "Writer: Maya Rossi", "Language: German (Switzerland)", "Text:", ""], typed)
+        }
+        for typed in ["", "Hallo ", "Liebe ", "Hallo Ma", "Liebe Grüsse", "Peter, "] {
+            XCTAssertEqual(header(typed), ["App: Mail", "Language: German (Switzerland)", "Text:", ""], typed)
+        }
     }
 
-    func testOrderLanguageThenSwissThenCurrentLine() {
+    func testTheGermanHeaderStartsWithTheContext() {
+        var request = request(language: .german, swiss: false)
+        request.context = "App: Mail\nWindow: Offerte\nVisible text:\nPasst der Freitag?"
+        XCTAssertEqual(lines(request), ["Window: Offerte", "Visible text:", "Passt der Freitag?", "App: Mail", "Language: German", "Text:", ""])
+    }
+
+    func testSwitzerlandOnlyWithGermanAndSwissSpelling() {
+        XCTAssertTrue(lines(request(language: .german, swiss: true)).contains("Language: German (Switzerland)"))
+        XCTAssertEqual(WritingLanguage.swissSpellingLine, "Use Swiss spelling: write ss, never ß.")
+        XCTAssertFalse(lines(request(language: .german, swiss: false)).contains { $0.contains("Switzerland") })
+        XCTAssertFalse(lines(request(language: .french, swiss: true)).contains { $0.contains("Switzerland") })
+        XCTAssertFalse(lines(request(language: nil, swiss: true)).contains { $0.contains("Switzerland") })
+    }
+
+    func testOrderCurrentLineThenAppThenLanguage() {
         let header = lines(request(suffix: "und dann", phrases: ["Liebe Grüsse"], language: .german, swiss: true))
         XCTAssertEqual(header, [
-            "A person is writing the text below in Mail.",
-            "Language: German. Continue in German.",
-            "Use Swiss spelling: write ss, never ß.",
-            "The current line continues after the cursor with: \"und dann\"",
-            "", "Text:", "",
+            "After the cursor: \"und dann\"",
+            "App: Mail",
+            "Language: German (Switzerland)",
+            "Text:", "",
         ])
     }
 
