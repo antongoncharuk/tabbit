@@ -112,6 +112,19 @@ final class PreferencesTests: XCTestCase {
 }
 
 @MainActor
+final class PreferencesWordChoicesTests: XCTestCase {
+    func testWordChoicesAreOnByDefaultPersistAndReset() {
+        let defaults = UserDefaults(suiteName: "PreferencesWordChoicesTests-\(UUID().uuidString)")!
+        let prefs = Preferences(defaults: defaults)
+        XCTAssertTrue(prefs.showWordChoices)
+        prefs.showWordChoices = false
+        XCTAssertFalse(Preferences(defaults: defaults).showWordChoices)
+        prefs.resetKeyboard()
+        XCTAssertTrue(Preferences(defaults: defaults).showWordChoices)
+    }
+}
+
+@MainActor
 final class PreferencesUserNameTests: XCTestCase {
     private func makeDefaults() -> UserDefaults {
         UserDefaults(suiteName: "PreferencesUserNameTests-\(UUID().uuidString)")!

@@ -27,6 +27,10 @@ struct KeyboardPage: View {
                     SettingsToggleRow(title: "Accept with arrow keys",
                                       subtitle: "→ takes the rest of the sentence, ⌥→ takes one word, when the suggestion is at the end of a line.",
                                       isOn: $preferences.acceptWithArrowKeys)
+                    CardDivider()
+                    SettingsToggleRow(title: "Numbered word choices",
+                                      subtitle: "Pause at a suggestion to see other next words. ⌃1 to ⌃5 takes one. Works with the models \(Brand.name) downloads.",
+                                      isOn: $preferences.showWordChoices)
                 }
             }
 

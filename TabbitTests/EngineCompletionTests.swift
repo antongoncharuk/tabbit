@@ -138,8 +138,17 @@ final class FakePresenter: SuggestionPresenting {
         events.append(.update(remainingText))
     }
 
+    /// The numbered next words on screen.
+    private(set) var choices: [String] = []
+
+    func showChoices(_ words: [String]) -> Bool {
+        choices = words
+        return !words.isEmpty
+    }
+
     func hide() {
         events.append(.hide)
+        choices = []
         isVisible = false
     }
 }
@@ -152,6 +161,17 @@ final class FakeBackend: CompletionBackend {
     var replies: [[String]]
     var delayBeforeEachPiece: Duration = .zero
     private(set) var requests: [CompletionRequest] = []
+    /// The next words `wordChoices` lists, and what it was asked.
+    var choices: [String] = []
+    private(set) var choiceRequests: [CompletionRequest] = []
+
+    func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error> {
+        choiceRequests.append(request)
+        return AsyncThrowingStream { continuation in
+            choices.forEach { continuation.yield($0) }
+            continuation.finish()
+        }
+    }
 
     init(replies: [[String]]) {
         self.replies = replies
@@ -282,6 +302,7 @@ final class EngineHarness {
         timing.contextPause = contextPause
         timing.undoLifetime = undoLifetime
         timing.focusSettle = .zero
+        timing.choicePause = .milliseconds(10)
         timing.focusTabGrace = focusTabGrace
         let backend = backend
         engine = CompletionEngine(

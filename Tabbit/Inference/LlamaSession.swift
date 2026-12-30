@@ -226,6 +226,20 @@ final class LlamaSession {
         return (llama_token(best.index), TokenScore(p: best.p1, margin: best.p1 - best.p2, allowedMass: best.allowedMass))
     }
 
+    /// The `count` most likely next tokens, likeliest first. With an unsatisfied healing constraint, only tokens that
+    /// agree with it, scored against each other.
+    func nextTokens(_ count: Int, constraint: HealingConstraint) -> [(token: llama_token, probability: Float)] {
+        guard let logits = llama_get_logits_ith(context, -1) else { return [] }
+        let all = UnsafeBufferPointer(start: logits, count: Int(vocabularySize))
+        let scratch = UnsafeMutableBufferPointer(start: probabilityScratch, count: Int(vocabularySize))
+        let best = LogitStats.best(count, logits: all, scratch: scratch) {
+            constraint.isSatisfied || constraint.allows(pieces.bytes(of: llama_token($0)))
+        }
+        let total: Float = constraint.isSatisfied ? 1 : best.reduce(0) { $0 + $1.probability }
+        guard total > 0 else { return [] }
+        return best.map { (llama_token($0.index), $0.probability / total) }
+    }
+
     /// Samples from the last logits with a sampler chain (used for chat-style generation).
     func sample(with sampler: UnsafeMutablePointer<llama_sampler>) -> llama_token {
         llama_sampler_sample(sampler, context, -1)
@@ -258,6 +272,34 @@ enum LogitStats {
         var second: Float = 0
         vDSP_maxv(out, 1, &second, count)
         return (Int(index), p1, second / sum)
+    }
+
+    /// The `count` likeliest indices that `allows` accepts, likeliest first, with their share of the whole distribution.
+    /// `scratch` must hold as many floats as `logits`; it is overwritten.
+    static func best(
+        _ count: Int, logits: UnsafeBufferPointer<Float>, scratch: UnsafeMutableBufferPointer<Float>, allows: (Int) -> Bool
+    ) -> [(index: Int, probability: Float)] {
+        let length = vDSP_Length(logits.count)
+        guard let base = logits.baseAddress, let out = scratch.baseAddress, length > 0, count > 0 else { return [] }
+        var maximum: Float = 0
+        vDSP_maxv(base, 1, &maximum, length)
+        var shift = -maximum
+        vDSP_vsadd(base, 1, &shift, out, 1, length)
+        var n = Int32(length)
+        vvexpf(out, out, &n)
+        var sum: Float = 0
+        vDSP_sve(out, 1, &sum, length)
+        guard sum > 0, sum.isFinite else { return [] }
+
+        var best: [(index: Int, probability: Float)] = []
+        var floor: Float = 0
+        for index in 0..<logits.count where out[index] > floor && allows(index) {
+            let place = best.firstIndex { $0.probability < out[index] } ?? best.count
+            best.insert((index, out[index]), at: place)
+            if best.count > count { best.removeLast() }
+            if best.count == count { floor = best[count - 1].probability }
+        }
+        return best.map { ($0.index, $0.probability / sum) }
     }
 
     /// The best index among those `allows` accepts (the first one on ties), with probabilities renormalised over the

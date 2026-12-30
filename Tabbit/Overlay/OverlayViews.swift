@@ -51,21 +51,7 @@ struct OverlayContentView: View {
             row(palette)
                 .padding(.horizontal, metrics.bubbleHorizontalPadding)
                 .frame(width: size.width, height: size.height, alignment: .leading)
-                .background(
-                    shape
-                        .fill(palette.bubbleFill)
-                        .shadow(color: palette.bubbleContactShadow, radius: 1, x: 0, y: 0.5)
-                        .shadow(color: palette.bubbleShadow, radius: 6, x: 0, y: 3)
-                )
-                .overlay(
-                    shape
-                        .strokeBorder(palette.bubbleBorder, lineWidth: 0.5)
-                )
-                .overlay(
-                    shape
-                        .stroke(palette.bubbleOuterRing, lineWidth: 0.5)
-                        .padding(-0.25)
-                )
+                .modifier(PillBackground(shape: shape, palette: palette))
                 // The panel is larger than the pill so the shadow has room.
                 .padding(metrics.bubbleShadowMargin)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

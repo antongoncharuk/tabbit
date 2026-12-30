@@ -77,6 +77,32 @@ final class OverlayPillRenderTests: XCTestCase {
         }
     }
 
+    func testChoicesRender() throws {
+        let directory = ProcessInfo.processInfo.environment["TABBIT_RENDER_DIR"].map { URL(fileURLWithPath: $0) }
+        for scheme in [OverlayScheme.light, .dark] {
+            let metrics = OverlayMetrics(fontSize: 14, caretHeight: 18)
+            let strip = ChoicesStrip(words: ["you", "that", "I", "we", "everyone"], metrics: metrics.pill, scheme: scheme)
+            let line = OverlayContent(line: .ghost(" you can read it later"), textWidth: TextMeasurer.width(of: " you can read it later", font: metrics.font),
+                                      metrics: metrics, scheme: scheme, style: .inline)
+            let view = VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 0) {
+                    Text(verbatim: "I saved the notes so").font(Font(metrics.font as CTFont))
+                        .foregroundStyle(scheme == .dark ? Color.white : Color.black)
+                    OverlayContentView(content: line).fixedSize()
+                }
+                ChoicesStripView(strip: strip).fixedSize().padding(.top, -8)
+            }
+            .padding(16)
+            .background(scheme == .dark ? Color(white: 0.12) : Color.white)
+            let image = try XCTUnwrap(render(view))
+            XCTAssertGreaterThan(CGFloat(image.width), strip.size.width * 2)
+            if let directory {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try write(image, to: directory.appendingPathComponent(scheme == .light ? "choices-light.png" : "choices-dark.png"))
+            }
+        }
+    }
+
     // MARK: Helpers
 
     private func pill(_ content: OverlayContent, size: CGSize, on page: Color) -> some View {
