@@ -22,6 +22,9 @@ struct PromptBuilder {
     var maxVocabularyTerms = 32
     /// A trailing partial word longer than this is left alone instead of being healed.
     var maxHealingCharacters = 24
+    /// Name the writer only on the line after a sign-off instead of in every prompt. Off in the app; the quality
+    /// evaluation measures it (`TABBIT_QUALITY_EVAL_NAME=signoff`).
+    var namesWriterOnlyAtSignOff = false
 
     struct CompletionPrompt: Equatable {
         var header: String
@@ -54,7 +57,7 @@ struct PromptBuilder {
         // The name is said once, as the subject. A base model continues text rather than following rules, so
         // a second "use it only for sign-offs" line would just put the name in front of it more often (and
         // "Hi " would drift towards "Hi Maya,"). It comes before the app, so it stays cached across apps.
-        let name = Self.writerName(request.writerName)
+        let name = namesWriterOnlyAtSignOff && !Self.isAfterSignOff(typedWindow) ? "" : Self.writerName(request.writerName)
         let writer = name.isEmpty ? "A person" : name
         lines.append(app.isEmpty ? "\(writer) is writing the text below." : "\(writer) is writing the text below in \(app).")
 
@@ -87,6 +90,12 @@ struct PromptBuilder {
     }
 
     // MARK: - Pieces (internal for tests)
+
+    /// The caret is on the line right after a sign-off ("Best regards,").
+    static func isAfterSignOff(_ typed: Substring) -> Bool {
+        guard let lineBreak = typed.lastIndex(where: \.isNewline) else { return false }
+        return SignOffName.isAtEndOfSignOff(String(typed[..<lineBreak]))
+    }
 
     /// The context as lines: the "App:" line goes (the first header line names the app), line breaks stay, lines
     /// that repeat the writer's own text go (a mail draft is on screen too, and the model would copy it), and the

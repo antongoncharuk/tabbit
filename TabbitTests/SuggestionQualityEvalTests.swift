@@ -27,6 +27,7 @@ import XCTest
 /// - `TABBIT_QUALITY_EVAL_LABEL`: a note stored in the result ("baseline", "shorter prompt", …).
 /// - `TABBIT_QUALITY_EVAL_LENGTH`: the Suggestion length to measure (default: the app's), not for shadow runs.
 /// - `TABBIT_QUALITY_EVAL_CONTEXT`: how many characters of context reach the model (default: the app's).
+/// - `TABBIT_QUALITY_EVAL_NAME=signoff`: the prompt names the writer only right after a sign-off.
 /// - `TABBIT_QUALITY_EVAL_SHADOW=1`: shadow run. The backend lets everything through (`Thresholds.permissive`, up
 ///   to a sentence) and every completion's tokens and scores are stored in the result, so `testPolicySweep` can tune the
 ///   thresholds offline without the model.
@@ -80,6 +81,7 @@ final class SuggestionQualityEvalTests: XCTestCase {
             promptBuilder.maxContextCharacters = characters
             promptBuilder.maxContextLines = characters / 50
         }
+        promptBuilder.namesWriterOnlyAtSignOff = Self.environment["TABBIT_QUALITY_EVAL_NAME"] == "signoff"
         let llama = LlamaBackend(modelURL: modelURL, promptBuilder: promptBuilder)
         let shadow = Self.environment["TABBIT_QUALITY_EVAL_SHADOW"] == "1"
         let traces = TraceStore()
@@ -164,7 +166,7 @@ final class SuggestionQualityEvalTests: XCTestCase {
         let headline = StickSummary(cases: results, steps: steps, sessions: sessions, wrongCost: wrongCost)
         headline.lines.forEach { print("[stick] \($0)") }
 
-        let filterKeys = ["ONLY", "CASES", "REPLAY", "SESSION", "MIN_ACCEPT", "WRONG_COST", "QUIET_MS", "MODEL", "SHADOW", "LENGTH", "CONTEXT"]
+        let filterKeys = ["ONLY", "CASES", "REPLAY", "SESSION", "MIN_ACCEPT", "WRONG_COST", "QUIET_MS", "MODEL", "SHADOW", "LENGTH", "CONTEXT", "NAME"]
         let report = EvalReport(
             label: Self.environment["TABBIT_QUALITY_EVAL_LABEL"] ?? "",
             date: ISO8601DateFormatter().string(from: Date()),
