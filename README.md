@@ -118,7 +118,6 @@ Tabbit is a free, open-source AI autocomplete for Mac. Press <kbd>Tab</kbd> to t
 | <kbd>`</kbd> (backtick) | Accept the whole suggestion. It is the key left of <kbd>1</kbd> on US keyboards. On ISO keyboards, such as Swiss German, it is the <kbd><</kbd> key next to left <kbd>Shift</kbd>. |
 | <kbd>→</kbd> | Accept the rest of the sentence, when the suggestion is at the end of a line |
 | <kbd>⌥&nbsp;→</kbd> | Accept the next word, when the suggestion is at the end of a line. Handy where <kbd>Tab</kbd> moves to the next field |
-| <kbd>⌃&nbsp;1</kbd> to <kbd>⌃&nbsp;5</kbd> | Take that word from the numbered list that shows when you pause at a suggestion. Models downloaded by Tabbit only |
 | <kbd>⌥&nbsp;`</kbd> | Rewrite the selected text in another tone or with your own preset, or translate it |
 | <kbd>Esc</kbd> | Undo, right after you accept a suggestion |
 
@@ -130,18 +129,14 @@ Pick a model in **Settings → Models**. Tabbit downloads it once, then everythi
 
 | Model | Download | Notes |
 |---|---|---|
-| **Gemma 4 E2B Base** | 3.4 GB | **Recommended.** The best suggestions for its size, on any Apple silicon Mac. |
-| Gemma 4 E4B Base | 5.3 GB | Slightly better suggestions, needs more memory. |
-| Gemma 4 E2B | 3.1 GB | Suggests and rewrites. Rewrite uses it next to a Base model. |
-| Gemma 4 E4B | 5.0 GB | Suggests and rewrites, needs more memory. |
+| **Gemma 4 E2B** | 3.1 GB | **Recommended.** Fast and good on any Apple silicon Mac. |
+| Gemma 4 E4B | 5.0 GB | Better suggestions, needs more memory. |
 | Gemma 3 4B | 2.5 GB | Solid all-rounder. |
 | Gemma 3 1B | 0.8 GB | Smallest and fastest. Good for 8 GB Macs. |
 | Qwen 3 4B | 2.5 GB | |
 | Qwen 3 1.7B | 1.1 GB | |
 | Llama 3.1 8B | 4.9 GB | Largest. Best on Macs with 16 GB or more. |
 | Apple Intelligence | none | Built into macOS 26 or later, on Macs where Apple Intelligence is turned on. |
-
-The two **Base** models only continue text. That makes their suggestions better, but they can't follow an instruction, so the ⌥` rewrite panel uses a second model: one of the other models if you downloaded one (Gemma 4 E2B first), else Apple Intelligence. It loads when you open the panel and is freed again a few minutes later.
 
 GGUF models run through [llama.cpp](https://github.com/ggml-org/llama.cpp) using Q4_K_M files from Hugging Face. You can also drop your own `.gguf` file into the models folder.
 
@@ -346,7 +341,7 @@ Click the bunny in the menu bar. You can pause for a while, turn it off for the 
 <details>
 <summary><b>Will it slow down my Mac?</b></summary>
 <br>
-The recommended model needs about as much memory as its 3.4 GB download, and it only works while you type. Rewriting loads a second model for a few minutes. If memory is tight, pick Gemma 3 1B or Apple Intelligence.
+The recommended model needs about as much memory as its 3.1 GB download, and it only works while you type. If memory is tight, pick Gemma 3 1B or Apple Intelligence.
 </details>
 
 ## Roadmap
@@ -374,7 +369,7 @@ Tabbit stands on the shoulders of these projects:
 - [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) by Sindre Sorhus, MIT licence. Re-bindable shortcuts.
 - [Sparkle](https://github.com/sparkle-project/Sparkle), MIT licence. App updates.
 - [Gemma](https://ai.google.dev/gemma) by Google DeepMind. The recommended model, under the Gemma terms of use.
-- Model files packaged as GGUF by [Unsloth](https://huggingface.co/unsloth) and [mradermacher](https://huggingface.co/mradermacher).
+- Model files packaged as GGUF by [Unsloth](https://huggingface.co/unsloth).
 
 ## License
 

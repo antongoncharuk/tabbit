@@ -46,9 +46,8 @@ const QUESTIONS: QA[] = [
     a: (
       <>
         <p>
-          Gemma 4 E2B Base out of the box. It is quick and light, and it is the one we recommend for suggestions. Rewrite uses a second model, such as
-          Gemma 4 E2B or Apple Intelligence. In settings you can switch to Gemma 4 E4B, Gemma 3, Qwen 3 or Llama 3.1 8B, all running locally through
-          llama.cpp.
+          Gemma 4 E2B out of the box. It is quick and light, and it is the one we recommend. In settings you can switch to Gemma 4 E4B, Gemma 3,
+          Qwen 3 or Llama 3.1 8B, all running locally through llama.cpp.
         </p>
         <p>On macOS 26 with Apple Intelligence turned on, you can use Apple&rsquo;s on-device model instead.</p>
         <p>Works with Ollama and LM Studio. Tabbit only talks to them on this Mac, and it won&rsquo;t use Ollama&rsquo;s cloud models.</p>

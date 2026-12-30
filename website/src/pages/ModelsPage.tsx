@@ -11,10 +11,8 @@
 import { DocPage, DocTable } from "./DocPage";
 
 const MODELS: [string, string, string][] = [
-  ["Gemma 4 E2B Base · Recommended", "3.4 GB", "The best suggestions for its size, on any Apple silicon Mac."],
-  ["Gemma 4 E4B Base", "5.3 GB", "Slightly better suggestions, needs more memory."],
-  ["Gemma 4 E2B", "3.1 GB", "Suggests and rewrites. Rewrite uses it next to a Base model."],
-  ["Gemma 4 E4B", "5.0 GB", "Suggests and rewrites, needs more memory."],
+  ["Gemma 4 E2B · Recommended", "3.1 GB", "Fast and good on any Apple silicon Mac."],
+  ["Gemma 4 E4B", "5.0 GB", "Better suggestions, needs more memory."],
   ["Gemma 3 4B", "2.5 GB", "A solid all-rounder."],
   ["Gemma 3 1B", "0.8 GB", "Smallest and fastest. Good for 8 GB Macs."],
   ["Qwen 3 4B", "2.5 GB", ""],
@@ -39,14 +37,10 @@ export function ModelsPage() {
         These are Q4_K_M GGUF files from Hugging Face, run with llama.cpp. The models are not part of Tabbit: they come with their own licences and terms
         of use.
       </p>
-      <p>
-        The two Base models only continue text. That makes their suggestions better, but they can&rsquo;t follow an instruction, so Rewrite uses a second
-        model: one of the others if you downloaded one, or Apple Intelligence. It loads when you open the rewrite panel and is freed a few minutes later.
-      </p>
 
       <h2>Which one to start with</h2>
       <p>
-        Gemma 4 E2B Base. It needs about as much memory as its 3.4 GB download, and it only works while you type. If memory is tight, pick Gemma 3 1B or Apple
+        Gemma 4 E2B. It needs about as much memory as its 3.1 GB download, and it only works while you type. If memory is tight, pick Gemma 3 1B or Apple
         Intelligence.
       </p>
 

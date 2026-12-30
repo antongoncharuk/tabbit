@@ -24,8 +24,8 @@ const FACTS: { k: string; v: string }[] = [
 
 type Model = { name: string; note: string; state: "selected" | "download" | "downloading" | "system"; tag?: string };
 const MODELS: Model[] = [
-  { name: "Gemma 4 E2B Base", note: "On this Mac · llama.cpp", state: "selected", tag: "Recommended" },
-  { name: "Gemma 4 E4B Base", note: "On this Mac · llama.cpp", state: "downloading" },
+  { name: "Gemma 4 E2B", note: "On this Mac · llama.cpp", state: "selected", tag: "Recommended" },
+  { name: "Gemma 4 E4B", note: "On this Mac · llama.cpp", state: "downloading" },
   { name: "Gemma 3", note: "On this Mac · llama.cpp", state: "download" },
   { name: "Qwen 3", note: "On this Mac · llama.cpp", state: "download" },
   { name: "Llama 3.1 8B", note: "On this Mac · llama.cpp", state: "download" },
@@ -138,7 +138,7 @@ export function Privacy() {
           <div className="privacy__block privacy__block--models">
             <div className="privacy__copy" data-reveal>
               <h3 className="h3 privacy__h3">Pick the model. It runs right here.</h3>
-              <p>Gemma 4 E2B Base is where we'd start. Larger models think a little harder and ask more of your Mac. Apple Intelligence works too on macOS 26.</p>
+              <p>Gemma 4 E2B is where we'd start. Larger models think a little harder and ask more of your Mac. Apple Intelligence works too on macOS 26.</p>
               <p>Works with Ollama and LM Studio. Tabbit only talks to them on this Mac.</p>
               <p>
                 <a className="privacy__link" href="/models/">
@@ -147,7 +147,7 @@ export function Privacy() {
               </p>
             </div>
             <p className="sr-only">
-              Illustration of Tabbit's model settings. Models offered: Gemma 4 E2B Base (recommended and selected), Gemma 4 E4B Base, Gemma 3, Qwen 3 and Llama 3.1 8B, all running
+              Illustration of Tabbit's model settings. Models offered: Gemma 4 E2B (recommended and selected), Gemma 4 E4B, Gemma 3, Qwen 3 and Llama 3.1 8B, all running
               on your Mac through llama.cpp, plus Apple Intelligence, which needs macOS 26 with Apple Intelligence turned on. Models you run in Ollama or LM Studio work too, reached only on
               this Mac.
             </p>
