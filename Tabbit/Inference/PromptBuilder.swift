@@ -29,7 +29,7 @@ struct PromptBuilder {
     /// The labels saved keys with Gemma 4 E2B. A small test with Gemma 4 E4B showed no clear gain, and no other model was
     /// tried, so all of them keep the sentences.
     static func forDownloadedModel(id: String) -> PromptBuilder {
-        PromptBuilder(labelsSwissGerman: id == ModelCatalog.defaultModelID)
+        PromptBuilder(labelsSwissGerman: id == "gemma-4-e2b")
     }
 
     struct CompletionPrompt: Equatable {
@@ -116,7 +116,7 @@ struct PromptBuilder {
         // Only where the writer's own name goes. As a label that is always there it led to greetings of the writer
         // ("Hi Maya,"), and the rest of the text was no better for it.
         let name = Self.writerName(request.writerName)
-        if !name.isEmpty, Self.isAfterSignOff(typedWindow) { lines.append("Writer: \(name)") }
+        if !name.isEmpty, Self.isAfterSignOff(typedWindow) || Self.isAfterIntroduction(typedWindow) { lines.append("Writer: \(name)") }
         lines.append("Language: German (Switzerland)")
         return lines.joined(separator: "\n") + "\nText:\n"
     }
@@ -227,6 +227,19 @@ struct PromptBuilder {
         guard let end = typed.lastIndex(where: { !isWordCharacter($0) }),
               let word = typed[...end].suffix(80).split(whereSeparator: \.isWhitespace).last, word.hasSuffix(",") else { return false }
         return SuggestionGuard.signOffs.contains(SuggestionGuard.normalized(String(word)))
+    }
+
+    /// The caret is where a German writer gives their name ("Mein Name ist ", "Ich bin Ma"). Without the writer's name the
+    /// model makes one up there. After "ich bin" and "hier ist" only once a capital is typed: mostly no name follows.
+    static func isAfterIntroduction(_ typed: Substring) -> Bool {
+        let tail = typed.suffix(80)
+        guard let end = tail.lastIndex(where: { !isWordCharacter($0) }) else { return false }
+        let lead = tail[...end].split(whereSeparator: \.isWhitespace).suffix(2).map { $0.lowercased() }
+        switch lead {
+        case ["ich", "heisse"], ["ich", "heiße"], ["name", "ist"], ["vorname", "ist"]: return true
+        case ["ich", "bin"], ["hier", "ist"]: return tail[tail.index(after: end)...].first?.isUppercase == true
+        default: return false
+        }
     }
 
     /// The rule that tells an instruction-following chat model whose text it is, or nil without a name. Only the
