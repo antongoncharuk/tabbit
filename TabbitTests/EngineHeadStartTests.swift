@@ -197,4 +197,51 @@ final class EngineHeadStartTests: XCTestCase {
         await h.waitUntil("nothing is asked of the model any more") { h.backend.stopped == h.backend.requests.count }
         guard case .typo = h.presenter.events.first else { return XCTFail("not a typo fix") }
     }
+
+    func testInASlowAppTheFieldIsOnlyReadOnceTheUserStops() async {
+        var timing = CompletionEngine.Timing()
+        timing.settle = .milliseconds(10)
+        timing.earlyLooks = []
+        timing.slowRead = 20
+        timing.slowSettle = .milliseconds(250)
+        let h = EngineHarness(replies: [[" old", " friend"], [" old", " friend"], [" old", " friend"]], timing: timing)
+        h.focus.readTime = 40
+        // One slow read is a hiccup; this request makes two (the usual one, and the one before the suggestion shows).
+        h.type("I saw the")
+        await h.waitUntil("the suggestion shows") { h.stats.shownWords.count == 1 }
+        var reads = h.focus.snapshotCount
+        XCTAssertEqual(reads, 2)
+
+        for letter in ["s", "e"] {
+            h.type(letter)
+            try? await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(h.focus.snapshotCount, reads, "no read while the user types on")
+        }
+        await h.waitUntil("a suggestion still comes at a pause") { h.stats.shownWords.count == 2 }
+
+        // Quick again: back to the usual wait after one read.
+        h.focus.readTime = 0
+        h.type("k")
+        await h.waitUntil("a suggestion shows") { h.stats.shownWords.count == 3 }
+        reads = h.focus.snapshotCount
+        h.type("i")
+        try? await Task.sleep(for: .milliseconds(80))
+        XCTAssertGreaterThan(h.focus.snapshotCount, reads)
+    }
+
+    func testAClickForgetsThatTheAppWasSlow() async {
+        var timing = CompletionEngine.Timing()
+        timing.settle = .milliseconds(10)
+        timing.earlyLooks = []
+        timing.slowRead = 20
+        timing.slowSettle = .seconds(5)
+        let h = EngineHarness(replies: [[" old", " friend"], [" old", " friend"]], timing: timing)
+        h.focus.readTime = 40
+        h.type("I saw the")
+        await h.waitUntil("the suggestion shows") { h.stats.shownWords.count == 1 }
+        h.focus.readTime = 0
+        h.monitor.onCaretMayHaveMoved?()
+        h.type("m")
+        await h.waitUntil("the next one does not wait") { h.stats.shownWords.count == 2 }
+    }
 }

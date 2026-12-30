@@ -23,6 +23,11 @@ final class CompletionEngine {
         /// No early looks while the app took longer than this for the last read, in milliseconds: every read holds up the
         /// main thread, and the event tap with it. Ordinary apps took 13 at most.
         var earlyLookLimit: Double = 20
+        /// An app that takes longer than this for two reads in a row, in milliseconds, answers slowly. A key pressed
+        /// during a read has to wait for it, so there the field is only read once the user stops for `slowSettle`. In a
+        /// slow test app with reads of 42 ms, a suggestion came 159 ms after the key: too late while typing anyway.
+        var slowRead: Double = 40
+        var slowSettle: Duration = .milliseconds(300)
         /// Wait between re-reads while the field does not show the expected text yet.
         var resync: Duration = .milliseconds(30)
         var resyncAttempts = 3
@@ -150,8 +155,9 @@ final class CompletionEngine {
     private var typedRun = TypedRun()
     private var headStart: HeadStart?
     private var headStartTask: Task<Void, Never>?
-    /// How long the last read of the field took, in milliseconds.
+    /// How long the last read of the field took, in milliseconds, and how many in a row were slow (`Timing.slowRead`).
     private var lastReadTime = 0.0
+    private var slowReads = 0
     /// Text the last keystroke or insertion puts before the caret; a request waits until the field shows it.
     private var expectedTail: String?
     /// The last key was Return or Enter passing through: a request may wait for its line break (`isBehind`).
@@ -497,6 +503,7 @@ final class CompletionEngine {
         pendingTypeOver = nil
         typedRun.reset()
         lastReadTime = 0
+        slowReads = 0
         wordTracker.reset()
         pendingTypedWords.removeAll()
         sentenceTracker.reset()
@@ -692,7 +699,7 @@ final class CompletionEngine {
     }
 
     private func refreshActiveSuggestion() async {
-        guard await pause(timing.settle) else { return }
+        guard await pause(settle) else { return }
         for attempt in 0...timing.resyncAttempts {
             guard let current = active else { return }
             if let field = timed(focus.snapshot), field.pid == current.field.pid,
@@ -757,7 +764,7 @@ final class CompletionEngine {
     }
 
     private func runRequest(generation: Int, extraDelay: Duration = .zero) async {
-        let settle = timing.settle
+        let settle = settle
         let settleStart = ContinuousClock.now + .milliseconds(max(0, preferences.triggerDelayMs)) + extraDelay
         for early in timing.earlyLooks where early < settle && mayLookEarly {
             guard await pause(until: settleStart + early), isCurrent(generation) else { return }
@@ -942,9 +949,15 @@ final class CompletionEngine {
 
     private func timed(_ read: () -> FieldSnapshot?) -> FieldSnapshot? {
         let start = RequestStopwatch.now()
-        defer { lastReadTime = RequestStopwatch.now() - start }
+        defer {
+            lastReadTime = RequestStopwatch.now() - start
+            slowReads = lastReadTime > timing.slowRead ? slowReads + 1 : 0
+        }
         return read()
     }
+
+    /// How long to wait for the app to apply a key: longer where reads are slow, so they do not hold up the next keys.
+    private var settle: Duration { slowReads >= 2 ? max(timing.settle, timing.slowSettle) : timing.settle }
 
     /// The field does not show the last keystroke yet: the typed text, or the line break of a Return after a sign-off
     /// in mail, where the name is offered on the new line (Chromium web mail may apply it a little later). Other line

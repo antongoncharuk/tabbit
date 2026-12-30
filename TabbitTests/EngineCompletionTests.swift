@@ -37,6 +37,8 @@ final class FakeFocus: FocusReading {
     var isTextReadable = true
     /// Tells pretend fields apart (another compose window in the same app); the app's pid stays the same.
     var elementID: pid_t?
+    /// How long a read takes, in milliseconds: an app that answers slowly.
+    var readTime = 0.0
     private(set) var snapshotCount = 0
     private(set) var labelReads = 0
     private(set) var glanceCount = 0
@@ -50,6 +52,7 @@ final class FakeFocus: FocusReading {
 
     func snapshot() -> FieldSnapshot? {
         snapshotCount += 1
+        if readTime > 0 { usleep(UInt32(readTime * 1000)) }
         if let pending = late {
             if pending.reads == 0 {
                 before += pending.text
