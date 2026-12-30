@@ -19,7 +19,19 @@ text up to the caret as well and finds the real place from that (`WebTextPositio
 characters are read around the caret only, and there the breaks between paragraphs are missing from what the model sees.
 
 In the "Not working here?" report, **Caret in text** says how far off the app's position was. **Last try** says how the last
-suggestion in that app ended, e.g. `the typed text did not show up in the field`.
+suggestion in that app ended, e.g. `the typed text did not show up in the field`. **Speed** says how long suggestions took
+from the key to the grey text in the last 50 tries in that app, **Speed by step** where that time went:
+
+| Step | Meaning |
+|---|---|
+| `app shows the key` | From the key until the app's text had it, with Tabbit's own short wait. |
+| `field read` | One look at the text and the caret. High numbers: the app is slow to answer. |
+| `context` | Waiting for the window, page and clipboard text the model also reads. |
+| `model` | From asking the model to its first words. |
+
+Each pair is the time half of the tries stay within, then 95 of 100. `read again` counts tries where the app did not show
+the key at the first look. The times are kept in memory only, and none for blocked
+apps and sites.
 
 ### When a web app gives no caret
 
@@ -134,5 +146,5 @@ What to note:
 - Anything odd: a slow field, a jumpy caret, a suggestion in a password field (should never happen).
 
 If something is off, use **Not working here?** from the Tabbit menu bar menu while you are still in that app. It
-makes a short report (versions, the app's family, a few yes/no checks, how looking for the caret went and how the last suggestion ended, never your text) that you can copy or
+makes a short report (versions, the app's family, a few yes/no checks, how looking for the caret went, how the last suggestion ended and how fast the last ones were, never your text) that you can copy or
 open as a GitHub issue. Then set the row's status above to "checked" or add what you saw.
