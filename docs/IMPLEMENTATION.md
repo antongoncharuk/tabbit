@@ -183,6 +183,46 @@ one rule for the instruction-tuned model: use the name only where the writer wou
 `RewritePrompts.system` says "If the text already has a sign-off, keep it exactly as written; do not add one."
 `InferenceBenchmarkTests.testWriterNameStaysOutOfGreetings` checks "Hi ", "Dear "… with the real model.
 
+## How fast suggestions are
+
+`CompletionEngine` times every request (`RequestStopwatch`): until the field settled, each field read, the wait for
+context, the model's first piece and the total up to the grey text, plus how it ended (`SuggestionTry.Outcome`).
+`RequestTimings` keeps the last 50 per front app, in memory only, as numbers and fixed words; nothing for blocked apps
+and sites, password fields or fields that could not be read. The "Not working here?" report shows the median and the
+95th percentile (**Speed**, **Speed by step**). A request that the next key overtook counts, without a total.
+
+**Head start.** The field is read 25 ms after a key (`Timing.settle`), when apps have applied it. The built-in model does
+not wait for that: at 8 and 15 ms (`Timing.earlyLooks`) the engine looks at the field, and the first look that certainly
+shows everything typed starts the model. `TypedRun` decides that: the last characters typed in one go have to be there,
+and they have to look different from a field that misses the last few ("hel" ends with "l" too). A click, an arrow, a paste
+or a run that proves nothing keeps the usual wait. The usual read still decides alone what shows. It builds its own
+`CompletionRequest`, and the early answer only counts when both are equal, so text the app changes a moment later
+(autocorrect) is asked about again, and nothing shows sooner than 25 ms after the key. The re-reads of a field that is
+behind are as they were: 3, each 30 ms after the last. The engine asks for the backend (`readyBackend`) only once a look
+found a field that may get a suggestion: asking keeps the model in memory and loads it again after an idle unload, which
+typing in a blocked app or a password field must not do.
+
+**Slow apps.** A read holds the main thread, and the event tap runs there too: a key pressed during a read reaches the app
+after it. One Accessibility call may take 50 ms at most, but a read makes several. After two reads in a row over 60 ms
+(`Timing.slowRead`), a new request reads the field only once the user stops for 300 ms (`Timing.slowSettle`). A suggestion
+the user types along with goes away then, since the grey text cannot follow the caret without a read for every key; the
+pause brings a new one. After an accept the rest follows as fast as anywhere. One quick read, a click or another app ends
+that. There are no early looks after a read over 20 ms.
+
+`InferenceBenchmarkTests` measures the model on its own. Debug builds score words much slower, so measure in Release:
+
+```bash
+xcodebuild -project Tabbit.xcodeproj -scheme Tabbit -derivedDataPath build/DerivedData-bench -configuration Release \
+  -destination 'platform=macOS,arch=arm64' ENABLE_TESTABILITY=YES ENABLE_HARDENED_RUNTIME=NO \
+  -only-testing:TabbitTests/InferenceBenchmarkTests test
+```
+
+The two settings are only for that command (tests need the app's internals, and a locally signed app with the hardened
+runtime does not load llama.cpp): the Release build that ships is made without them. The session replays of
+`SuggestionQualityEvalTests` print the engine's own times for a whole typed text (`[timing]` lines). Their pretend app
+answers at once; `TABBIT_QUALITY_EVAL_APP_DELAYS=1` makes it as slow as real ones, and
+`TABBIT_QUALITY_EVAL_EARLY_LOOKS=0` leaves out the head start, to compare.
+
 ## Copied text
 
 `Preferences.useClipboardContext` (Settings › General › Use recent clipboard text) is off by default. While it is on,

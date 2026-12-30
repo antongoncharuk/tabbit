@@ -23,6 +23,9 @@ protocol KeyMonitoring: AnyObject {
 protocol FocusReading: AnyObject {
     /// nil when no editable text element is focused.
     func snapshot() -> FieldSnapshot?
+    /// The same read right after a key, when the app may not have applied it yet: what it does not find then says nothing
+    /// about later reads.
+    func earlySnapshot() -> FieldSnapshot?
     func frontmostApp() -> (bundleID: String, name: String)?
     /// Host of the frontmost browser tab, if the frontmost app is a browser.
     func frontmostBrowserHost() -> String?
@@ -36,6 +39,7 @@ protocol FocusReading: AnyObject {
 }
 
 extension FocusReading {
+    func earlySnapshot() -> FieldSnapshot? { snapshot() }
     func forgetCaretEstimate() {}
     func fieldLabel(of element: AXUIElement) -> String? { nil }
     func glance() -> FieldGlance? {

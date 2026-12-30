@@ -35,6 +35,8 @@ import XCTest
 ///   text and a simulated user, see `SessionReplay`). Session replays are off in shadow runs unless set to 1.
 /// - `TABBIT_QUALITY_EVAL_MIN_ACCEPT` (default 4): the shortest piece the simulated user accepts.
 /// - `TABBIT_QUALITY_EVAL_WRONG_COST` (default 2): keystrokes one wrong ghost costs in the usefulness score U.
+/// - `TABBIT_QUALITY_EVAL_APP_DELAYS=1`: the pretend app is as slow as real ones; `TABBIT_QUALITY_EVAL_EARLY_LOOKS=0`:
+///   the model gets no head start (to compare). `TABBIT_QUALITY_EVAL_TYPING=fast`: every session is typed fast.
 /// - `TABBIT_QUALITY_EVAL_TRACE=1`: print every session request and ghost (debugging the simulated user).
 /// - `TABBIT_QUALITY_EVAL_HARNESS`: the hash of the measuring stick's test files, stored in the result (set by the
 ///   stick's `eval-branch.sh`, so runs measured with different harness code are never compared).
@@ -150,9 +152,12 @@ final class SuggestionQualityEvalTests: XCTestCase {
         if let minimum = Self.environment["TABBIT_QUALITY_EVAL_MIN_ACCEPT"].flatMap(Int.init) { options.minAccept = minimum }
         if let quiet = Self.environment["TABBIT_QUALITY_EVAL_QUIET_MS"].flatMap(Int.init) { options.quiet = .milliseconds(quiet) }
         options.wordCap = wordCap
+        options.appDelays = Self.environment["TABBIT_QUALITY_EVAL_APP_DELAYS"] == "1"
+        options.earlyLooks = Self.environment["TABBIT_QUALITY_EVAL_EARLY_LOOKS"] != "0"
         options.trace = Self.environment["TABBIT_QUALITY_EVAL_TRACE"] == "1"
         if shadow ? sessionSwitch == "1" : sessionSwitch != "0" {
-            for replay in replays {
+            for var replay in replays {
+                if let typing = Self.environment["TABBIT_QUALITY_EVAL_TYPING"] { replay.typing = typing }
                 let session = SessionReplay(replay: replay, backend: backend, options: options)
                 sessionFixTypos = sessionFixTypos ?? session.fixTypos
                 let result = await session.run()
@@ -163,8 +168,10 @@ final class SuggestionQualityEvalTests: XCTestCase {
         let wrongCost = Self.environment["TABBIT_QUALITY_EVAL_WRONG_COST"].flatMap(Double.init) ?? 2
         let headline = StickSummary(cases: results, steps: steps, sessions: sessions, wrongCost: wrongCost)
         headline.lines.forEach { print("[stick] \($0)") }
+        StepTimes.lines(sessions).forEach { print("[timing] \($0)") }
 
-        let filterKeys = ["ONLY", "CASES", "REPLAY", "SESSION", "MIN_ACCEPT", "WRONG_COST", "QUIET_MS", "MODEL", "SHADOW", "LENGTH", "CONTEXT"]
+        let filterKeys = ["ONLY", "CASES", "REPLAY", "SESSION", "MIN_ACCEPT", "WRONG_COST", "QUIET_MS", "MODEL", "SHADOW", "LENGTH", "CONTEXT",
+                          "APP_DELAYS", "EARLY_LOOKS", "TYPING"]
         let report = EvalReport(
             label: Self.environment["TABBIT_QUALITY_EVAL_LABEL"] ?? "",
             date: ISO8601DateFormatter().string(from: Date()),

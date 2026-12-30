@@ -158,8 +158,9 @@ final class LlamaSession {
     // MARK: - Evaluation
 
     /// Makes `tokens` the content of the cache and computes the logits of the last one.
-    /// Only the part after the longest prefix shared with the previous call is decoded.
-    func evaluate(_ tokens: [llama_token], isCancelled: () -> Bool) throws {
+    /// Only the part after the longest prefix shared with the previous call is decoded. Returns how many tokens were reused.
+    @discardableResult
+    func evaluate(_ tokens: [llama_token], isCancelled: () -> Bool) throws -> Int {
         precondition(!tokens.isEmpty, "Prompt must contain at least one token")
         var reused = TokenWindow.reusableCount(cached: cachedTokens, new: tokens)
         if reused < cachedTokens.count {
@@ -179,6 +180,7 @@ final class LlamaSession {
             try decode(tokens[start..<end], firstPosition: start, wantsLogits: end == tokens.count)
             start = end
         }
+        return reused
     }
 
     /// Feeds one generated token so the next one can be sampled.

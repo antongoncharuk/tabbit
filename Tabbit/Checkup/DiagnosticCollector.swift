@@ -21,7 +21,8 @@ enum DiagnosticCollector {
         registry: RunningAppRegistry? = nil,
         inference: InferenceService? = nil,
         permissions: PermissionsCenter? = nil,
-        lastTry: SuggestionTry? = nil
+        lastTry: SuggestionTry? = nil,
+        timings: RequestTimings? = nil
     ) -> DiagnosticSnapshot {
         let preferences = preferences ?? .shared
         let registry = registry ?? .shared
@@ -52,6 +53,7 @@ enum DiagnosticCollector {
             suggestionsOn: preferences.isActive,
             suggestionsPaused: preferences.suggestionsEnabled && preferences.isPaused,
             lastTry: lastTry,
+            timings: timings,
             provider: preferences.provider,
             modelID: preferences.activeModelID,
             modelState: modelState(inference.status),

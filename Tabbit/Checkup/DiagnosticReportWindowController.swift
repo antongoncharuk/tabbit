@@ -18,7 +18,8 @@ final class DiagnosticReportWindowController {
     func show(for app: MenuBarContext.FrontmostApp) {
         let services = AppServices.shared
         let snapshot = DiagnosticCollector.collect(
-            for: app, focus: services.focusReader, lastTry: services.engine.lastTry(in: app.bundleID))
+            for: app, focus: services.focusReader, lastTry: services.engine.lastTry(in: app.bundleID),
+            timings: services.engine.timings(in: app.bundleID))
         let content = DiagnosticReportView(snapshot: snapshot, onClose: { [weak self] in self?.close() })
         let window: NSWindow
         if let open = self.window {
