@@ -28,6 +28,9 @@ struct FieldSnapshot {
     var fontSize: CGFloat?
     /// PostScript name of the field's font, when Accessibility reports it.
     var fontName: String?
+    /// Left edge of the first letter of the caret's paragraph, Quartz coordinates. Only asked for when the font is not
+    /// known here, so the text before the caret cannot be measured. nil when unknown.
+    var lineStartX: CGFloat?
     /// True for password / one-time-code / card fields, or while secure input is on. Never read or suggest there.
     var isSecure: Bool
     /// Host of the page when the field is inside a browser (e.g. "mail.google.com").

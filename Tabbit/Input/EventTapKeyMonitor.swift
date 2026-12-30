@@ -18,6 +18,7 @@ final class EventTapKeyMonitor: KeyMonitoring {
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var activationObserver: NSObjectProtocol?
+    private lazy var windowObserver = FocusedWindowObserver { [weak self] in self?.scheduleCaretNotification() }
     private var caretNotificationPending = false
     /// A left click came in since the pending caret notification was scheduled.
     private var clickPending = false
@@ -50,8 +51,12 @@ final class EventTapKeyMonitor: KeyMonitoring {
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.onCaretMayHaveMoved?() }
+            MainActor.assumeIsolated {
+                self?.onCaretMayHaveMoved?()
+                self?.watchFrontmostApp()
+            }
         }
+        watchFrontmostApp()
         isRunning = true
         logger.info("Event tap started")
         return true
@@ -65,11 +70,17 @@ final class EventTapKeyMonitor: KeyMonitoring {
         }
         if let runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes) }
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
+        windowObserver.stop()
         tap = nil
         runLoopSource = nil
         activationObserver = nil
         isRunning = false
         logger.info("Event tap stopped")
+    }
+
+    private func watchFrontmostApp() {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return windowObserver.stop() }
+        windowObserver.watch(app.processIdentifier)
     }
 
     /// Returns true to let the event through, false to swallow it.

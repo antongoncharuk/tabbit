@@ -8,7 +8,7 @@ import ApplicationServices
 @MainActor
 protocol KeyMonitoring: AnyObject {
     var onKey: ((KeyStroke) -> KeyDecision)? { get set }
-    /// Mouse clicks, app switches and scrolls: the caret may have moved, so the engine hides suggestions.
+    /// Mouse clicks, scrolls, app switches and a change of window: the caret may have moved, so the engine hides suggestions.
     var onCaretMayHaveMoved: (() -> Void)? { get set }
     /// A left click, delivered right after `onCaretMayHaveMoved` for the same click: focus may have moved to another field.
     var onClick: (() -> Void)? { get set }

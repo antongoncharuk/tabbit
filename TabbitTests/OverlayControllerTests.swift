@@ -111,6 +111,17 @@ final class OverlayControllerTests: XCTestCase {
         XCTAssertLessThanOrEqual(controller.badgePanel.frame.maxX, lineStart)
     }
 
+    func testTheBadgeStaysLeftOfTheFirstLetterWhenTheFontIsUnknown() throws {
+        let lineStart: CGFloat = 270
+        // Wider than the same words in the system font, which would put the badge on the text.
+        var field = try makeField(textBeforeCaret: "Please let me know", caretX: lineStart + 200)
+        field.lineStartX = lineStart
+        controller.show(Suggestion(kind: .completion, text: " if"), for: field)
+
+        XCTAssertTrue(controller.badgePanel.isVisible)
+        XCTAssertLessThanOrEqual(controller.badgePanel.frame.maxX, lineStart)
+    }
+
     func testUpdateShrinksAndFollowsTheCaret() throws {
         let field = try makeField(textBeforeCaret: "My na")
         controller.show(Suggestion(kind: .completion, text: "me is Alex."), for: field)

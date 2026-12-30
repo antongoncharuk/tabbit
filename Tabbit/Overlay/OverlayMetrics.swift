@@ -92,6 +92,8 @@ struct OverlayMetrics: Equatable {
 
 /// Measures single-line text.
 enum TextMeasurer {
+    static func isInstalled(_ name: String?) -> Bool { name.flatMap { NSFont(name: $0, size: 0) } != nil }
+
     /// The app's font when it is installed here, else the system font at the same size.
     static func font(name: String?, size: CGFloat) -> NSFont {
         name.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size)

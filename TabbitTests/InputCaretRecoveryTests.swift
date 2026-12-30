@@ -19,6 +19,20 @@ final class InputCaretRecoveryTests: XCTestCase {
         resolver(fontSize: fontSize).runAnchor(TextRun(frame: frame, before: before, after: after), measure: measure)
     }
 
+    // MARK: The first letter of the line
+
+    func testTheFirstLetterOfTheCaretsParagraph() {
+        func letter(_ before: String, caret: Int, isTruncated: Bool = false) -> Range<Int>? {
+            AXFocusReader.firstLetterOfLine(before: before, caret: caret, isTruncated: isTruncated)
+        }
+        XCTAssertEqual(letter("Please", caret: 6), 0..<1)
+        XCTAssertEqual(letter("Hi 🐰\nPlease", caret: 12), 6..<7, "counted in UTF-16")
+        XCTAssertEqual(letter("One\nTwo", caret: 5000, isTruncated: true), 4997..<4998)
+        XCTAssertNil(letter("Please", caret: 5000, isTruncated: true), "the paragraph starts before the text that was read")
+        XCTAssertNil(letter("One\n", caret: 4), "nothing on the line")
+        XCTAssertNil(letter("", caret: 0))
+    }
+
     // MARK: The piece of text around the caret
 
     func testAnEmptyLineHasItsCaretAtItsStart() {
@@ -152,8 +166,12 @@ final class InputCaretRecoveryTests: XCTestCase {
     func testARequestTheAppWasTooBusyForIsRepeated() {
         var requests = WebAccessibilityRequests()
         requests.didAsk(7, isLost: true, now: 100)
-        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 101))
-        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 105))
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: true, now: 100.4))
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 100.5), "a starting browser takes none")
+        XCTAssertFalse(requests.shouldAsk(7, family: .electron, isMissing: true, now: 101), "it may have taken it late")
+        requests.didAsk(7, isLost: true, now: 100.5)
+        XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 101.4), "twice as long")
+        XCTAssertTrue(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 101.5))
         requests.didAsk(7, isLost: false, now: 105)
         XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 1000))
 

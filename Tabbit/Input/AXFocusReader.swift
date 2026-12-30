@@ -176,6 +176,9 @@ final class AXFocusReader: FocusReading {
         probe?.hasSelection = !selection.isEmpty
         snapshot.caretRect = anchor?.rect
         snapshot.caretSource = anchor?.source ?? .exact
+        if anchor?.source.isPrecise == true, !TextMeasurer.isInstalled(font?.name) {
+            snapshot.lineStartX = lineStartX(element, text: text, fieldFrame: snapshot.fieldFrame)
+        }
         // Only a caret-sized rect tells the font size; a line box may be a whole paragraph.
         if font == nil, let anchor, anchor.source.hasLineHeight, anchor.source != .line {
             snapshot.fontSize = anchor.rect.height * Self.fontSizePerLineHeight
@@ -431,6 +434,27 @@ final class AXFocusReader: FocusReading {
     }
 
     // MARK: Caret
+
+    /// Where the first letter of the caret's paragraph is, for fields whose font is not known (Chromium never names it).
+    private func lineStartX(_ element: AXElement, text: TextAroundCaret, fieldFrame: CGRect?) -> CGFloat? {
+        guard let letter = Self.firstLetterOfLine(
+            before: text.before, caret: text.window.caret, isTruncated: text.window.isTruncatedBefore),
+            let rect = element.bounds(for: letter),
+            CaretRectResolver(screens: Self.quartzScreenFrames(), fieldFrame: fieldFrame).isPlausible(rect, shape: .tab)
+        else { return nil }
+        return rect.minX
+    }
+
+    /// The range of the first letter of the caret's paragraph; nil when nothing is before the caret there, or when the
+    /// paragraph starts before the text that was read.
+    nonisolated static func firstLetterOfLine(before: String, caret: Int, isTruncated: Bool) -> Range<Int>? {
+        let lineBreak = before.lastIndex(where: \.isNewline)
+        guard lineBreak != nil || !isTruncated else { return nil }
+        let line = lineBreak.map { before[before.index(after: $0)...] } ?? before[...]
+        let start = caret - line.utf16.count
+        guard !line.isEmpty, start >= 0 else { return nil }
+        return start..<(start + 1)
+    }
 
     /// The caret from the best probe that answers, cheapest and most exact first:
     /// 1. `AXBoundsForRange` at, before and after the caret (exact; one to three calls, usually one).
