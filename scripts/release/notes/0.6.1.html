@@ -1,0 +1,10 @@
+<h2>Tabbit 0.6.1: faster suggestions</h2>
+<p>The grey words show up sooner, most of all after a rewrite.</p>
+<ul>
+  <li><strong>Quicker while you type.</strong> The model now starts as soon as your last key is in the text. In our typing test, suggestions came about 15 milliseconds sooner, at around 55 instead of 71.</li>
+  <li><strong>No slow start after Rewrite or Translate.</strong> Tabbit now remembers your text while it rewrites. The next suggestion comes about 60 milliseconds sooner, or 30 to 50 when the rewrite replaced what you wrote.</li>
+  <li><strong>Very slow apps hold up your keys less.</strong> In an app that takes very long to answer, Tabbit now waits until you stop typing for a moment. The price: no suggestions there while you type, only after that short pause.</li>
+  <li><strong>Better German with Swiss spelling.</strong> With Swiss spelling on and Gemma 4 E2B, suggestions save about 3 more keystrokes per 100 characters in our test.</li>
+  <li><strong>See how fast Tabbit is.</strong> “Not working here?” in the menu now also shows how long suggestions took in that app. Only times, never your text, and only kept in memory.</li>
+</ul>
+<p>We measured this on one fast Mac (M5 Pro) with Gemma 4 E2B. Yours may be slower or faster. The first two points are for models that run in Tabbit itself, not for Apple Intelligence, Ollama or LM Studio. Does it feel quicker? Tell us on <a href="https://github.com/platret/tabbit/issues">GitHub</a>.</p>
