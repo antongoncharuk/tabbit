@@ -95,6 +95,9 @@ Xcode 26 or later because of FoundationModels.
 Signing is ad hoc (`CODE_SIGN_IDENTITY "-"`), so no certificates or secrets are needed. Signed and notarised
 release builds are not automated yet.
 
+Sometimes GitHub finds no Mac and cancels the job after 15 minutes without running a test. `app-rerun.yml` starts such a
+run again, at most three times. A run with a real failure is left alone.
+
 When Xcode 28 ships, change `runs-on: xcode-27` to the new label (see
 [actions/runner-images](https://github.com/actions/runner-images)).
 
