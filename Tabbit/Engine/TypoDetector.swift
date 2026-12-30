@@ -94,10 +94,12 @@ final class TypoDetector {
     ///   - vocabulary: learned and added words, plus the words inside learned phrases; never corrected.
     ///   - declined: lower-cased words whose fix the user already dismissed this session.
     ///   - language: the language detected before the caret (`LanguageDetector`); nil lets the spell checker tell.
+    ///   - isLanguageSure: false while the paragraph is too short to tell its language: a word that is right in another
+    ///     language Tabbit knows and the user spells in is then left alone.
     ///   - swissSpelling: ss is right where German elsewhere writes ß, so a word with ss is never "fixed" to ß
     ///     and no fix brings a ß in.
     func fix(prefix: String, suffix: String, vocabulary: [String], declined: Set<String>,
-             language detected: WritingLanguage? = nil, swissSpelling: Bool = false) -> TypoMatch? {
+             language detected: WritingLanguage? = nil, isLanguageSure: Bool = true, swissSpelling: Bool = false) -> TypoMatch? {
         guard let candidate = TypoTrigger.candidate(prefix: prefix, suffix: suffix),
               TypoTrigger.shouldCheck(candidate) else { return nil }
         let word = candidate.word
@@ -107,6 +109,7 @@ final class TypoDetector {
         let language = Self.spellingLanguage(for: detected, preferred: spellChecker.preferredLanguages)
             ?? spellChecker.language(of: String(prefix.suffix(languageSampleLength)))
         guard !spellChecker.isKnownWord(word, language: language) else { return nil }
+        if !isLanguageSure, isRightInAnotherLanguage(word) { return nil }
         // "Strasse" is right in Switzerland when the dictionary knows "Straße".
         if swissSpelling, SwissSpelling.eszettVariants(of: word).contains(where: {
             spellChecker.isKnownWord($0, language: language)
@@ -122,6 +125,14 @@ final class TypoDetector {
         let corrected = Self.matchingCase(of: word, applied: guess)
         let fix = TypoFix(original: word + candidate.separator, corrected: corrected + candidate.separator)
         return TypoMatch(fix: fix, word: word)
+    }
+
+    /// Only among the languages Tabbit knows: macOS lists many more as the user's, and some of their dictionaries accept
+    /// any word.
+    private func isRightInAnotherLanguage(_ word: String) -> Bool {
+        let preferred = spellChecker.preferredLanguages
+        return WritingLanguage.allCases.compactMap { Self.spellingLanguage(for: $0, preferred: preferred) }
+            .contains { spellChecker.isKnownWord(word, language: $0) }
     }
 
     /// The user's own spelling language for the detected language: "en" becomes "en_GB" for someone who spells

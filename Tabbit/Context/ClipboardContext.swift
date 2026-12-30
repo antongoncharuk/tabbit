@@ -21,6 +21,7 @@ final class ClipboardContext {
     private static weak var current: ClipboardContext?
 
     private let pasteboard: NSPasteboard
+    private let readTimeout: Duration
     private let isOffLimits: @MainActor () -> Bool
     private var wasOffLimits = false
     private var freshness = ClipboardFreshness()
@@ -35,10 +36,12 @@ final class ClipboardContext {
     init(
         pasteboard: NSPasteboard = .general,
         activations: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        readTimeout: Duration = ClipboardContext.readTimeout,
         isOffLimits: @escaping @MainActor () -> Bool = { false }
     ) {
         self.pasteboard = pasteboard
         self.activations = activations
+        self.readTimeout = readTimeout
         self.isOffLimits = isOffLimits
         observe()
         // A quick visit to a blocked app can fall between two looks of the monitor.
@@ -93,7 +96,7 @@ final class ClipboardContext {
         let text = Task.detached(priority: .userInitiated) {
             BackgroundClipboard(name: name, revision: revision).flatMap { ClipboardExcerpt.read(from: $0, revision: revision) }
         }
-        let read = (revision: revision, until: ContinuousClock.now + Self.readTimeout, text: text)
+        let read = (revision: revision, until: ContinuousClock.now + readTimeout, text: text)
         reading = read
         Task {
             _ = await text.value

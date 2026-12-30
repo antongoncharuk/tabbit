@@ -128,6 +128,39 @@ final class LanguageDetectorCacheTests: XCTestCase {
         XCTAssertEqual(detector.language(for: field(LanguageSamples.french + " " + LanguageSamples.english)), .french)
     }
 
+    /// Issue 49: a German line under an English one got English typo fixes.
+    func testANewParagraphMayBeInAnotherLanguage() {
+        let detector = LanguageDetector()
+        let english = LanguageSamples.english + "\n"
+        XCTAssertEqual(detector.language(for: field(english)), .english)
+        XCTAssertFalse(detector.isSure, "an empty line says nothing")
+        XCTAssertEqual(detector.language(for: field(english + "Hoi Peter")), .english, "too short to tell")
+        XCTAssertFalse(detector.isSure)
+        let german = english + LanguageSamples.german
+        XCTAssertEqual(detector.language(for: field(german)), .german)
+        XCTAssertTrue(detector.isSure)
+        XCTAssertEqual(detector.language(for: field(german + " Und")), .german)
+        XCTAssertTrue(detector.isSure)
+        XCTAssertEqual(detector.language(for: field(german + "\nLiebe")), .german)
+        XCTAssertFalse(detector.isSure)
+        XCTAssertEqual(detector.language(for: field(String(german.dropLast(5)))), .german, "some of it deleted")
+    }
+
+    func testAParagraphStartedAfterAClickIsLookedAtAgain() {
+        let detector = LanguageDetector()
+        let english = LanguageSamples.english + "\n"
+        XCTAssertEqual(detector.language(for: field(english + "Hoi")), .english, "told by the text before it")
+        XCTAssertEqual(detector.language(for: field(english + LanguageSamples.german)), .german)
+    }
+
+    func testAParagraphIsLookedAtOnce() {
+        answer = .german
+        XCTAssertEqual(detector.language(for: field("One\n" + LanguageSamples.german)), .german)
+        answer = .english
+        XCTAssertEqual(detector.language(for: field("One\n" + LanguageSamples.german + " Und mehr")), .german)
+        XCTAssertEqual(calls, [LanguageSamples.german])
+    }
+
     func testUndecidedLooksAgainOnlyAfterTwentyMoreCharacters() {
         XCTAssertNil(detector.language(for: field("Hallo")))
         XCTAssertEqual(calls.count, 1)
