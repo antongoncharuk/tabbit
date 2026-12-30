@@ -33,6 +33,8 @@ final class CompletionEngine {
         /// Wait between re-reads while the field does not show the expected text yet.
         var resync: Duration = .milliseconds(30)
         var resyncAttempts = 3
+        /// Wait between looks while an app that was just asked for its text boxes has none yet (`isCaretComing`).
+        var caretComing: Duration = .milliseconds(300)
         /// The longest the first request in a field waits for context. A little longer than the context service's
         /// own time box (`ContextService.Timing.budget`), so its answer is not lost to a tie; the service answers at
         /// the end of its time box, so the margin is only waited for when the main thread is held up, and then the
@@ -850,6 +852,12 @@ final class CompletionEngine {
             flushSentences()
             logger.debug("No suggestion: \(rejection.rawValue, privacy: .public)")
             note(.rejected(rejection))
+            // The first sentence after an app started: the user may pause before its text boxes are there.
+            if rejection == .noCaret, focus.isCaretComing {
+                // The wait for them says nothing about how fast suggestions are.
+                keepTiming()
+                if await pause(timing.caretComing), isCurrent(generation) { await runRequest(generation: generation) }
+            }
             return
         }
 

@@ -29,6 +29,8 @@ final class AXFocusReader: FocusReading {
     static let fallbackBudget: TimeInterval = 0.06
     /// The same for the "Not working here?" check, which runs once and not while typing.
     static let checkupBudget: TimeInterval = 0.5
+    /// Obsidian loses a request in its first tenths of a second.
+    private static let electronStartTime: TimeInterval = 1
     private static let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Input")
 
     private static let fieldAttributes: [String] = [
@@ -292,6 +294,23 @@ final class AXFocusReader: FocusReading {
 
     func forgetCaretEstimate() {
         caretMemory.forget()
+    }
+
+    var isCaretComing: Bool { apps.isSwitchingOnWebAccessibility(pid: webAppPID) }
+
+    /// An Electron app has its text boxes two seconds after it is asked, so it is asked when it comes to the front and
+    /// not with the first key. One that is still starting would lose the request, and is not asked twice without proof
+    /// (`WebAccessibilityRequests`), so it gets a moment first.
+    func prepareFrontmostElectronApp() {
+        guard let app = NSWorkspace.shared.frontmostApplication, apps.family(for: app.processIdentifier) == .electron else { return }
+        let pid = app.processIdentifier
+        let wait = app.launchDate.map { Self.electronStartTime + $0.timeIntervalSinceNow } ?? 0
+        guard wait > 0 else { return apps.enableWebAccessibilityIfNeeded(pid: pid) }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+            self.apps.enableWebAccessibilityIfNeeded(pid: pid)
+        }
     }
 
     func frontmostBrowserHost() -> String? {

@@ -105,7 +105,13 @@ final class AppServices {
         menuBarContext.appProvider = { [unowned self] in
             focusReader.frontmostApp().map { MenuBarContext.FrontmostApp(bundleID: $0.bundleID, name: $0.name) }
         }
-        menuBarContext.hostProvider = { [unowned self] in focusReader.frontmostBrowserHost() }
+        // Runs at every app switch.
+        menuBarContext.hostProvider = { [unowned self] in
+            if let app = focusReader.frontmostApp(), preferences.isActive, !preferences.isBlocked(bundleID: app.bundleID) {
+                focusReader.prepareFrontmostElectronApp()
+            }
+            return focusReader.frontmostBrowserHost()
+        }
         menuBarContext.refresh()
 
         _ = updater
