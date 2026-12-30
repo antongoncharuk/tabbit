@@ -16,6 +16,7 @@ final class InputFieldHeuristicsTests: XCTestCase {
             "Passcode", "one-time-code", "One Time Code", "otp", "otp-input", "Verification code",
             "verificationCode", "cc-number", "Card number", "cardNumber", "CVC", "cvv", "Security code",
             "cc-csc", "2FA code", "secure text field", "Code de vérification", "Bestätigungscode", "PIN",
+            "novasenha", "minhaSenhaAtual", "onetimecode", "oneTimeCode",
         ]
         for hint in hints {
             XCTAssertTrue(SecureFieldDetector.containsSensitiveHint(hint), hint)
@@ -26,6 +27,7 @@ final class InputFieldHeuristicsTests: XCTestCase {
         let ordinary = [
             "Message", "Search", "Subject", "To:", "Write a reply…", "composer", "hotpink", "footprint",
             "spinner", "Type a message", "Notes", "address-line1", "username", "email",
+            "Message Hansen, Hanna", "Wir müssen handeln", "Message Simone Time",
         ]
         for text in ordinary {
             XCTAssertFalse(SecureFieldDetector.containsSensitiveHint(text), text)
