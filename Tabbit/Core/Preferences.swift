@@ -29,7 +29,12 @@ final class Preferences {
         showRewriteChanges = defaults.object(forKey: Keys.showRewriteChanges) as? Bool ?? true
         pausedUntil = defaults.object(forKey: Keys.pausedUntil) as? Date
         provider = ProviderKind(storedValue: defaults.string(forKey: Keys.provider))
-        selectedModelID = defaults.string(forKey: Keys.selectedModelID) ?? "gemma-4-e2b"
+        // Whoever set Tabbit up before the base models existed keeps the model they have: a new default must not leave
+        // them without suggestions until 3 GB are downloaded.
+        let wasSetUp = defaults.bool(forKey: Keys.hasCompletedOnboarding) || defaults.object(forKey: Keys.onboardingVersion) != nil
+        selectedModelID = defaults.string(forKey: Keys.selectedModelID)
+            ?? (wasSetUp ? ModelCatalog.rewriteModelID : ModelCatalog.defaultModelID)
+        defaults.set(selectedModelID, forKey: Keys.selectedModelID)
         ollamaAddress = defaults.string(forKey: Keys.ollamaAddress) ?? ""
         lmStudioAddress = defaults.string(forKey: Keys.lmStudioAddress) ?? ""
         ollamaModel = defaults.string(forKey: Keys.ollamaModel) ?? ""

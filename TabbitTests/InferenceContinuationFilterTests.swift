@@ -118,8 +118,8 @@ final class InferenceContinuationFilterTests: XCTestCase {
 
     /// Feeds scored pieces (llama.cpp style) until the filter stops, then ends the text.
     private func scored(_ pieces: [(String, Float)], _ request: CompletionRequest, healing: String = "",
-                        endOfText: Bool = true) -> String {
-        var filter = ContinuationFilter(request: request, healing: healing, scored: true)
+                        endOfText: Bool = true, thresholds: SuggestionPolicy.Thresholds = .default) -> String {
+        var filter = ContinuationFilter(request: request, healing: healing, thresholds: thresholds, scored: true)
         var text = ""
         for (piece, p) in pieces {
             let output = filter.feed(piece, score: score(p))
@@ -189,6 +189,18 @@ final class InferenceContinuationFilterTests: XCTestCase {
         XCTAssertEqual(filter.feed(" the", score: score(0.95)).text, "", "\"you\" is unsure")
         XCTAssertEqual(filter.feed(" printed", score: score(0.95)).text, "", "not sure again until \"printed\" is complete")
         XCTAssertEqual(filter.feed(" handouts", score: score(0.95)).text, " you the printed")
+    }
+
+    func testABaseModelSuggestionEndsWhereTheRestGetsUnlikely() {
+        var thresholds = SuggestionPolicy.Thresholds.base
+        thresholds.afterSpace = 0.5
+        thresholds.restChance = 0.2
+        let phrase: [(String, Float)] = [("use", 0.5), (" it", 0.6), (" every", 0.6), (" morning", 0.6), (" outside", 0.6)]
+        for length in [4, 6, 10] {
+            XCTAssertEqual(scored(phrase, request("You can ", maxWords: length), thresholds: thresholds), "use it every morning",
+                           "0.6³ is above 0.2, 0.6⁴ is not; the first word doesn't count (length \(length))")
+        }
+        XCTAssertEqual(scored([("use", 0.49), (" it", 1)], request("You can "), thresholds: thresholds), "")
     }
 
     func testALongerSuggestionLengthAllowsATieForALaterWord() {

@@ -63,7 +63,7 @@ final class InferenceServiceTests: XCTestCase {
     }
 
     private func installSelectedModel() throws {
-        try Data([0]).write(to: folder.appendingPathComponent("gemma-4-E2B-it-Q4_K_M.gguf"))
+        try Data([0]).write(to: folder.appendingPathComponent("gemma-4-E2B.i1-Q4_K_M.gguf"))
         models.refresh()
     }
 
@@ -77,8 +77,9 @@ final class InferenceServiceTests: XCTestCase {
 
         XCTAssertEqual(service.status, .ready)
         let (selection, backend) = try XCTUnwrap(created.first)
-        XCTAssertEqual(selection.modelID, "gemma-4-e2b")
-        XCTAssertEqual(selection.fileURL?.lastPathComponent, "gemma-4-E2B-it-Q4_K_M.gguf")
+        XCTAssertEqual(selection.modelID, "gemma-4-e2b-base")
+        XCTAssertTrue(selection.isBase)
+        XCTAssertEqual(selection.fileURL?.lastPathComponent, "gemma-4-E2B.i1-Q4_K_M.gguf")
         XCTAssertTrue(backend.prepared)
         XCTAssertEqual(backend.completions, 1, "Warm-up runs one completion")
         XCTAssertTrue(service.backend === backend)
@@ -87,7 +88,7 @@ final class InferenceServiceTests: XCTestCase {
     func testMissingModelFileFailsWithAHelpfulMessage() async {
         let service = makeService()
         await service.reload()
-        XCTAssertEqual(service.status, .failed("Download Gemma 4 E2B on the Models page to get suggestions."))
+        XCTAssertEqual(service.status, .failed("Download Gemma 4 E2B Base on the Models page to get suggestions."))
         XCTAssertNil(service.backend)
     }
 

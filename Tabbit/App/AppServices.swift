@@ -60,8 +60,7 @@ final class AppServices {
         rewrite = RewriteController(
             focus: focusReader,
             inserter: textInserter,
-            backend: { inference.backend },
-            unavailableReason: { inference.serverProblem },
+            model: .shared,
             preferences: preferences
         )
     }
@@ -124,6 +123,7 @@ final class AppServices {
         stats.flush()
         // Required: llama.cpp's Metal backend aborts at exit if a model is still loaded.
         inference.unload()
+        RewriteModel.shared.unload()
     }
 
     /// Called after a setting changes so a visible suggestion disappears at once.

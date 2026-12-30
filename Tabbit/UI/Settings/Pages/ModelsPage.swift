@@ -55,7 +55,7 @@ struct ModelsPage: View {
     }
 
     private var llamaSection: some View {
-        SettingsSection(title: "Llama Model") {
+        SettingsSection(title: "Llama Model", note: rewriteNote) {
             SettingsCard {
                 SettingsRow(title: "Already have a model file?",
                             subtitle: "Copy any .gguf file into the models folder; \(Brand.name) finds it when you press Refresh.") {
@@ -87,6 +87,11 @@ struct ModelsPage: View {
             }
             .padding(.top, 8)
         }
+    }
+
+    /// Base models can't rewrite; says so while there is no model that can.
+    private var rewriteNote: String? {
+        RewriteModel.shared.missingModel.map { "Rewrite needs a second model. Download \($0) below to use it." }
     }
 
     private func reloadInference() {

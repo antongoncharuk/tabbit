@@ -30,7 +30,7 @@ final class InferenceModelStoreTests: XCTestCase {
 
     func testCatalogMatchesTheModelsPage() {
         let ids = ModelCatalog.entries.map(\.id)
-        XCTAssertEqual(ids, ["gemma-4-e4b", "gemma-4-e2b", "gemma-3-4b", "qwen-3-1.7b", "gemma-3-1b", "qwen-3-4b", "llama-3.1-8b", "apple-intelligence"])
+        XCTAssertEqual(ids, ["gemma-4-e4b-base", "gemma-4-e2b-base", "gemma-4-e4b", "gemma-4-e2b", "gemma-3-4b", "qwen-3-1.7b", "gemma-3-1b", "qwen-3-4b", "llama-3.1-8b", "apple-intelligence"])
         XCTAssertEqual(Set(ids).count, ids.count)
         XCTAssertEqual(ModelCatalog.entries.filter(\.recommended).map(\.id), [ModelCatalog.defaultModelID])
         XCTAssertEqual(ModelCatalog.defaultModelID, Preferences(defaults: UserDefaults(suiteName: UUID().uuidString)!).selectedModelID)
@@ -40,12 +40,41 @@ final class InferenceModelStoreTests: XCTestCase {
         for entry in ModelCatalog.entries where entry.provider == .llama {
             let url = try XCTUnwrap(entry.downloadURL, entry.id)
             XCTAssertEqual(url.host, "huggingface.co")
-            XCTAssertTrue(url.path.hasPrefix("/unsloth/"), entry.id)
+            XCTAssertTrue(url.path.hasPrefix(entry.isBase ? "/mradermacher/" : "/unsloth/"), entry.id)
             XCTAssertEqual(url.lastPathComponent, entry.fileName)
             XCTAssertTrue(entry.fileName.hasSuffix("Q4_K_M.gguf"))
             XCTAssertGreaterThan(entry.sizeBytes, 500_000_000)
         }
         XCTAssertEqual(ModelCatalog.entry(for: "gemma-4-e2b")?.detail, "3.1 GB · runs on this Mac with llama.cpp")
+    }
+
+    func testRewriteCanUseTheChatModelsOnly() throws {
+        XCTAssertEqual(ModelCatalog.entry(for: ModelCatalog.defaultModelID)?.isBase, true)
+        XCTAssertEqual(ModelCatalog.entry(for: ModelCatalog.rewriteModelID)?.isBase, false)
+        let store = makeStore()
+        try touch("gemma-4-E2B.i1-Q4_K_M.gguf")
+        try touch("my-own.gguf")
+        store.refresh()
+        XCTAssertNil(store.installedChatModel, "a base model and a file of unknown kind")
+        try touch("gemma-3-1b-it-Q4_K_M.gguf")
+        store.refresh()
+        XCTAssertEqual(store.installedChatModel?.id, "gemma-3-1b")
+        try touch("gemma-4-E2B-it-Q4_K_M.gguf")
+        store.refresh()
+        XCTAssertEqual(store.installedChatModel?.id, ModelCatalog.rewriteModelID)
+    }
+
+    func testWhoeverSetTabbitUpBeforeKeepsTheirModel() {
+        for key in ["hasCompletedOnboarding", "onboardingVersion"] {
+            let defaults = UserDefaults(suiteName: UUID().uuidString)!
+            defaults.set(1, forKey: key)
+            XCTAssertEqual(Preferences(defaults: defaults).selectedModelID, "gemma-4-e2b", key)
+        }
+        let fresh = UserDefaults(suiteName: UUID().uuidString)!
+        let preferences = Preferences(defaults: fresh)
+        XCTAssertEqual(preferences.selectedModelID, ModelCatalog.defaultModelID)
+        preferences.hasCompletedOnboarding = true
+        XCTAssertEqual(Preferences(defaults: fresh).selectedModelID, ModelCatalog.defaultModelID, "stays after the tour")
     }
 
     func testAppleIntelligenceEntry() throws {
@@ -147,10 +176,10 @@ final class InferenceModelStoreTests: XCTestCase {
     }
 
     func testDeletingTheSelectedModelReloads() throws {
-        try touch("gemma-4-E2B-it-Q4_K_M.gguf")
+        try touch("gemma-4-E2B.i1-Q4_K_M.gguf")
         let store = makeStore()
         store.refresh()
-        store.delete("gemma-4-e2b")
+        store.delete(ModelCatalog.defaultModelID)
         XCTAssertEqual(selectionChanges, 1)
     }
 

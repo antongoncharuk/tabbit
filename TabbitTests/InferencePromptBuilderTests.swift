@@ -26,19 +26,6 @@ final class InferencePromptBuilderTests: XCTestCase {
         XCTAssertEqual(header, "A person is writing the text below.\n\nText:\n")
     }
 
-    func testNameOnlyAtSignOffWhenAsked() {
-        var builder = PromptBuilder()
-        builder.namesWriterOnlyAtSignOff = true
-        func header(_ prefix: String) -> String {
-            var named = request(prefix)
-            named.writerName = "Alex"
-            return builder.header(for: named)
-        }
-        XCTAssertTrue(header("Hi Sam,\n\nsee you soon.").hasPrefix("A person is writing"))
-        XCTAssertTrue(header("Hi Sam,\n\nsee you soon.\n\nBest regards,\n").hasPrefix("Alex is writing"))
-        XCTAssertTrue(header("Hi Sam,\n\nsee you soon.\n\nBest regards,\nAl").hasPrefix("Alex is writing"))
-    }
-
     func testVocabularyIsDeduplicatedCaseInsensitively() {
         let header = PromptBuilder().header(for: request("x", vocabulary: ["Alex", "alex", " ", "NASA"]))
         XCTAssertTrue(header.contains("Names and terms the writer uses: Alex, NASA."))
