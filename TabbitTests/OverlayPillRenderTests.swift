@@ -82,7 +82,8 @@ final class OverlayPillRenderTests: XCTestCase {
         for scheme in [OverlayScheme.light, .dark] {
             let metrics = OverlayMetrics(fontSize: 14, caretHeight: 18)
             let strip = ChoicesStrip(words: ["you", "that", "I", "we", "everyone"], metrics: metrics.pill, scheme: scheme)
-            let line = OverlayContent(line: .ghost(" you can read it later"), textWidth: 150, metrics: metrics, scheme: scheme, style: .inline)
+            let line = OverlayContent(line: .ghost(" you can read it later"), textWidth: TextMeasurer.width(of: " you can read it later", font: metrics.font),
+                                      metrics: metrics, scheme: scheme, style: .inline)
             let view = VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
                     Text(verbatim: "I saved the notes so").font(Font(metrics.font as CTFont))
