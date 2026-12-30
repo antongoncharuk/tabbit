@@ -904,7 +904,8 @@ final class CompletionEngine {
         headStartTask = Task { [weak self] in
             guard let self else { return }
             let context = await self.contextIfEnabled(for: field)
-            guard self.isCurrent(generation) else { return }
+            // Asked again, as in `streamCompletion`: a Shortcuts rewrite may have taken the model, and this would stop it.
+            guard self.isCurrent(generation), self.readyBackend() === backend else { return }
             let request = self.completionRequest(for: field, context: context)
             self.headStart = HeadStart(request: request, backend: backend, stream: backend.complete(request))
         }

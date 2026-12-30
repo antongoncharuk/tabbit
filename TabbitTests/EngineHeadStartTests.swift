@@ -70,6 +70,18 @@ final class EngineHeadStartTests: XCTestCase {
         XCTAssertEqual(h.presenter.events.last, .update("me is Alex."))
     }
 
+    /// A Shortcuts rewrite runs on the same model, and a request would stop it.
+    func testNothingIsAskedWhenTheModelIsTakenWhileTheContextComesIn() async {
+        let provider = FakeContextProvider(reply: "Window: Draft")
+        provider.delay = .milliseconds(60)
+        let h = harness([["me"]], context: provider)
+        h.type("My na")
+        await h.waitUntil("context asked for early") { provider.calls == 1 }
+        h.backend.isReady = false
+        await h.waitUntil("gave up") { h.engine.lastTry(in: "com.apple.TextEdit")?.outcome == .modelNotReady }
+        XCTAssertTrue(h.backend.requests.isEmpty)
+    }
+
     func testAMissingLetterIsLookedForAgain() async {
         let h = harness([["me", " is", " Alex."]])
         h.type("My n")
