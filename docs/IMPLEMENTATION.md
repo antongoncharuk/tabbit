@@ -220,7 +220,7 @@ and the header only changes when the name does. `ChatCompletionAdapter.instructi
 one rule for the instruction-tuned model: use the name only where the writer would, never as the addressee.
 German text with Swiss spelling on has a header of its own (`germanHeader`): short labels, what is on screen first
 and "App:" and "Language: German (Switzerland)" right before "Text:". There a line "Writer: <Name>" appears only
-after a sign-off with a comma, because as a label it led to greetings of the writer. On 30 German texts it saved
+after a sign-off with a comma or an introduction ("Mein Name ist"), because as a label it led to greetings of the writer. On 30 German texts it saved
 about 3 more keys per 100 characters; about 2 of them come from no longer telling the model "Use Swiss spelling:
 write ss, never ß." (`CompletionEngine.spelled` turns every ß into ss anyway). Without Swiss spelling it gained
 nothing, so German then keeps the sentences, as every other language does. The gain was measured in the app's engine

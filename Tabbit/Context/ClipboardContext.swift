@@ -24,7 +24,8 @@ final class ClipboardContext {
     private let isOffLimits: @MainActor () -> Bool
     private var wasOffLimits = false
     private var freshness = ClipboardFreshness()
-    private var reading = false
+    /// The read that is still running. The engine's early look and its usual one can ask at the same time: both get this one.
+    private var reading: (revision: Int, until: ContinuousClock.Instant, text: Task<String?, Never>)?
     private var monitor: Task<Void, Never>?
     private let activations: NotificationCenter
     private var activationObserver: NSObjectProtocol?
@@ -74,23 +75,31 @@ final class ClipboardContext {
 
     func excerpt() async -> String? {
         observe()
-        guard !reading, !Self.copyingSelection, let revision = freshness.recent(at: .now),
+        guard !Self.copyingSelection, let revision = freshness.recent(at: .now),
               ClipboardAccess.canReadQuietly(pasteboard), ClipboardExcerpt.isReadable(pasteboard.types) else { return nil }
 
-        // A lazy pasteboard provider can block. Never ask for its data on the main thread.
-        reading = true
-        let name = pasteboard.name
-        let read = Task.detached(priority: .userInitiated) {
-            BackgroundClipboard(name: name, revision: revision).flatMap { ClipboardExcerpt.read(from: $0, revision: revision) }
-        }
-        Task {
-            _ = await read.value
-            reading = false
-        }
-        let text = await TaskDeadline.value(of: read, within: Self.readTimeout)
+        let read = reading ?? startReading(revision)
+        // The deadline counts from the start of the read, so nobody waits again for an app that hands its text over slowly.
+        guard read.revision == revision, read.until > .now else { return nil }
+        let text = await TaskDeadline.value(of: read.text, within: read.until - .now)
         guard !Task.isCancelled, !Self.copyingSelection, revision == pasteboard.changeCount,
               revision == freshness.recent(at: .now) else { return nil }
         return text
+    }
+
+    private func startReading(_ revision: Int) -> (revision: Int, until: ContinuousClock.Instant, text: Task<String?, Never>) {
+        // A lazy pasteboard provider can block. Never ask for its data on the main thread.
+        let name = pasteboard.name
+        let text = Task.detached(priority: .userInitiated) {
+            BackgroundClipboard(name: name, revision: revision).flatMap { ClipboardExcerpt.read(from: $0, revision: revision) }
+        }
+        let read = (revision: revision, until: ContinuousClock.now + Self.readTimeout, text: text)
+        reading = read
+        Task {
+            _ = await text.value
+            reading = nil
+        }
+        return read
     }
 
     // MARK: Tabbit's own changes

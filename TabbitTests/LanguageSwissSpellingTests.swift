@@ -85,16 +85,18 @@ final class LanguagePromptTests: XCTestCase {
         XCTAssertEqual(PromptBuilder.forDownloadedModel(id: "gemma-4-e2b").header(for: request(prefix: "Hi", language: nil, swiss: true)), plain)
     }
 
-    func testTheWriterIsNamedOnlyAfterAGermanSignOff() {
+    func testTheWriterIsNamedOnlyWhereTheirNameGoes() {
         func header(_ typed: String) -> [String] {
             var request = request(prefix: typed, language: .german, swiss: true)
             request.writerName = "Maya Rossi"
             return lines(request)
         }
-        for typed in ["Bis morgen!\n\nLiebe Grüsse, ", "Bis morgen!\n\nFreundliche Grüsse,\n", "Merci, Ma"] {
+        for typed in ["Bis morgen!\n\nLiebe Grüsse, ", "Bis morgen!\n\nFreundliche Grüsse,\n", "Merci, Ma",
+                      "Hoi Peter! Ich heisse ", "Mein Name ist ", "Mein Vorname ist M", "Hallo, ich bin M", "Hoi, hier ist Ma"] {
             XCTAssertEqual(header(typed), ["App: Mail", "Writer: Maya Rossi", "Language: German (Switzerland)", "Text:", ""], typed)
         }
-        for typed in ["", "Hallo ", "Liebe ", "Hallo Ma", "Liebe Grüsse", "Peter, "] {
+        for typed in ["", "Hallo ", "Liebe ", "Hallo Ma", "Liebe Grüsse", "Peter, ",
+                      "Ich bin ", "Ich bin m", "Hier ist ", "Das ist M", "Ich heisse", "Mein Name ist Maya und "] {
             XCTAssertEqual(header(typed), ["App: Mail", "Language: German (Switzerland)", "Text:", ""], typed)
         }
     }
