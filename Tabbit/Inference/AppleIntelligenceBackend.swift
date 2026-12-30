@@ -55,7 +55,7 @@ final class AppleIntelligenceBackend: CompletionBackend, @unchecked Sendable {
     private let currentTask = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
     private let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Inference")
 
-    init(promptBuilder: PromptBuilder = PromptBuilder()) {
+    init(promptBuilder: PromptBuilder = PromptBuilder(labelsSwissGerman: false)) {
         self.promptBuilder = promptBuilder
     }
 

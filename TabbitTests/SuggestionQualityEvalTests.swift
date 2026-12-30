@@ -869,7 +869,7 @@ enum QualityChecks {
         if shown.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x2000) }) {
             flags.append("emoji")
         }
-        let leaks = ["Text:", "Context:", "is writing the text below", "Visible text", "Language:", "Names and terms",
+        let leaks = ["Text:", "Context:", "is writing the text below", "Visible text", "Language:", "Names", "Writer:",
                      "Phrases the writer", "App:", "Window:", "Continue in", "Swiss spelling", "after the cursor"]
         if leaks.contains(where: { shown.localizedCaseInsensitiveContains($0) }) { flags.append("promptLeak") }
 
