@@ -25,13 +25,19 @@ from the key to the grey text in the last 50 tries in that app, **Speed by step*
 | Step | Meaning |
 |---|---|
 | `app shows the key` | From the key until the app's text had it, with Tabbit's own short wait. |
-| `field read` | One look at the text and the caret. High numbers: the app is slow to answer. Over 40 ms, suggestions wait until you stop typing for 0.3 seconds, so Tabbit does not hold up your keys. |
+| `field read` | One look at the text and the caret. High numbers: the app is slow to answer. Over 60 ms, suggestions come only after a short pause, see below. |
 | `context` | Waiting for the window, page and clipboard text the model also reads. |
 | `model` | From when the text and the context are known to the model's first words. Often shorter than the model takes: it already starts when an early look shows the key. |
 
 Each pair is the time half of the tries stay within, then 95 of 100. `read again` counts tries where the app did not show
-the key at the first look. The times are kept in memory only, and none for blocked
-apps and sites.
+the key yet at the usual look, 25 ms after it; the early looks before that do not count. The times are kept in memory
+only, and none for blocked apps and sites.
+
+**Slow apps.** A key pressed while Tabbit reads the field waits until the read is done. In an app that takes longer than
+60 ms for two reads in a row, Tabbit therefore reads only once you stop typing for 0.3 seconds. The price: there are no
+suggestions while you type in such an app, only after that short pause, and a suggestion you type along with goes away
+until you pause again. One quick read, a click or a switch to another app ends this. Below 60 ms nothing changes:
+suggestions come while you type, and now and then a key waits for a read.
 
 ### When a web app gives no caret
 

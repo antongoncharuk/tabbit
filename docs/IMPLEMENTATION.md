@@ -198,12 +198,16 @@ and they have to look different from a field that misses the last few ("hel" end
 or a run that proves nothing keeps the usual wait. The usual read still decides alone what shows. It builds its own
 `CompletionRequest`, and the early answer only counts when both are equal, so text the app changes a moment later
 (autocorrect) is asked about again, and nothing shows sooner than 25 ms after the key. The re-reads of a field that is
-behind are as they were: 3, each 30 ms after the last.
+behind are as they were: 3, each 30 ms after the last. The engine asks for the backend (`readyBackend`) only once a look
+found a field that may get a suggestion: asking keeps the model in memory and loads it again after an idle unload, which
+typing in a blocked app or a password field must not do.
 
 **Slow apps.** A read holds the main thread, and the event tap runs there too: a key pressed during a read reaches the app
-after it. One Accessibility call may take 50 ms at most, but a read makes several. After two reads in a row over 40 ms
-(`Timing.slowRead`), the field is only read once the user stops for 300 ms (`Timing.slowSettle`), and after typing along with
-a suggestion too. One quick read, a click or another app ends that. There are no early looks after a read over 20 ms.
+after it. One Accessibility call may take 50 ms at most, but a read makes several. After two reads in a row over 60 ms
+(`Timing.slowRead`), a new request reads the field only once the user stops for 300 ms (`Timing.slowSettle`). A suggestion
+the user types along with goes away then, since the grey text cannot follow the caret without a read for every key; the
+pause brings a new one. After an accept the rest follows as fast as anywhere. One quick read, a click or another app ends
+that. There are no early looks after a read over 20 ms.
 
 `InferenceBenchmarkTests` measures the model on its own. Debug builds score words much slower, so measure in Release:
 
