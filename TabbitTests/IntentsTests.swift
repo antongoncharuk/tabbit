@@ -13,6 +13,7 @@ private final class IntentScriptedBackend: CompletionBackend {
     let kind: ProviderKind = .llama
     var isReady = true
     var pieces: [String] = []
+    var onGenerate: () -> Void = {}
     private(set) var calls: [Call] = []
 
     func prepare() async throws {}
@@ -23,6 +24,7 @@ private final class IntentScriptedBackend: CompletionBackend {
 
     func generate(system: String, user: String, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
         calls.append(Call(system: system, user: user, maxTokens: maxTokens))
+        onGenerate()
         let pieces = pieces
         return AsyncThrowingStream { continuation in
             for piece in pieces { continuation.yield(piece) }
@@ -264,6 +266,24 @@ final class IntentsTests: XCTestCase {
             user: RewritePrompts.user(text: "hey thx"),
             maxTokens: RewritePrompts.maxTokens(forOriginal: "hey thx", instruction: instruction)
         )])
+    }
+
+    func testSuggestionsWaitOnlyWhileARewriteRuns() async throws {
+        let backend = IntentScriptedBackend()
+        backend.pieces = ["Hello."]
+        let services = makeServices(backend: backend)
+        let instruction = RewriteInstruction(tone: .professional, custom: nil)!
+        var wasRewriting = false
+        backend.onGenerate = { wasRewriting = MainActor.assumeIsolated { services.isRewriting } }
+
+        XCTAssertFalse(services.isRewriting)
+        _ = try await services.rewrite("hey thx", instruction: instruction)
+        XCTAssertTrue(wasRewriting)
+        XCTAssertFalse(services.isRewriting)
+
+        backend.pieces = []
+        _ = try? await services.rewrite("hey thx", instruction: instruction)
+        XCTAssertFalse(services.isRewriting, "a failed rewrite gives the model back too")
     }
 
     func testEveryWritingLanguageHasAShortcutsLanguageWithItsOwnName() {
