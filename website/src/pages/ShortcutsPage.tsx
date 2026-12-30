@@ -1,7 +1,7 @@
 /**
  * /shortcuts/: "Keys and shortcuts."
  * Sources: Tabbit/Core/Preferences.swift (Tab, grave, Esc defaults); Tabbit/Engine/KeyPolicy.swift (Esc undoes or hides),
- * README "Keyboard"; KeyboardPage.swift (toggle keys, "Accept with arrow keys"); Tabbit/Rewrite/RewriteTone.swift (tones,
+ * README "Keyboard"; KeyboardPage.swift (toggle keys, "Accept with arrow keys", "Numbered word choices"); Tabbit/Rewrite/RewriteTone.swift (tones,
  * number keys 1-7, Translate on 8 and its languages); AboutMePage.swift and release notes 0.4.0 (About me, Translate);
  * README "Everything else" and TextShortcut.swift (text shortcuts, {date} and {time}); Tabbit/Intents/TabbitIntents.swift
  * and TabbitShortcuts.swift (action titles and phrases); Tabbit/UI/MenuBar/MenuBarMenu.swift (the whole menu: no model
@@ -57,6 +57,10 @@ export function ShortcutsPage() {
           [
             <Keys key="k" caps={["⌥", "→"]} name="Option + right arrow" />,
             "Takes the next word, when the suggestion is at the end of a line. Handy where Tab moves to the next field.",
+          ],
+          [
+            <Keys key="k" caps={["⌃", "1"]} name="Control + 1 to 5" />,
+            "Takes the word with that number from the list that shows when you pause at a suggestion. It works with the models Tabbit downloads, and you can switch it off in Settings → Keyboard.",
           ],
           [<Keys key="k" caps={["⌥", "`"]} name="Option + backtick" />, "Rewrites the selected text in another tone, or translates it."],
           [
