@@ -104,6 +104,9 @@ struct SuggestionPolicy {
         /// The average score (geometric mean) of all tokens so far that a suggestion may end on. A word below it is held
         /// back until the words after it lift the average again. 0 = off (`loosened(forLength:)` turns it on).
         var phraseMean: Float = 0
+        /// The chance that everything after the first word is right (product of those tokens' p) has to stay at least this
+        /// high. 0 = off. Base models only (`base`): their scores say how often a phrase is right, a chat model's don't.
+        var restChance: Float = 0
         /// Give up once this many words in a row were held back.
         var maxHeldWords = 3
         /// So many words in a row copied from the context end the suggestion (`SuggestionGuard.Rules.contextCopy`).
@@ -123,6 +126,18 @@ struct SuggestionPolicy {
 
         static let `default` = Thresholds()
 
+        /// For base models (`ModelEntry.isBase`), whose scores are lower than a chat model's and mean more. From a shadow
+        /// run of Gemma 4 E2B on 24 texts the limits had not been tuned on (`scripts/tune_phrase_limits.py`): at these
+        /// first-word limits the first word is right about 88 % (inside a word), 52 % (after a finished one) and 61 %
+        /// (after a space) of the time. After a clause mark and at a sentence start there were too few cases to tell,
+        /// so those two are careful guesses. `restChance`: half of all shown words match what was typed at 0.05, 42 %
+        /// at 0.01, which only finishing the sentence allows. Read by hand, nearly all phrases of 3 or more words from
+        /// 0.05 to 0.10 were something the writer could have meant, and about three in four from 0.02 to 0.05.
+        static let base = Thresholds(
+            midWord: 0.2, afterWord: 0.35, afterSpace: 0.25, afterClause: 0.5, sentenceStart: 0.5, nextWord: 0,
+            afterDanglingWord: 0, runningProduct: 0, minimumToken: 0, firstTokenMargin: 0, clauseCrossing: 0, restChance: 0.05
+        )
+
         /// Lets everything through (structural stops only, up to a sentence), for recording what the model would say.
         static let permissive = Thresholds(
             midWord: 0, afterWord: 0, afterSpace: 0, afterClause: 0, sentenceStart: 0, midLineExtra: 0, midLineSilent: [],
@@ -141,13 +156,14 @@ struct SuggestionPolicy {
         /// later words are judged together (`phraseMean`) instead of one by one. The first word's limits stay, so
         /// Tabbit shows up in almost the same places.
         func loosened(forLength length: Int) -> Thresholds {
-            guard length > 4, nextWord > 0 else { return self }
+            guard length > 4, nextWord > 0 || restChance > 0 else { return self }
             let finishesSentence = length >= Self.fullSentenceLength
             let words = finishesSentence ? Self.fullSentenceWords : length
             var loosened = self
             // Read by hand on the tuning texts: of the phrases of 4 or more words with an average of 0.80 or more, 78 %
             // read as something the writer could have meant, from 0.75 to 0.80 about half, from 0.70 to 0.75 one in nine.
-            if phraseMean == 0 { loosened.phraseMean = finishesSentence ? 0.75 : 0.80 }
+            if phraseMean == 0, restChance == 0 { loosened.phraseMean = finishesSentence ? 0.75 : 0.80 }
+            if finishesSentence { loosened.restChance = min(restChance, 0.01) }
             // A reply says the words of the message again ("yes, I can bring the printed handouts to the workshop").
             loosened.maxCopiedWords = max(maxCopiedWords, 8)
             loosened.nextWord = 0
@@ -181,6 +197,8 @@ struct SuggestionPolicy {
         var firstTokenMargin: Float?
         /// Product of the p of every token up to and including this word.
         var runningProduct: Float
+        /// The same up to and including the first word.
+        var firstWordProduct: Float = 1
         /// How many tokens `runningProduct` covers.
         var tokenCount = 1
         var minimumAllowedMass: Float?
@@ -235,6 +253,7 @@ struct SuggestionPolicy {
         if word.score < needed { return false }
         if word.runningProduct < thresholds.runningProduct { return false }
         if word.minimumToken < thresholds.minimumToken { return false }
+        if word.runningProduct < thresholds.restChance * word.firstWordProduct { return false }
         if let margin = word.firstTokenMargin, margin < thresholds.firstTokenMargin { return false }
         if word.index >= 2, word.followsClauseMark, word.score < thresholds.clauseCrossing { return false }
         return true

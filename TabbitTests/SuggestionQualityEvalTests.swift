@@ -83,6 +83,9 @@ final class SuggestionQualityEvalTests: XCTestCase {
         let llama = LlamaBackend(modelURL: modelURL, promptBuilder: promptBuilder)
         let shadow = Self.environment["TABBIT_QUALITY_EVAL_SHADOW"] == "1"
         let traces = TraceStore()
+        if ModelCatalog.entries.contains(where: { $0.isBase && $0.fileName == modelURL.lastPathComponent }) {
+            llama.thresholds = .base
+        }
         if shadow {
             llama.thresholds = .permissive
             llama.traceSink = { traces.add($0) }

@@ -9,9 +9,7 @@ import os
 final class RewriteController {
     private let focus: FocusReading
     private let inserter: TextInserting
-    private let backend: () -> CompletionBackend?
-    /// Why no model is ready, when that is worth saying (Ollama or LM Studio not reachable). nil otherwise.
-    private let unavailableReason: () -> String?
+    private let model: RewriteModel
     private let preferences: Preferences
     private let copier: RewriteSelectionCopier
     private let pasteboard: NSPasteboard
@@ -28,15 +26,13 @@ final class RewriteController {
     init(
         focus: FocusReading,
         inserter: TextInserting,
-        backend: @escaping () -> CompletionBackend?,
-        unavailableReason: @escaping () -> String? = { nil },
+        model: RewriteModel,
         preferences: Preferences,
         pasteboard: NSPasteboard = .general
     ) {
         self.focus = focus
         self.inserter = inserter
-        self.backend = backend
-        self.unavailableReason = unavailableReason
+        self.model = model
         self.preferences = preferences
         self.pasteboard = pasteboard
         self.copier = RewriteSelectionCopier(pasteboard: pasteboard)
@@ -103,13 +99,6 @@ final class RewriteController {
 
     // MARK: - Opening
 
-    /// The HUD text when no model is ready: the server's own problem in plain words when there is one
-    /// ("Ollama isn't running. Open Ollama and try again."), otherwise where to pick a model.
-    static func noModelMessage(reason: String?) -> String {
-        guard let reason, !reason.isEmpty else { return "No model loaded. Open Settings › Models." }
-        return reason
-    }
-
     private func openPanelForSelection() async {
         let field = focus.snapshot()
         let hudAnchor = field.flatMap(caretAnchor(in:)) ?? RewriteSelectionGeometry.mouseRect
@@ -119,8 +108,8 @@ final class RewriteController {
             hud.show("Rewriting is off in password fields", near: hudAnchor)
             return
         }
-        guard backend()?.isReady == true else {
-            hud.show(Self.noModelMessage(reason: unavailableReason()), near: hudAnchor)
+        if let problem = model.problem {
+            hud.show(problem, near: hudAnchor)
             return
         }
 
@@ -138,6 +127,9 @@ final class RewriteController {
             return
         }
 
+        // The panel opens right away; the model loads while the user picks a tone.
+        Task { [model] in _ = try? await model.load() }
+
         let frontmost = NSWorkspace.shared.frontmostApplication
         target = RewriteTarget(
             field: field,
@@ -148,7 +140,8 @@ final class RewriteController {
         let session = RewriteSession(
             originalText: text,
             sourceAppName: field?.appName ?? frontmost?.localizedName,
-            backend: backend,
+            backend: { [model] in model.backend },
+            loadBackend: { [model] in try await model.load() },
             writerName: preferences.userName,
             // Read here, on this Mac: the selection's own language is left out of the Translate row.
             sourceLanguage: LanguageDetection.detect(selection: text),

@@ -57,7 +57,7 @@ final class IntentServices {
         IntentServices(
             preferences: .shared,
             stats: .shared,
-            backend: { try await IntentBackendWaiter.waitForBackend(probe: IntentBackendWaiter.liveProbe()) },
+            backend: { try await RewriteModel.shared.load() },
             runningApps: liveRunningApps,
             appName: liveAppName,
             showSettings: { SettingsWindowController.shared.show(page: $0) },

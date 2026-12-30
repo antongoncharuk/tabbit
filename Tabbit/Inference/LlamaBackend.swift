@@ -25,8 +25,8 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
     /// Only touched on `queue`.
     private var session: LlamaSession?
 
-    /// How sure the model has to be before a suggestion is shown. Tests and the evaluation set it before requesting;
-    /// the app keeps the default.
+    /// How sure the model has to be before a suggestion is shown. Set it before requesting: `InferenceService` does for
+    /// base models, tests and the evaluation too.
     var thresholds: SuggestionPolicy.Thresholds = .default
     /// Test-only: receives every finished completion's tokens and scores. Nil in the app, and never logged.
     var traceSink: ((CompletionTrace) -> Void)?

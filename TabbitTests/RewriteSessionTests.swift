@@ -57,6 +57,27 @@ final class RewriteSessionTests: XCTestCase {
         XCTAssertFalse(session.isStreaming, "Generation did not finish", file: file, line: line)
     }
 
+    func testWaitsForAModelThatIsStillLoading() async {
+        let backend = ScriptedRewriteBackend()
+        backend.pieces = ["Could you send the Q3 numbers?"]
+        let session = RewriteSession(originalText: original, sourceAppName: nil, backend: { nil }, loadBackend: {
+            try await Task.sleep(for: .milliseconds(20))
+            return backend
+        }, writerName: "")
+        session.choose(.tone(.professional))
+        XCTAssertEqual(session.phase, .streaming(""))
+        await waitUntilSettled(session)
+        XCTAssertEqual(session.phase, .done("Could you send the Q3 numbers?"))
+    }
+
+    func testSaysWhyTheModelCouldNotLoad() async {
+        let session = RewriteSession(originalText: original, sourceAppName: nil, backend: { nil },
+                                     loadBackend: { throw ModelCrashed() }, writerName: "")
+        session.choose(.tone(.professional))
+        await waitUntilSettled(session)
+        XCTAssertEqual(session.phase, .failed("Couldn’t rewrite this time. The model stopped unexpectedly."))
+    }
+
     func testChoosingAToneStreamsACleanedResult() async {
         let backend = ScriptedRewriteBackend()
         backend.pieces = ["Here is the rewritten text:\n", "\"Could you send", " the Q3 numbers?\"", "\n"]

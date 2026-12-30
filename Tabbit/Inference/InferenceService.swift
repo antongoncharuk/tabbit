@@ -33,6 +33,8 @@ final class InferenceService {
         var fileURL: URL?
         /// The server address as typed, for Ollama and LM Studio ("" means the default).
         var serverAddress: String = ""
+        /// `ModelEntry.isBase`.
+        var isBase = false
     }
 
     typealias BackendFactory = @MainActor (Selection) throws -> CompletionBackend
@@ -45,6 +47,7 @@ final class InferenceService {
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let models: ModelStore
     @ObservationIgnored private let makeBackend: BackendFactory
+    @ObservationIgnored private let customSelection: (@MainActor () -> Selection)?
     @ObservationIgnored private let idleUnloadInterval: Duration?
     @ObservationIgnored private let serverRetryDelay: Duration
     /// When a failed Ollama or LM Studio load may be tried again (the other app may simply not be up yet).
@@ -62,18 +65,21 @@ final class InferenceService {
     ///   - idleUnloadInterval: free the model after this long without requests; nil keeps it loaded.
     ///   - serverRetryDelay: how long after a failed Ollama or LM Studio load the next request tries again while
     ///     the server is not up; other server problems wait six times as long.
+    ///   - selection: which model to load; nil follows the model picked in Settings.
     ///   - makeBackend: builds the backend for a selection; the default creates the real backends.
     init(
         preferences: Preferences? = nil,
         models: ModelStore? = nil,
         idleUnloadInterval: Duration? = .seconds(30 * 60),
         serverRetryDelay: Duration = .seconds(5),
+        selection: (@MainActor () -> Selection)? = nil,
         makeBackend: BackendFactory? = nil
     ) {
         self.preferences = preferences ?? .shared
         self.models = models ?? .shared
         self.idleUnloadInterval = idleUnloadInterval
         self.serverRetryDelay = serverRetryDelay
+        customSelection = selection
         self.makeBackend = makeBackend ?? Self.makeDefaultBackend
     }
 
@@ -100,7 +106,7 @@ final class InferenceService {
     /// (Re)load the backend for `Preferences.provider` and `Preferences.selectedModelID`.
     /// Does nothing when that exact model is already loaded or loading.
     func reload() async {
-        let selection = currentPreferenceSelection()
+        let selection = self.selection
         if selection == currentSelection, status == .ready || status == .loading { return }
 
         loadGeneration += 1
@@ -160,6 +166,13 @@ final class InferenceService {
         }
     }
 
+    /// Frees the model until the next request, which loads it again.
+    func sleep() {
+        guard status == .ready else { return }
+        unload()
+        unloadedWhileIdle = true
+    }
+
     /// Frees the model. Call before the app quits so GPU resources are released cleanly.
     func unload() {
         loadGeneration += 1
@@ -171,7 +184,9 @@ final class InferenceService {
 
     // MARK: - Loading
 
-    private func currentPreferenceSelection() -> Selection {
+    /// The model `reload()` would load now.
+    var selection: Selection {
+        if let customSelection { return customSelection() }
         let provider = preferences.provider
         if provider.isLocalServer {
             let model = preferences.serverModel(for: provider)
@@ -184,7 +199,8 @@ final class InferenceService {
             provider: preferences.provider,
             modelID: id,
             modelName: entry?.name ?? id,
-            fileURL: preferences.provider == .llama ? models.fileURL(for: id) : nil
+            fileURL: preferences.provider == .llama ? models.fileURL(for: id) : nil,
+            isBase: entry?.isBase ?? false
         )
     }
 
@@ -215,7 +231,9 @@ final class InferenceService {
         switch selection.provider {
         case .llama:
             guard let url = selection.fileURL else { throw LoadError.modelNotDownloaded(selection.modelName) }
-            return LlamaBackend(modelURL: url)
+            let backend = LlamaBackend(modelURL: url)
+            if selection.isBase { backend.thresholds = .base }
+            return backend
         case .apple:
             #if canImport(FoundationModels)
             if #available(macOS 26, *) { return AppleIntelligenceBackend() }
@@ -239,8 +257,7 @@ final class InferenceService {
                 guard let self, !Task.isCancelled else { return }
                 if self.status == .ready, ContinuousClock.now - self.lastUse >= interval {
                     self.logger.info("Unloading the model after being idle")
-                    self.unload()
-                    self.unloadedWhileIdle = true
+                    self.sleep()
                     return
                 }
             }

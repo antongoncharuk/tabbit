@@ -217,7 +217,7 @@ struct ContinuationFilter {
 
     /// `endingAt`: leave out the word's tokens that start at or after this position (its trailing punctuation).
     private func evidence(for index: Int, words: [Word], wordOfCharacter: [Int], endingAt end: Int? = nil) -> SuggestionPolicy.WordEvidence {
-        var score: Float = 1, minimum: Float = 1, running: Float = 1
+        var score: Float = 1, minimum: Float = 1, running: Float = 1, firstWord: Float = 1
         var tokenCount = 0
         var margin: Float?
         var allowedMass: Float?
@@ -226,6 +226,7 @@ struct ContinuationFilter {
             let (first, last) = attribution(of: token, words: words, wordOfCharacter: wordOfCharacter)
             if first <= index {
                 running *= token.score.p
+                if first <= 0 { firstWord *= token.score.p }
                 tokenCount += 1
             }
             guard first <= index, index <= last else { continue }
@@ -238,7 +239,7 @@ struct ContinuationFilter {
         let followsClauseMark = index > 0 && CaretPosition.clauseMarks.contains(received[words[index - 1].end - 1])
         return SuggestionPolicy.WordEvidence(
             index: index, score: score, minimumToken: minimum, firstTokenMargin: margin, runningProduct: running,
-            tokenCount: tokenCount, minimumAllowedMass: allowedMass, startsNewWord: received.first?.isWhitespace ?? false,
+            firstWordProduct: firstWord, tokenCount: tokenCount, minimumAllowedMass: allowedMass, startsNewWord: received.first?.isWhitespace ?? false,
             followsClauseMark: followsClauseMark,
             followsDanglingWord: index == 1 && trimsDanglingWords && isListed(words[0], index: 0, in: relaxingWords)
         )

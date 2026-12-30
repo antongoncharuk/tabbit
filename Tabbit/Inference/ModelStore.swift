@@ -20,6 +20,9 @@ struct ModelEntry: Identifiable, Hashable {
     var fileName: String
     var downloadURL: URL?
     var recommended: Bool = false
+    /// Only continues text: better at suggestions, but it can't follow an instruction, so Rewrite needs another model
+    /// (`RewriteModel`).
+    var isBase: Bool = false
 }
 
 enum ModelInstallState: Equatable {
@@ -236,6 +239,13 @@ final class ModelStore {
         let apple = ModelCatalog.entries.filter { $0.provider == .apple }
         catalog = builtIn + custom + apple
         states = newStates
+    }
+
+    /// The downloaded model that follows instructions best: Gemma 4 E2B, else the first other chat model of the catalog.
+    /// Files the user copied in don't count, as nothing says what they can do.
+    var installedChatModel: ModelEntry? {
+        let chats = catalog.filter { $0.provider == .llama && $0.vendor != .custom && !$0.isBase && state(for: $0.id) == .installed }
+        return chats.first { $0.id == ModelCatalog.rewriteModelID } ?? chats.first
     }
 
     /// The model file on disk, or nil when it is not downloaded (and always for Apple Intelligence).

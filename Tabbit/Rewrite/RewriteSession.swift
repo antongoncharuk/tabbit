@@ -47,6 +47,7 @@ final class RewriteSession {
     private(set) var showsPresetSaved = false
 
     @ObservationIgnored private let backend: () -> CompletionBackend?
+    @ObservationIgnored private let loadBackend: (@MainActor () async throws -> CompletionBackend)?
     @ObservationIgnored private let rememberLanguage: @MainActor (WritingLanguage) -> Void
     @ObservationIgnored private let rememberShowChanges: @MainActor (Bool) -> Void
     @ObservationIgnored private let savedPresets: @MainActor () -> [RewritePreset]
@@ -56,6 +57,8 @@ final class RewriteSession {
 
     /// `phase` and `lastInstruction` let previews and tests start from any state.
     /// - Parameters:
+    ///   - backend: the model to use right now, nil while none is ready.
+    ///   - loadBackend: waits for the model when none is ready; nil fails at once instead.
     ///   - sourceLanguage: the selection's language (`LanguageDetection.detect(selection:)`); its chip is left out. nil
     ///     offers all five.
     ///   - lastLanguage: the language translated into last time (`Preferences.translateLanguage`); its chip comes first.
@@ -68,6 +71,7 @@ final class RewriteSession {
         originalText: String,
         sourceAppName: String?,
         backend: @escaping () -> CompletionBackend?,
+        loadBackend: (@MainActor () async throws -> CompletionBackend)? = nil,
         writerName: String,
         sourceLanguage: WritingLanguage? = nil,
         lastLanguage: WritingLanguage? = nil,
@@ -92,6 +96,7 @@ final class RewriteSession {
         self.savedPresets = savedPresets
         self.savePresets = savePresets
         self.backend = backend
+        self.loadBackend = loadBackend
         self.phase = phase
         self.lastInstruction = lastInstruction
         if case .done(let text) = phase { compare(with: text) }
@@ -245,23 +250,37 @@ final class RewriteSession {
         cancel()
         lastInstruction = instruction
         changes = nil
-        guard let backend = backend(), backend.isReady else {
+        let ready = backend().flatMap { $0.isReady ? $0 : nil }
+        guard ready != nil || loadBackend != nil else {
             phase = .failed("No model is loaded. Pick one in Settings › Models.")
             return
         }
         phase = .streaming("")
         let original = originalText
-        let stream = backend.generate(
-            system: RewritePrompts.system(for: instruction, writerName: writerName, swissSpelling: swissSpelling),
-            user: RewritePrompts.user(text: original, instruction: instruction),
-            maxTokens: RewritePrompts.maxTokens(forOriginal: original, instruction: instruction)
-        )
+        let generate = { [writerName, swissSpelling] (backend: CompletionBackend) in
+            backend.generate(
+                system: RewritePrompts.system(for: instruction, writerName: writerName, swissSpelling: swissSpelling),
+                user: RewritePrompts.user(text: original, instruction: instruction),
+                maxTokens: RewritePrompts.maxTokens(forOriginal: original, instruction: instruction)
+            )
+        }
+        let started = ready.map(generate)
         let translation = instruction.translation
         // Character by character, so it is safe on partial output too.
         let respell: (String) -> String = instruction.usesSwissSpelling(swissSpelling) ? SwissSpelling.applied(to:) : { $0 }
-        generation = Task { [weak self] in
+        generation = Task { [weak self, loadBackend] in
             var raw = ""
             do {
+                let stream: AsyncThrowingStream<String, Error>
+                if let started {
+                    stream = started
+                } else if let loadBackend {
+                    let backend = try await loadBackend()
+                    try Task.checkCancellation()
+                    stream = generate(backend)
+                } else {
+                    return
+                }
                 for try await piece in stream {
                     raw += piece
                     guard let self, !Task.isCancelled else { return }

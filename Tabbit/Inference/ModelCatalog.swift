@@ -1,17 +1,24 @@
 import Foundation
 
-/// The models offered on the Models page. GGUF files are Q4_K_M quantisations from Unsloth on Hugging Face;
-/// sizes are the exact file sizes reported by the Hugging Face API. Each download is pinned to a commit (`revision`): a file
-/// Unsloth replaces later would have another size and be turned down. To offer a newer one, change both.
+/// The models offered on the Models page. GGUF files are Q4_K_M quantisations from Hugging Face: the base models from
+/// mradermacher, the chat models from Unsloth. Sizes are the exact file sizes reported by the Hugging Face API. Each
+/// download is pinned to a commit (`revision`): a file replaced later would have another size and be turned down. To offer a newer one, change both.
 enum ModelCatalog {
     static let appleIntelligenceID = "apple-intelligence"
-    static let defaultModelID = "gemma-4-e2b"
+    static let defaultModelID = "gemma-4-e2b-base"
+    /// The chat model Rewrite uses first when the suggestions come from a base model (`RewriteModel`). It was the
+    /// recommended model up to 0.6.0.
+    static let rewriteModelID = "gemma-4-e2b"
 
     static let entries: [ModelEntry] = [
+        gguf("gemma-4-e4b-base", "Gemma 4 E4B Base", .google, repo: "mradermacher/gemma-4-E4B-i1-GGUF", revision: "8d1efb45cd65f46a70ac918584e2f0244117465f",
+             file: "gemma-4-E4B.i1-Q4_K_M.gguf", bytes: 5_335_274_240, isBase: true),
+        gguf("gemma-4-e2b-base", "Gemma 4 E2B Base", .google, repo: "mradermacher/gemma-4-E2B-i1-GGUF", revision: "a9bf638e53783fc93778f357cc5c672eab5393b1",
+             file: "gemma-4-E2B.i1-Q4_K_M.gguf", bytes: 3_427_862_240, recommended: true, isBase: true),
         gguf("gemma-4-e4b", "Gemma 4 E4B", .google, repo: "unsloth/gemma-4-E4B-it-GGUF", revision: "bfc15c382204943c3a8fff0c750b94ae2364d7a3",
              file: "gemma-4-E4B-it-Q4_K_M.gguf", bytes: 4_977_171_584),
         gguf("gemma-4-e2b", "Gemma 4 E2B", .google, repo: "unsloth/gemma-4-E2B-it-GGUF", revision: "0314792d7f1f7e229411f620751375812bb9faf2",
-             file: "gemma-4-E2B-it-Q4_K_M.gguf", bytes: 3_106_738_272, recommended: true),
+             file: "gemma-4-E2B-it-Q4_K_M.gguf", bytes: 3_106_738_272),
         gguf("gemma-3-4b", "Gemma 3 4B", .google, repo: "unsloth/gemma-3-4b-it-GGUF", revision: "5c28c76ebfeeee5f3676f0518e5fc2ab67beffb4",
              file: "gemma-3-4b-it-Q4_K_M.gguf", bytes: 2_489_894_016),
         gguf("qwen-3-1.7b", "Qwen 3 1.7B", .qwen, repo: "unsloth/Qwen3-1.7B-GGUF", revision: "bd59ef4c1c7af8b7ade0d473f3ab0d48b9f1d338",
@@ -59,18 +66,19 @@ enum ModelCatalog {
 
     private static func gguf(
         _ id: String, _ name: String, _ vendor: ModelEntry.Vendor,
-        repo: String, revision: String, file: String, bytes: Int64, recommended: Bool = false
+        repo: String, revision: String, file: String, bytes: Int64, recommended: Bool = false, isBase: Bool = false
     ) -> ModelEntry {
         ModelEntry(
             id: id,
             name: name,
             vendor: vendor,
             provider: .llama,
-            detail: "\(formattedSize(bytes)) · runs on this Mac with llama.cpp",
+            detail: "\(formattedSize(bytes)) · " + (isBase ? "best suggestions, runs on this Mac" : "runs on this Mac with llama.cpp"),
             sizeBytes: bytes,
             fileName: file,
             downloadURL: URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file)"),
-            recommended: recommended
+            recommended: recommended,
+            isBase: isBase
         )
     }
 }

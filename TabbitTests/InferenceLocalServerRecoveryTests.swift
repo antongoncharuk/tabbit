@@ -408,13 +408,6 @@ final class InferenceLocalServerRecoveryTests: XCTestCase {
         XCTAssertTrue(DiagnosticReport.text(for: builtIn).contains("Model: gemma-4-e2b"))
     }
 
-    func testRewriteHUDNamesTheServerProblem() {
-        XCTAssertEqual(RewriteController.noModelMessage(reason: "Ollama isn't running. Open Ollama and try again."),
-                       "Ollama isn't running. Open Ollama and try again.")
-        XCTAssertEqual(RewriteController.noModelMessage(reason: nil), "No model loaded. Open Settings › Models.")
-        XCTAssertFalse(RewriteController.noModelMessage(reason: nil).contains("—"))
-    }
-
     func testServerSearchResultsSayWhereTheControlsAppear() {
         for query in ["check connection", "server address", "ollama", "lm studio", "port"] {
             let result = SettingsSearchIndex.search(query).first { $0.page == .models && $0.title != "Provider" }

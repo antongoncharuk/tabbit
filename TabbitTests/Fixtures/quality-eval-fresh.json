@@ -1,0 +1,228 @@
+{
+ "version": 1,
+ "cases": [],
+ "replays": [
+  {
+   "id": "n-en-landlord",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "lang": "en",
+   "text": "Dear Mr. Hall,\n\nthe heating in my flat stopped working last night. I tried turning it off and on again, but the radiators stay cold. Could you please send someone to have a look at it this week? I am at home every day after five.\n\nKind regards,\nAlex",
+   "window": "Heating"
+  },
+  {
+   "id": "n-en-refund",
+   "app": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "lang": "en",
+   "text": "Hello,\n\nI ordered a pair of running shoes two weeks ago, but they are too small. I would like to send them back and get a refund. The shoes are still in the original box. Can you tell me which address I should use?",
+   "window": "New message - Webmail",
+   "host": "mail.example.com"
+  },
+  {
+   "id": "n-en-bike",
+   "app": "Messages",
+   "bundleID": "com.apple.MobileSMS",
+   "lang": "en",
+   "text": "yeah no worries, take the bike for the weekend. just make sure you lock it, the last one got stolen right outside the house",
+   "above": [
+    "Can I borrow your bike on Saturday?"
+   ],
+   "window": "Chris"
+  },
+  {
+   "id": "n-en-gym",
+   "app": "Messages",
+   "bundleID": "com.apple.MobileSMS",
+   "lang": "en",
+   "text": "ugh i'm so tired today, i think i'll skip the gym. do you want to go for a walk instead and grab some food after?"
+  },
+  {
+   "id": "n-en-pr",
+   "app": "Slack",
+   "bundleID": "com.tinyspeck.slackmacgap",
+   "lang": "en",
+   "text": "i left a few comments on your pull request, mostly small things. the only real problem is the date picker, it crashes when you clear the field",
+   "above": [
+    "Nils: could someone review my pull request today? it's the new booking form"
+   ],
+   "window": "#frontend"
+  },
+  {
+   "id": "n-en-standup",
+   "app": "Slack",
+   "bundleID": "com.tinyspeck.slackmacgap",
+   "lang": "en",
+   "text": "yesterday i finished the table component and started on the filters. today i want to write the missing tests. no blockers, but i need someone to explain the new permissions to me",
+   "window": "#standup"
+  },
+  {
+   "id": "n-en-apprentice",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "lang": "en",
+   "text": "Hi Laura,\n\nthanks a lot for your help with the presentation. The practice round last week made a big difference and I was much less nervous. They asked a lot of questions about the budget, so I was glad we had prepared that part.",
+   "above": [
+    "From: Laura Bianchi",
+    "Subject: How did it go?",
+    "Hi Alex, how did your presentation go? I hope the practice round helped. Did they ask about the budget? Laura"
+   ],
+   "window": "Re: How did it go?"
+  },
+  {
+   "id": "n-en-ai-react",
+   "app": "Claude",
+   "bundleID": "com.anthropic.claudefordesktop",
+   "lang": "en",
+   "text": "why does my component render twice when i open the page? i only call the function once in useEffect, and the dependency array is empty"
+  },
+  {
+   "id": "n-en-ai-trip",
+   "app": "Claude",
+   "bundleID": "com.anthropic.claudefordesktop",
+   "lang": "en",
+   "text": "I'm planning a trip to Portugal with two friends in spring. We have about ten days and want to see Lisbon, some beaches and maybe one smaller town. What would be a good route if we don't want to rent a car?"
+  },
+  {
+   "id": "n-en-notes-flat",
+   "app": "Notes",
+   "bundleID": "com.apple.Notes",
+   "lang": "en",
+   "text": "Things to ask at the flat viewing\n- how much are the extra costs per month\n- is there a washing machine in the building\n- when could we move in\n- are pets allowed"
+  },
+  {
+   "id": "n-en-review",
+   "app": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "lang": "en",
+   "text": "We stayed here for three nights and really liked it. The room was small but very clean, and the staff were friendly. Breakfast could be better, there was only one kind of bread and the coffee was cold.",
+   "above": [
+    "Harbour View Hotel",
+    "Write a review",
+    "Rate your stay"
+   ],
+   "window": "Write a review",
+   "host": "reviews.example.com"
+  },
+  {
+   "id": "n-en-teams-delay",
+   "app": "Microsoft Teams",
+   "bundleID": "com.microsoft.teams2",
+   "lang": "en",
+   "text": "I don't think we can finish the migration this week. The export takes much longer than expected and two of the tables have broken data. Can we move the release to next Wednesday?",
+   "above": [
+    "Chat",
+    "Calendar",
+    "Olivia: Are we still on track for the release on Friday?",
+    "Olivia: The customer asked me again this morning about the migration."
+   ],
+   "window": "Chat | Olivia Grant | Microsoft Teams"
+  },
+  {
+   "id": "n-en-essay",
+   "app": "Notes",
+   "bundleID": "com.apple.Notes",
+   "lang": "en",
+   "text": "Working from home has changed the way people think about their jobs. Many employees save time because they no longer have to travel to the office. On the other hand, it can be difficult to separate work from private life when both happen in the same room."
+  },
+  {
+   "id": "n-en-party",
+   "app": "Messages",
+   "bundleID": "com.apple.MobileSMS",
+   "lang": "en",
+   "text": "happy birthday!! hope you have an amazing day. are you doing anything tonight or are we still celebrating on saturday?"
+  },
+  {
+   "id": "n-de-arzt",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "lang": "de",
+   "text": "Guten Tag\n\nIch muss meinen Termin vom Donnerstag leider absagen, weil ich an diesem Tag eine Prüfung habe. Haben Sie in der Woche danach noch etwas frei? Am besten passt es mir am Morgen.\n\nFreundliche Grüsse\nAlex",
+   "window": "Termin absagen"
+  },
+  {
+   "id": "n-de-lehrer",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "lang": "de",
+   "text": "Guten Abend Herr Frei\n\nIch war gestern krank und habe die Lektion verpasst. Könnten Sie mir bitte sagen, welche Aufgaben wir bis nächste Woche lösen müssen? Die Unterlagen habe ich schon von einem Kollegen bekommen.",
+   "window": "Verpasste Lektion"
+  },
+  {
+   "id": "n-de-zug",
+   "app": "Messages",
+   "bundleID": "com.apple.MobileSMS",
+   "lang": "de",
+   "text": "mein zug hat schon wieder verspätung, ich bin wahrscheinlich erst um halb acht da. fangt ruhig schon ohne mich an"
+  },
+  {
+   "id": "n-de-teams-test",
+   "app": "Microsoft Teams",
+   "bundleID": "com.microsoft.teams2",
+   "lang": "de",
+   "text": "ich habe den fehler gefunden. die liste wird zweimal geladen, wenn man schnell auf den knopf klickt. ich baue noch einen test dafür und mache dann einen pull request",
+   "above": [
+    "Chat",
+    "Kalender",
+    "Fabian: In der Übersicht sind manche Einträge doppelt, hast du eine Idee warum?",
+    "Fabian: Passiert vor allem, wenn man schnell klickt."
+   ],
+   "window": "Chat | Fabian Roos | Microsoft Teams"
+  },
+  {
+   "id": "n-de-ferien",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "lang": "de",
+   "text": "Liebe Tante Vreni\n\nVielen Dank für die Karte und das Geschenk zum Geburtstag. Ich habe mich sehr darüber gefreut. Im Sommer komme ich dich gerne wieder besuchen, dann können wir zusammen an den See gehen."
+  },
+  {
+   "id": "n-de-ai-lernen",
+   "app": "Claude",
+   "bundleID": "com.anthropic.claudefordesktop",
+   "lang": "de",
+   "text": "Erkläre mir den Unterschied zwischen einem Primärschlüssel und einem Fremdschlüssel mit einem einfachen Beispiel. Ich schreibe morgen eine Prüfung über Datenbanken und verstehe das noch nicht richtig."
+  },
+  {
+   "id": "n-de-notiz",
+   "app": "Notes",
+   "bundleID": "com.apple.Notes",
+   "lang": "de",
+   "text": "Einkaufen für das Wochenende\n- Brot und Käse\n- etwas zum Grillieren für sechs Personen\n- Getränke nicht vergessen\n- Kuchen bei der Bäckerei abholen"
+  },
+  {
+   "id": "n-de-verein",
+   "app": "Mail",
+   "bundleID": "com.apple.mail",
+   "lang": "de",
+   "text": "Hallo zusammen\n\nDas Training am Mittwoch findet wegen des Wetters in der Halle statt. Bitte nehmt Schuhe mit heller Sohle mit. Wer nicht kommen kann, meldet sich bitte bis am Dienstagabend bei mir.",
+   "above": [
+    "Von: Karin Vogt",
+    "Betreff: Training am Mittwoch",
+    "Hallo Alex, laut Wetterbericht regnet es am Mittwoch den ganzen Tag. Können wir in die Halle? Gruss, Karin"
+   ],
+   "window": "Re: Training am Mittwoch"
+  },
+  {
+   "id": "n-de-marktplatz",
+   "app": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "lang": "de",
+   "text": "Guten Tag, ist der Schreibtisch noch zu haben? Ich könnte ihn am Samstag abholen und bar bezahlen. Können Sie mir noch sagen, wie breit er genau ist?",
+   "above": [
+    "Schreibtisch aus Holz, guter Zustand",
+    "Nur Abholung in Uster",
+    "Nachricht an den Verkäufer"
+   ],
+   "window": "Schreibtisch aus Holz",
+   "host": "markt.example.ch"
+  },
+  {
+   "id": "n-de-aufsatz",
+   "app": "Notes",
+   "bundleID": "com.apple.Notes",
+   "lang": "de",
+   "text": "In meinem Lehrbetrieb arbeite ich seit August in einem neuen Team. Am Anfang war vieles ungewohnt, weil das Projekt schon lange läuft und der Code sehr gross ist. Inzwischen kann ich kleinere Aufgaben selbst übernehmen und frage nur noch, wenn ich wirklich nicht weiterkomme."
+  }
+ ]
+}
