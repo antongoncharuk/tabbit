@@ -40,6 +40,10 @@ final class SessionReplay {
         var trace = false
         /// The Suggestion length to type with; nil for the app's default.
         var wordCap: Int?
+        /// The pretend app shows each letter, and answers each read, as late as real apps do (`SessionFocus.Delays`).
+        var appDelays = false
+        /// False: the model only starts after the usual wait (`CompletionEngine.Timing.earlyLooks`).
+        var earlyLooks = true
     }
 
     enum Amount: String { case word, sentence, all }
@@ -91,7 +95,9 @@ final class SessionReplay {
         preferences.swissSpelling = options.swissSpelling
         preferences.learnedWords = options.vocabulary
         if let wordCap = options.wordCap { preferences.suggestionLength = wordCap }
-        focus = SessionFocus(replay: replay)
+        focus = SessionFocus(replay: replay, delays: options.appDelays ? SessionFocus.Delays() : nil)
+        var timing = CompletionEngine.Timing()
+        if !options.earlyLooks { timing.earlyLooks = [] }
         inserter = SessionInserter(focus: focus)
         let visible = VisibleText(above: replay.above ?? [], below: replay.below ?? [])
         let context = ContextAssembler.assemble(appName: replay.app, windowTitle: replay.window,
@@ -99,7 +105,8 @@ final class SessionReplay {
         engine = CompletionEngine(
             preferences: preferences, keyMonitor: monitor, focus: focus, inserter: inserter, presenter: presenter,
             backend: { backend }, context: FakeContextProvider(reply: context), stats: FakeStats(),
-            vocabulary: VocabularyStore(preferences: preferences), phrases: PhraseStore(preferences: preferences)
+            vocabulary: VocabularyStore(preferences: preferences), phrases: PhraseStore(preferences: preferences),
+            timing: timing
         )
         result = SessionResult(id: replay.id, app: replay.app, lang: replay.lang, split: replay.resolvedSplit,
                                typing: replay.isFast ? "fast" : "wait", chars: target.count)
@@ -138,6 +145,7 @@ final class SessionReplay {
             }
         }
         if replay.isFast { try? await Task.sleep(for: .milliseconds(150)) }
+        focus.showEverything()
         if focus.before != String(target) && CaseScoring.fold(focus.before) != CaseScoring.fold(String(target)) {
             result.mismatches += 1
             result.notes.append("field ends as ⟨\(focus.before.suffix(40))⟩")
@@ -272,7 +280,7 @@ final class SessionReplay {
             ? KeyStroke(keyCode: 36, characters: "\r", modifiers: [], isRepeat: false)
             : KeyStroke(keyCode: 0, characters: String(character), modifiers: [], isRepeat: false)
         let decision = monitor.onKey?(key) ?? .passThrough
-        if decision == .passThrough { focus.before.append(character) } else {
+        if decision == .passThrough { focus.type(character) } else {
             result.mismatches += 1
             result.notes.append("key swallowed at \(position)")
         }
@@ -371,6 +379,7 @@ final class SessionReplay {
             if Date().timeIntervalSince(lastActivity) >= quiet { break }
         }
         let expected = String(target[..<position])
+        focus.showEverything()
         if CaseScoring.fold(focus.before) != CaseScoring.fold(expected) {
             result.mismatches += 1
             result.notes.append("field differs at \(position)")
@@ -613,12 +622,45 @@ final class SessionFocus: FocusReading {
     let replay: ReplayText
     var before = ""
     private(set) var snapshotCount = 0
+    private let delays: Delays?
+    /// Typed, but not shown by the pretend app yet.
+    private var late: [(character: Character, at: Double)] = []
+    private var typedCount = 0
 
-    init(replay: ReplayText) {
+    /// Measured in TextEdit, Chrome, Obsidian, VS Code and Notes on an M-series Mac, in milliseconds: the middles of ten
+    /// equal groups. They take turns in a fixed, mixed order, so every run gets the same ones.
+    struct Delays {
+        /// From a key to the letter being there for Accessibility (720 keys).
+        let letter = [6.0, 2.0, 12.4, 3.9, 7.5, 13.7, 5.6, 2.8, 8.8, 6.5]
+        /// One whole read, which holds the main thread (1224 reads).
+        let read = [2.2, 8.0, 1.6, 3.7, 1.3, 2.7, 6.4, 1.8, 4.8, 2.0, 1.95]
+    }
+
+    init(replay: ReplayText, delays: Delays? = nil) {
         self.replay = replay
+        self.delays = delays
+    }
+
+    func type(_ character: Character) {
+        guard let delays else { return before.append(character) }
+        // Letters show in order.
+        let at = RequestStopwatch.now() + delays.letter[typedCount % delays.letter.count]
+        late.append((character, max(at, late.last?.at ?? 0)))
+        typedCount += 1
+    }
+
+    /// The pretend app catches up, e.g. before text is inserted.
+    func showEverything() {
+        before += late.map(\.character)
+        late = []
     }
 
     func snapshot() -> FieldSnapshot? {
+        if let delays {
+            usleep(UInt32(delays.read[snapshotCount % delays.read.count] * 1000))
+            let now = RequestStopwatch.now()
+            while let next = late.first, next.at <= now { before.append(late.removeFirst().character) }
+        }
         snapshotCount += 1
         return FieldSnapshot(
             appBundleID: replay.bundleID, appName: replay.app, pid: 4244, element: AXUIElementCreateApplication(4244),
@@ -641,11 +683,13 @@ final class SessionInserter: TextInserting {
     }
 
     func insert(_ text: String, into field: FieldSnapshot) -> Bool {
+        focus.showEverything()
         focus.before += text
         return true
     }
 
     func deleteBackward(_ count: Int, in field: FieldSnapshot) -> Bool {
+        focus.showEverything()
         focus.before.removeLast(min(count, focus.before.count))
         return true
     }
