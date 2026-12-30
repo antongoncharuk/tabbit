@@ -126,9 +126,14 @@ struct SuggestionPolicy {
 
         static let `default` = Thresholds()
 
-        /// For base models (`ModelEntry.isBase`). Provisional values.
+        /// For base models (`ModelEntry.isBase`), whose scores are lower than a chat model's and mean more. From a shadow
+        /// run of Gemma 4 E2B on 24 texts the limits had not been tuned on (`scripts/tune_phrase_limits.py`): at these
+        /// first-word limits the first word is right about 88 % (inside a word), 59 % (after a finished one) and 70 %
+        /// (after a space) of the time. After a clause mark and at a sentence start there were too few cases to tell,
+        /// so those two are careful guesses. `restChance`: 0.10 gives about 2.2 words with 57 % of them right, 0.04
+        /// about 2.6 with 50 %.
         static let base = Thresholds(
-            midWord: 0.35, afterWord: 0.5, afterSpace: 0.4, afterClause: 0.45, sentenceStart: 0.6, nextWord: 0,
+            midWord: 0.2, afterWord: 0.5, afterSpace: 0.35, afterClause: 0.5, sentenceStart: 0.5, nextWord: 0,
             afterDanglingWord: 0, runningProduct: 0, minimumToken: 0, firstTokenMargin: 0, clauseCrossing: 0, restChance: 0.1
         )
 
@@ -157,6 +162,7 @@ struct SuggestionPolicy {
             // Read by hand on the tuning texts: of the phrases of 4 or more words with an average of 0.80 or more, 78 %
             // read as something the writer could have meant, from 0.75 to 0.80 about half, from 0.70 to 0.75 one in nine.
             if phraseMean == 0, restChance == 0 { loosened.phraseMean = finishesSentence ? 0.75 : 0.80 }
+            if finishesSentence { loosened.restChance = min(restChance, 0.04) }
             // A reply says the words of the message again ("yes, I can bring the printed handouts to the workshop").
             loosened.maxCopiedWords = max(maxCopiedWords, 8)
             loosened.nextWord = 0

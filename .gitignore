@@ -31,3 +31,4 @@ PLAN.md
 
 # SwiftPM local state
 .swiftpm/
+__pycache__/

@@ -196,10 +196,12 @@ final class InferenceContinuationFilterTests: XCTestCase {
         thresholds.afterSpace = 0.5
         thresholds.restChance = 0.2
         let phrase: [(String, Float)] = [("use", 0.5), (" it", 0.6), (" every", 0.6), (" morning", 0.6), (" outside", 0.6)]
-        for length in [4, 6, 10] {
+        for length in [4, 6, 9] {
             XCTAssertEqual(scored(phrase, request("You can ", maxWords: length), thresholds: thresholds), "use it every morning",
                            "0.6³ is above 0.2, 0.6⁴ is not; the first word doesn't count (length \(length))")
         }
+        XCTAssertEqual(scored(phrase, request("You can ", maxWords: 10), thresholds: thresholds), "use it every morning outside",
+                       "finishing the sentence allows more")
         XCTAssertEqual(scored([("use", 0.49), (" it", 1)], request("You can "), thresholds: thresholds), "")
     }
 
