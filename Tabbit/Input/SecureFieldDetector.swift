@@ -14,12 +14,15 @@ enum SecureFieldDetector {
 
     /// Matched against the text with separators and spaces removed ("Mot de passe" -> "motdepasse").
     static let sensitivePhrases: [String] = [
-        "password", "passwort", "kennwort", "motdepasse", "contrasena", "wachtwoord", "senha",
+        "password", "passwort", "kennwort", "motdepasse", "contrasena", "wachtwoord",
         "passcode", "securetext",
-        "onetime", "verificationcode", "verifizierungscode", "bestatigungscode",
+        "verificationcode", "verifizierungscode", "bestatigungscode",
         "codedeverification", "codigodeverificacion",
         "securitycode", "cardnumber", "ccnumber", "creditcardnumber", "cardverification",
     ]
+
+    /// Matched inside one word only: across words they turn up in ordinary text ("Hansen, Hanna", "Simone Time").
+    static let sensitiveWordParts: [String] = ["senha", "onetime"]
 
     /// Matched only as whole words, because they are short enough to hide inside harmless words.
     static let sensitiveWords: Set<String> = ["otp", "totp", "2fa", "mfa", "cvc", "cvv", "cvn", "csc", "pin"]
@@ -27,6 +30,8 @@ enum SecureFieldDetector {
     static func containsSensitiveHint(_ text: String) -> Bool {
         let words = normalizedWords(text)
         if words.contains(where: sensitiveWords.contains) { return true }
+        if words.contains(where: { word in sensitiveWordParts.contains(where: word.contains) }) { return true }
+        if zip(words, words.dropFirst()).contains(where: { $0 == "one" && $1.hasPrefix("time") }) { return true }
         let compact = words.joined()
         return sensitivePhrases.contains(where: compact.contains)
     }
