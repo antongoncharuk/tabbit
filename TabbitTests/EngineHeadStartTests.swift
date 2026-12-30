@@ -315,6 +315,27 @@ final class EngineHeadStartTests: XCTestCase {
         XCTAssertEqual(h.backend.requests.count, 1)
     }
 
+    /// The slow test app, with the times the app ships with: reads of 42 ms are left as they were, 79 ms are not.
+    func testOnlyAppsThatHoldUpTypingCountAsSlow() async {
+        for (readTime, isSlow) in [(42.0, false), (79.0, true)] {
+            var timing = CompletionEngine.Timing()
+            timing.slowSettle = .seconds(5)
+            let h = EngineHarness(replies: [[" old", " friend"], [" old", " friend"]], timing: timing)
+            h.focus.readTime = readTime
+            h.type("I saw the")
+            await h.waitUntil("the suggestion shows") { h.stats.shownWords.count == 1 }
+            let reads = h.focus.snapshotCount
+            h.type("m")
+            if isSlow {
+                try? await Task.sleep(for: .milliseconds(300))
+                XCTAssertEqual(h.focus.snapshotCount, reads)
+                h.press(EngineHarness.escape)
+            } else {
+                await h.waitUntil("the next one does not wait") { h.stats.shownWords.count == 2 }
+            }
+        }
+    }
+
     func testAClickForgetsThatTheAppWasSlow() async {
         var timing = CompletionEngine.Timing()
         timing.settle = .milliseconds(10)

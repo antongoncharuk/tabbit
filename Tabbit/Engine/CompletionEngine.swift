@@ -24,9 +24,10 @@ final class CompletionEngine {
         /// main thread, and the event tap with it. Ordinary apps took 13 at most.
         var earlyLookLimit: Double = 20
         /// An app that takes longer than this for two reads in a row, in milliseconds, answers slowly. A key pressed
-        /// during a read has to wait for it, so there the field is only read once the user stops for `slowSettle`. In a
-        /// slow test app with reads of 42 ms, a suggestion came 159 ms after the key: too late while typing anyway.
-        var slowRead: Double = 40
+        /// during a read has to wait for it, so there the field is only read once the user stops for `slowSettle`, at the
+        /// price of suggestions while typing. Measured in a slow test app at 157 ms a key: with reads of 79 ms, half of
+        /// the keys waited 22 ms or longer; with reads of 42 ms, half of them 0.1 ms at most, so that stays as it is.
+        var slowRead: Double = 60
         var slowSettle: Duration = .milliseconds(300)
         /// Wait between re-reads while the field does not show the expected text yet.
         var resync: Duration = .milliseconds(30)
