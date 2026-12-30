@@ -153,6 +153,13 @@ final class CompletionEngine {
     private var rejectionsField: (pid: pid_t, element: AXUIElement, bundleID: String)?
     /// How the last request in each app ended, by bundle ID. Only in memory.
     private var lastTries: [String: SuggestionTry] = [:]
+    /// Times the request that is running; every new one starts its own. A request checks `isCurrent` after every wait,
+    /// so one that was overtaken never writes into the next one's.
+    private var stopwatch: RequestStopwatch?
+    /// How long the last requests in each app took, by bundle ID. Only in memory.
+    private var timings: [String: RequestTimings] = [:]
+    /// Test-only: receives every request's times. Nil in the app.
+    var timingSink: ((RequestTiming) -> Void)?
     /// The suggestion the last key typed over, until the next key shows whether the user kept what they typed.
     private var pendingTypeOver: TypeOver?
 
@@ -219,9 +226,24 @@ final class CompletionEngine {
     /// How the last request for a suggestion in this app ended, for the "Not working here?" report.
     func lastTry(in bundleID: String) -> SuggestionTry? { lastTries[bundleID] }
 
+    /// How long the last requests in this app took, for the same report. nil when there were none, or the app is blocked.
+    func timings(in bundleID: String) -> RequestTimings? {
+        preferences.isBlocked(bundleID: bundleID) ? nil : timings[bundleID]
+    }
+
+    /// Files the times of the request that just ended, or that the next key overtook.
+    private func keepTiming() {
+        guard let done = stopwatch else { return }
+        stopwatch = nil
+        guard let bundleID = done.bundleID else { return }
+        timings[bundleID, default: RequestTimings()].add(done.timing)
+        timingSink?(done.timing)
+    }
+
     /// Kept for the app in front, which is the one a report is about; its field can belong to another process (Teams).
     /// Nothing is kept of a blocked site.
     private func note(_ outcome: SuggestionTry.Outcome) {
+        stopwatch?.noteOutcome(outcome)
         guard let app = focus.frontmostApp() else { return }
         lastTries[app.bundleID] = outcome == .rejected(.siteBlocked) ? nil : SuggestionTry(outcome: outcome, at: Date())
     }
@@ -670,10 +692,15 @@ final class CompletionEngine {
         }
         let extraDelay: Duration = movingFocus && AboutMeFacts(preferences: preferences).hasAny ? timing.focusSettle : .zero
         let generation = generation
-        requestTask = Task { [weak self] in await self?.runRequest(generation: generation, extraDelay: extraDelay) }
+        stopwatch = RequestStopwatch()
+        requestTask = Task { [weak self] in
+            await self?.runRequest(generation: generation, extraDelay: extraDelay)
+            if self?.isCurrent(generation) == true { self?.keepTiming() }
+        }
     }
 
     private func cancelPendingWork() {
+        keepTiming()
         generation &+= 1
         requestTask?.cancel()
         requestTask = nil
@@ -692,6 +719,7 @@ final class CompletionEngine {
             pendingTypedWords.removeAll()
             pendingSentences.removeAll()
             forgetTurnedDown()
+            timings[app.bundleID] = nil
             return
         }
         guard let field = await settledSnapshot(generation: generation) else {
@@ -782,21 +810,37 @@ final class CompletionEngine {
     private func settledSnapshot(generation: Int) async -> FieldSnapshot? {
         for attempt in 0...timing.resyncAttempts {
             guard isCurrent(generation) else { return nil }
-            guard let field = focus.snapshot() else {
+            guard let field = readField() else {
                 note(.unreadable)
                 return nil
+            }
+            if RequestGate.eligibility(of: field, preferences: preferences) == nil {
+                stopwatch?.bundleID = focus.frontmostApp()?.bundleID
+            } else {
+                stopwatch = nil
             }
             // Secure fields are never read, so the typed text never shows up in them. Hand the snapshot over at once
             // so the eligibility check turns it down and drops what was typed there.
             if field.isSecure { return field }
-            guard isBehind(field) else { return field }
+            guard isBehind(field) else {
+                stopwatch?.noteSettled()
+                return field
+            }
             if attempt < timing.resyncAttempts {
-                guard await pause(timing.resync) else { return nil }
+                guard await pause(timing.resync), isCurrent(generation) else { return nil }
+                stopwatch?.noteReread()
             }
         }
         logger.debug("No suggestion: the field did not show the typed text in time")
         note(.typedTextMissing)
         return nil
+    }
+
+    /// Reads the field for the running request, and times it.
+    private func readField() -> FieldSnapshot? {
+        let start = RequestStopwatch.now()
+        defer { stopwatch?.noteRead(since: start) }
+        return focus.snapshot()
     }
 
     /// The field does not show the last keystroke yet: the typed text, or the line break of a Return after a sign-off
@@ -844,6 +888,7 @@ final class CompletionEngine {
             typoWord: match.word, isShownRecorded: true
         )
         presenter.show(suggestion, for: field)
+        stopwatch?.noteShown()
         note(.shown)
         stats.recordTypoOffered(app: field.appName)
     }
@@ -854,8 +899,10 @@ final class CompletionEngine {
             note(.modelNotReady)
             return
         }
+        let contextStart = RequestStopwatch.now()
         let context = await contextIfEnabled(for: field)
         guard isCurrent(generation) else { return }
+        stopwatch?.noteContext(since: contextStart)
         note(.waitingForModel)
 
         let maxWords = maxSuggestionWords
@@ -879,9 +926,11 @@ final class CompletionEngine {
         var checkedFirstWord = false
         /// The text so far only finishes the typed word, by too little to show (`ValueFloor`).
         var isBelowFloor = false
+        let asked = RequestStopwatch.now()
         do {
             for try await piece in backend.complete(request) {
                 guard isCurrent(generation) else { return }
+                stopwatch?.notePiece(since: asked)
                 raw += piece
                 guard let cleaned = CompletionCleaner.clean(raw, prefix: request.prefix, suffix: request.suffix) else {
                     continue
@@ -1045,7 +1094,7 @@ final class CompletionEngine {
     private func showCompletion(_ text: String, requestedFor field: FieldSnapshot, phrase: String? = nil,
                                 aboutMe: AboutMeOffer? = nil) -> UUID? {
         let text = aboutMe == nil ? spelled(text) : text
-        guard let current = focus.snapshot(), current.pid == field.pid, current.caretRect != nil,
+        guard let current = readField(), current.pid == field.pid, current.caretRect != nil,
               TextRules.sameEnding(current.textBeforeCaret, field.textBeforeCaret),
               aboutMe?.formField == nil || CFEqual(current.element, field.element) else {
             logger.debug("Dropped a suggestion for text that has changed")
@@ -1067,6 +1116,7 @@ final class CompletionEngine {
             typoWord: nil, phrase: phrase, isShownRecorded: false, aboutMe: aboutMe
         )
         presenter.show(suggestion, for: current)
+        stopwatch?.noteShown()
         note(.shown)
         return suggestion.id
     }
@@ -1300,6 +1350,7 @@ final class CompletionEngine {
             typoWord: nil, isShownRecorded: true
         )
         presenter.show(suggestion, for: field)
+        stopwatch?.noteShown()
         note(.shown)
         stats.recordSuggestionShown(words: WordChunker.wordCount(expansion.text), app: field.appName)
         return true
