@@ -118,6 +118,7 @@ Tabbit is a free, open-source AI autocomplete for Mac. Press <kbd>Tab</kbd> to t
 | <kbd>`</kbd> (backtick) | Accept the whole suggestion. It is the key left of <kbd>1</kbd> on US keyboards. On ISO keyboards, such as Swiss German, it is the <kbd><</kbd> key next to left <kbd>Shift</kbd>. |
 | <kbd>→</kbd> | Accept the rest of the sentence, when the suggestion is at the end of a line |
 | <kbd>⌥&nbsp;→</kbd> | Accept the next word, when the suggestion is at the end of a line. Handy where <kbd>Tab</kbd> moves to the next field |
+| <kbd>⌃&nbsp;1</kbd> to <kbd>⌃&nbsp;5</kbd> | Take that word from the numbered list that shows when you pause at a suggestion. Models downloaded by Tabbit only |
 | <kbd>⌥&nbsp;`</kbd> | Rewrite the selected text in another tone or with your own preset, or translate it |
 | <kbd>Esc</kbd> | Undo, right after you accept a suggestion |
 
