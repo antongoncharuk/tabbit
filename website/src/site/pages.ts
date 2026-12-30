@@ -54,7 +54,7 @@ export const PAGES: Page[] = [
     path: "/start/",
     title: "Get started with Tabbit: from download to your first Tab",
     description:
-      "Setting up Tabbit on a Mac, step by step with pictures: open the disk image, turn on two permissions, get the model (3.1 GB), press Tab.",
+      "Setting up Tabbit on a Mac, step by step with pictures: open the disk image, turn on two permissions, get the model (3.4 GB), press Tab.",
     sources: ["website/src/pages/StartPage.tsx", "website/src/assets/tour", THIS_FILE],
   },
   {
@@ -69,7 +69,7 @@ export const PAGES: Page[] = [
     path: "/models/",
     title: "Tabbit models: Gemma, Apple Intelligence, Ollama, LM Studio",
     description:
-      "Pick the model Tabbit runs on your Mac: Gemma 4 E2B (recommended, 3.1 GB), six more through llama.cpp, Apple Intelligence, or Ollama and LM Studio.",
+      "Pick the model Tabbit runs on your Mac: Gemma 4 E2B Base (recommended, 3.4 GB), eight more through llama.cpp, Apple Intelligence, or Ollama and LM Studio.",
     sources: ["website/src/pages/ModelsPage.tsx", THIS_FILE],
   },
   {
