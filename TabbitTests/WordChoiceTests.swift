@@ -1,0 +1,134 @@
+import AppKit
+import XCTest
+@testable import Tabbit
+
+final class WordChoiceSearchTests: XCTestCase {
+    private typealias Model = [[Int32]: [(token: Int32, text: String, probability: Float)]]
+
+    private func words(_ model: Model, healing: String = "", maxSteps: Int = 16) -> [String] {
+        var search = WordChoiceSearch()
+        search.maxSteps = maxSteps
+        return search.words(healing: healing) { path, _ in
+            (model[path] ?? []).map {
+                WordChoiceSearch.Next(token: $0.token, bytes: Array($0.text.utf8), probability: $0.probability, endsText: $0.text.isEmpty)
+            }
+        }
+    }
+
+    func testWordsOfSeveralTokensAreRankedByTheWholeWord() {
+        let model: Model = [
+            []: [(1, " some", 0.5), (2, " you", 0.4), (3, ".", 0.1)],
+            [1]: [(4, "thing", 0.7), (5, " of", 0.3)],
+            [1, 4]: [(6, " is", 1)],
+            [2]: [(7, " can", 0.9), (8, "", 0.1)],
+        ]
+        XCTAssertEqual(words(model), [" you", " something", " some"])
+    }
+
+    func testTheTypedWordIsLeftOut() {
+        let model: Model = [
+            []: [(1, " some", 0.6), (2, " so", 0.4)],
+            [1]: [(3, "thing", 0.9), (4, " day", 0.1)],
+            [1, 3]: [(5, ".", 1)],
+            [2]: [(6, " we", 1)],
+        ]
+        XCTAssertEqual(words(model, healing: " s"), ["omething", "o", "ome"])
+    }
+
+    func testNumbersMarksAndUnlikelyWordsAreNotListed() {
+        let model: Model = [
+            []: [(1, " we", 0.8), (2, " 42", 0.1), (3, "!", 0.05), (4, " zebra", 0.001)],
+            [1]: [(5, " go", 1)],
+            [4]: [(5, " go", 1)],
+        ]
+        XCTAssertEqual(words(model), [" we"])
+    }
+
+    func testTheWorkIsBounded() {
+        var calls = 0
+        let found = WordChoiceSearch(maxSteps: 4).words(healing: "") { _, _ in
+            calls += 1
+            return [WordChoiceSearch.Next(token: 1, bytes: Array("a".utf8), probability: 1)]
+        }
+        XCTAssertEqual(found, [])
+        XCTAssertEqual(calls, 4)
+    }
+}
+
+@MainActor
+final class EngineWordChoiceTests: XCTestCase {
+    private static let digits: [UInt16] = [18, 19, 20, 21, 23]
+
+    private func control(_ number: Int) -> KeyStroke {
+        KeyStroke(keyCode: Self.digits[number - 1], characters: String(number), modifiers: [.control], isRepeat: false)
+    }
+
+    private func harnessShowingChoices() async -> EngineHarness {
+        let h = EngineHarness(replies: [["me is Alex."], [" is big"]], knownWords: ["my", "name", "nation", "navy", "is", "alex", "big"])
+        h.backend.choices = ["me", "tion", "vy", "qq"]
+        h.type("My na")
+        await h.waitUntil("the choices are listed") { !h.presenter.choices.isEmpty }
+        return h
+    }
+
+    func testAPauseListsWholeWordsWithTheSuggestedOneFirst() async {
+        let h = await harnessShowingChoices()
+        XCTAssertEqual(h.presenter.choices, ["name", "nation", "navy"], "no doubles, no made-up words")
+        XCTAssertEqual(h.backend.choiceRequests.map(\.prefix), ["My na"])
+    }
+
+    func testControlTwoTakesTheSecondWordAndEscTakesItBack() async {
+        let h = await harnessShowingChoices()
+        XCTAssertEqual(h.press(control(2)), .swallow)
+        await h.waitUntil("the word is in") { h.focus.before == "My nation" }
+        XCTAssertTrue(h.presenter.choices.isEmpty)
+        XCTAssertEqual(h.stats.accepted, [.init(words: 1, keystrokesSaved: 3)])
+        await h.waitUntil("the next suggestion follows the new word") { h.backend.requests.last?.prefix == "My nation" }
+
+        XCTAssertEqual(h.press(EngineHarness.escape), .swallow)
+        await h.waitUntil("taken back") { h.focus.before == "My na" }
+    }
+
+    func testControlOneKeepsTheRestOfTheSuggestion() async {
+        let h = await harnessShowingChoices()
+        XCTAssertEqual(h.press(control(1)), .swallow)
+        await h.waitUntil("the rest stays") { h.presenter.events.last == .update(" is Alex.") }
+        XCTAssertEqual(h.focus.before, "My name")
+        XCTAssertEqual(h.backend.requests.count, 1)
+    }
+
+    func testPlainDigitsType() async {
+        let h = await harnessShowingChoices()
+        XCTAssertEqual(h.press(KeyStroke(keyCode: 19, characters: "2", modifiers: [], isRepeat: false)), .passThrough)
+        XCTAssertEqual(h.focus.before, "My na2")
+        XCTAssertTrue(h.presenter.choices.isEmpty)
+        XCTAssertTrue(h.inserter.inserted.isEmpty)
+    }
+
+    func testANumberThatIsNotListedReachesTheApp() async {
+        let h = await harnessShowingChoices()
+        XCTAssertEqual(h.press(control(4)), .passThrough)
+        let idle = EngineHarness(replies: [])
+        XCTAssertEqual(idle.press(control(1)), .passThrough)
+    }
+
+    func testTypingOnTakesTheListAwayUntilTheNextPause() async {
+        let h = await harnessShowingChoices()
+        h.type("me")
+        XCTAssertTrue(h.presenter.choices.isEmpty)
+        h.backend.choices = [" is", " big"]
+        await h.waitUntil("listed again for the next word") { h.presenter.choices == ["is", "big"] }
+        XCTAssertEqual(h.backend.choiceRequests.last?.prefix, "My name")
+    }
+
+    func testSwitchedOffAsksForNothing() async {
+        let h = EngineHarness(replies: [["me is Alex."]])
+        h.preferences.showWordChoices = false
+        h.backend.choices = ["me", "vy"]
+        h.type("My na")
+        await h.waitUntil("shown") { h.presenter.isVisible }
+        await h.settle()
+        XCTAssertTrue(h.backend.choiceRequests.isEmpty)
+        XCTAssertTrue(h.presenter.choices.isEmpty)
+    }
+}

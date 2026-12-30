@@ -6,7 +6,9 @@ import SwiftUI
 /// asked for it), the letter-by-letter diff for typo fixes, and the mascot badge at the start of the caret line
 /// (inline only: the pill explains itself with its Tab keycap).
 ///
-/// Two click-through panels are reused, so showing and updating is a view swap and a move.
+/// The numbered next words get a strip of their own under the suggestion.
+///
+/// Three click-through panels are reused, so showing and updating is a view swap and a move.
 /// While it stays up in one field, the style does not flip between inline and pill (see `present`).
 @MainActor
 final class OverlayController: SuggestionPresenting {
@@ -17,6 +19,7 @@ final class OverlayController: SuggestionPresenting {
     /// Replaced only when macOS leaves one on another desktop (see `present(_:_:frame:)`).
     private(set) var badgePanel = OverlayPanel(rootView: OverlayMascotBadge(size: 0, isLive: false))
     private(set) var contentPanel = OverlayPanel(rootView: OverlayContentView(content: .empty))
+    private(set) var choicesPanel = OverlayPanel(rootView: ChoicesStripView(strip: .empty))
     /// The panels are up, on whichever desktop.
     private var isShown = false
     /// The last placement drawn (the pill's own frame, not its panel's, in pill style). For tests and diagnostics.
@@ -57,6 +60,7 @@ final class OverlayController: SuggestionPresenting {
     }
 
     func show(_ suggestion: Suggestion, for field: FieldSnapshot) {
+        showChoices([])
         present(Presentation(kind: suggestion.kind, text: suggestion.text, field: field))
         guard isShown else { return }
 
@@ -70,6 +74,7 @@ final class OverlayController: SuggestionPresenting {
     }
 
     func update(remainingText: String, for field: FieldSnapshot) {
+        showChoices([])
         guard var current = presentation else { return }
         current.field = field
         if case .completion = current.kind {
@@ -78,7 +83,29 @@ final class OverlayController: SuggestionPresenting {
         present(current)
     }
 
+    @discardableResult
+    func showChoices(_ words: [String]) -> Bool {
+        guard !words.isEmpty, isVisible, let placement, let field = presentation?.field, let caretQuartz = field.caretRect else {
+            if choicesPanel.isVisible { choicesPanel.orderOut(nil) }
+            return false
+        }
+        let anchor = CGRect.appKitRect(fromQuartz: caretQuartz)
+        guard let screen = OverlayLayout.screenFrame(for: CGPoint(x: anchor.midX, y: anchor.midY), in: NSScreen.screens.map(\.frame))
+        else { return false }
+        let metrics = OverlayMetrics(fontSize: field.fontSize, caretHeight: Self.lineHeight(anchor: anchor, source: field.caretSource,
+                                                                                            fontSize: field.fontSize)).pill
+        let strip = ChoicesStrip(words: words, metrics: metrics,
+                                 scheme: sampler.cachedScheme(for: field, systemIsDark: OverlayScheme.systemIsDark) ?? .system)
+        let isPill = placement.style == .bubble
+        let frame = ChoicesStrip.frame(size: strip.size,
+                                       startX: isPill ? placement.frame.minX : anchor.minX - metrics.bubbleHorizontalPadding,
+                                       avoiding: isPill ? anchor.union(placement.frame) : anchor, screen: screen, metrics: metrics)
+        choicesPanel = present(choicesPanel, ChoicesStripView(strip: strip), frame: OverlayLayout.pillPanelFrame(frame, metrics: metrics))
+        return isOnCurrentDesktop(choicesPanel)
+    }
+
     func hide() {
+        showChoices([])
         presentation = nil
         placement = nil
         guard isShown else { return }
@@ -113,7 +140,6 @@ final class OverlayController: SuggestionPresenting {
         let source = field.caretSource
         let metrics = OverlayMetrics(fontSize: field.fontSize,
                                      caretHeight: Self.lineHeight(anchor: anchor, source: source, fontSize: field.fontSize))
-        let font = metrics.font
         let scheme = sampler.cachedScheme(for: field, systemIsDark: OverlayScheme.systemIsDark) ?? .system
 
         // Keep the style while the overlay stays up in the same field: some apps miss the exact caret for one
@@ -158,7 +184,8 @@ final class OverlayController: SuggestionPresenting {
             let badgeFrame = OverlayLayout.badgeFrame(
                 caret: anchor,
                 field: fieldFrame,
-                lineWidthBeforeCaret: TextMeasurer.width(of: Self.currentLine(before: field.textBeforeCaret), font: font),
+                lineWidthBeforeCaret: TextMeasurer.width(of: Self.currentLine(before: field.textBeforeCaret),
+                                                         font: TextMeasurer.font(name: field.fontName, size: metrics.fontSize)),
                 screen: screen,
                 metrics: metrics
             )
@@ -259,7 +286,8 @@ final class OverlayController: SuggestionPresenting {
             source: field.caretSource,
             field: fieldFrame,
             screen: screen,
-            alignedWidth: TextMeasurer.width(of: alignedText, font: fieldMetrics.font),
+            alignedWidth: TextMeasurer.width(of: alignedText,
+                                             font: TextMeasurer.font(name: field.fontName, size: fieldMetrics.fontSize)),
             textWidth: wrapped?.width ?? TextMeasurer.width(of: typedPrefix + plainText(of: pillLine), font: metrics.font),
             lineCount: wrapped?.lineCount ?? 1,
             metrics: metrics

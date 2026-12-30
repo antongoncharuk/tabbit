@@ -90,8 +90,13 @@ struct OverlayMetrics: Equatable {
     var minInlineTextWidth: CGFloat { fontSize * 3 }
 }
 
-/// Measures single-line text in the overlay font.
+/// Measures single-line text.
 enum TextMeasurer {
+    /// The app's font when it is installed here, else the system font at the same size.
+    static func font(name: String?, size: CGFloat) -> NSFont {
+        name.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size)
+    }
+
     /// Width rounded up, plus one point so SwiftUI never truncates text that was measured to fit.
     static func width(of text: String, font: NSFont) -> CGFloat {
         guard !text.isEmpty else { return 0 }

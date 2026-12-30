@@ -8,6 +8,8 @@ enum KeyIntent: Equatable {
     case acceptSentence
     /// ⌥→ while arrow accepts are on: one word like Tab, but only at the end of a line.
     case acceptWordAtLineEnd
+    /// ⌃1 to ⌃5: the numbered next word with this index (from 0). A shortcut like any other while none are listed.
+    case choice(Int)
     case escape
     /// Any key with ⌘ or ⌃ held: a shortcut, not text.
     case shortcut
@@ -33,6 +35,8 @@ enum KeyClassifier {
     static let tabKeyCode: UInt16 = 48
     /// → (`kVK_RightArrow`).
     static let rightArrowKeyCode: UInt16 = 124
+    /// The top row's 1 to 5 by position, so they work on layouts that type digits with Shift (French).
+    static let choiceKeyCodes: [UInt16] = [18, 19, 20, 21, 23]
     private static let relevantModifiers: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
 
     /// - Parameter arrowAccepts: Settings › Keyboard › Accept with arrow keys is on, and this key is not the undo key.
@@ -41,6 +45,7 @@ enum KeyClassifier {
         let modifiers = key.modifiers.intersection(relevantModifiers)
         if matches(key.keyCode, modifiers, acceptWord) { return .acceptWord }
         if matches(key.keyCode, modifiers, acceptAll) { return .acceptAll }
+        if modifiers == .control, let index = choiceKeyCodes.firstIndex(of: key.keyCode) { return .choice(index) }
         if !modifiers.isDisjoint(with: [.command, .control]) { return .shortcut }
         // Real arrow events also carry Fn and the numeric pad flag; they are not in `modifiers`. ⇧→ and ⌥⇧→ select
         // text, so they fall through to `.other` like any arrow.
@@ -91,6 +96,8 @@ struct ShownSuggestion {
     /// The caret is known to be at the end of its line (`FieldSnapshot.isKnownToBeAtLineEnd`) and the field was read
     /// since the user last typed: where → and ⌥→ accept.
     var isAtLineEnd = false
+    /// How many numbered next words are listed.
+    var choiceCount = 0
 }
 
 /// What the engine does with a key. Decided synchronously inside the event tap.
@@ -99,6 +106,8 @@ enum KeyPlan: Equatable {
     /// The suggestion up to and including its next sentence end (→ at the end of a line).
     case acceptSentence
     case acceptAll
+    /// The numbered next word with this index.
+    case acceptChoice(Int)
     /// The typed text matches the start of the suggestion (`SuggestionProgress.continues`): shorten it, no new model call.
     case advance(String)
     /// Hide and stop pending work without asking again (Escape, ⌘/⌃ shortcuts).
@@ -110,7 +119,7 @@ enum KeyPlan: Equatable {
 
     var decision: KeyDecision {
         switch self {
-        case .acceptNextWord, .acceptSentence, .acceptAll, .undo: return .swallow
+        case .acceptNextWord, .acceptSentence, .acceptAll, .acceptChoice, .undo: return .swallow
         case .advance, .dismiss, .restart: return .passThrough
         }
     }
@@ -124,7 +133,7 @@ enum KeyPolicy {
         guard let shown, !shown.remaining.isEmpty else {
             // Nothing to accept: every key reaches the app untouched.
             switch intent {
-            case .escape, .shortcut: return .dismiss
+            case .escape, .shortcut, .choice: return .dismiss
             case .acceptWord, .acceptAll, .acceptSentence, .acceptWordAtLineEnd, .deleteBackward, .text, .other:
                 return .restart
             }
@@ -135,6 +144,7 @@ enum KeyPolicy {
         // Mid-line the arrows move the caret as always: `.restart` is what any arrow (`.other`) gets.
         case .acceptSentence: return shown.isAtLineEnd ? .acceptSentence : .restart
         case .acceptWordAtLineEnd: return shown.isAtLineEnd ? .acceptNextWord : .restart
+        case .choice(let index): return index < shown.choiceCount ? .acceptChoice(index) : .dismiss
         case .escape, .shortcut: return .dismiss
         case .text(let typed):
             return !shown.isTypo && SuggestionProgress.continues(shown.remaining, with: typed) ? .advance(typed) : .restart

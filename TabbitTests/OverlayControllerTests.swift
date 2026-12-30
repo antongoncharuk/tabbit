@@ -65,6 +65,52 @@ final class OverlayControllerTests: XCTestCase {
         XCTAssertFalse(controller.contentPanel.isKeyWindow)
     }
 
+    func testChoicesSitUnderTheSuggestionUntilItChanges() throws {
+        let field = try makeField(textBeforeCaret: "My na")
+        XCTAssertFalse(controller.showChoices(["name", "nation"]), "nothing without a suggestion")
+
+        controller.show(Suggestion(kind: .completion, text: "me is Alex."), for: field)
+        XCTAssertTrue(controller.showChoices(["name", "nation"]))
+        let caret = CGRect.appKitRect(fromQuartz: try XCTUnwrap(field.caretRect))
+        XCTAssertTrue(controller.choicesPanel.isVisible)
+        XCTAssertTrue(controller.choicesPanel.ignoresMouseEvents)
+        XCTAssertFalse(controller.choicesPanel.canBecomeKey)
+        XCTAssertLessThan(controller.choicesPanel.frame.midY, caret.minY)
+
+        controller.update(remainingText: "e is Alex.", for: field)
+        XCTAssertFalse(controller.choicesPanel.isVisible, "they were for the word before")
+
+        XCTAssertTrue(controller.showChoices(["name", "nation"]))
+        controller.hide()
+        XCTAssertFalse(controller.choicesPanel.isVisible)
+    }
+
+    func testChoicesAvoidThePillAndTheScreenEdge() {
+        let metrics = OverlayMetrics(fontSize: 13, caretHeight: 17).pill
+        let screen = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let size = CGSize(width: 300, height: 26)
+        let below = ChoicesStrip.frame(size: size, startX: 100, avoiding: CGRect(x: 100, y: 300, width: 1, height: 17),
+                                       screen: screen, metrics: metrics)
+        XCTAssertEqual(below.maxY, 300 - metrics.bubbleOffset)
+        let above = ChoicesStrip.frame(size: size, startX: 700, avoiding: CGRect(x: 700, y: 10, width: 1, height: 17),
+                                       screen: screen, metrics: metrics)
+        XCTAssertEqual(above.minY, 27 + metrics.bubbleOffset, "no room below")
+        XCTAssertEqual(above.maxX, 800, "moved left to stay on screen")
+    }
+
+    func testTheBadgeStaysLeftOfAWideFont() throws {
+        let typed = "will fill in a list"
+        var field = try makeField(textBeforeCaret: typed)
+        field.fontName = "Menlo-Regular"
+        let font = try XCTUnwrap(NSFont(name: "Menlo-Regular", size: 13))
+        let lineStart: CGFloat = 270
+        field.caretRect?.origin.x = lineStart + (typed as NSString).size(withAttributes: [.font: font]).width
+        controller.show(Suggestion(kind: .completion, text: " of names"), for: field)
+
+        XCTAssertTrue(controller.badgePanel.isVisible)
+        XCTAssertLessThanOrEqual(controller.badgePanel.frame.maxX, lineStart)
+    }
+
     func testUpdateShrinksAndFollowsTheCaret() throws {
         let field = try makeField(textBeforeCaret: "My na")
         controller.show(Suggestion(kind: .completion, text: "me is Alex."), for: field)

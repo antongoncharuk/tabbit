@@ -69,6 +69,7 @@ enum SettingsSearchIndex {
         .init(title: "Accept next word", page: .keyboard, keywords: ["tab", "key", "shortcut", "accept"]),
         .init(title: "Accept full completion", page: .keyboard, keywords: ["backtick", "grave", "key", "shortcut", "accept"]),
         .init(title: "Accept with arrow keys", page: .keyboard, keywords: ["arrow", "right", "option", "sentence", "word", "accept", "key"]),
+        .init(title: "Numbered word choices", page: .keyboard, keywords: ["alternatives", "list", "number", "control", "next word", "pick", "options"]),
         .init(title: "Toggle suggestions everywhere", page: .keyboard, keywords: ["shortcut", "hotkey", "global", "on", "off"]),
         .init(title: "Toggle suggestions in the current app", page: .keyboard, keywords: ["shortcut", "hotkey", "app"]),
         .init(title: "Rewrite selected text", page: .keyboard, keywords: ["rewrite", "tone", "shortcut", "option", "translate", "translation", "language"]),
