@@ -71,7 +71,8 @@ def load(path):
                 tokens += 1
             items.append((product, product ** (1 / tokens)))
         rows.append(dict(key=(step["replay"], step["position"]), text=step["replay"], lang=step["lang"],
-                         kind=step["positionKind"], items=items, right=right_words(text, words, step["actual"])))
+                         kind=step["positionKind"], items=items, right=right_words(text, words, step["actual"]),
+                         words=[word for word, _ in words], tail=step.get("typedTail", "")[-40:], actual=step["actual"][:50]))
     return {row["key"]: row for row in rows}
 
 
