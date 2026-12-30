@@ -161,6 +161,29 @@ A finished rewrite shows what it changed: `RewriteChanges` compares it with the 
 
 `RewritePresetsRenderTests` writes the panel in these states too (`changes-…`).
 
+## Base models and Rewrite
+
+A base model (`ModelEntry.isBase`) only continues text. It guesses the next word better than the chat-tuned version of the
+same size, and its token scores say how often a phrase is right, so it has its own limits
+(`SuggestionPolicy.Thresholds.base`, set by `InferenceService`): the first word by caret position, and the later words as
+long as the chance of everything after the first word stays above `restChance`. Files the user copied in keep the default
+limits, as nothing says what kind they are.
+
+It can't follow an instruction. `RewriteModel` decides what rewrites (the ⌥` panel and the Shortcuts actions):
+
+- The suggestion model, when it is not a base model. There is never a second copy.
+- Otherwise a second `InferenceService`: a downloaded chat model of the catalog (`gemma-4-e2b` first), else Apple
+  Intelligence. It loads when the panel opens and is freed after 3 idle minutes.
+- With less than 12 GB of memory the suggestion model sleeps while the second one loads and wakes with the next key; the
+  second one is freed after 1 minute.
+- With neither, the panel does not open and says which model to download.
+
+`Preferences.selectedModelID` starts with the base model for new users. Whoever finished the tour before and never picked a
+model keeps `gemma-4-e2b`.
+
+Compare models with shadow runs of the quality evaluation: `scripts/compare_shadow_runs.py` (equal precision) and
+`scripts/tune_phrase_limits.py` (limits).
+
 ## Your name
 
 `Preferences.userName` (key `userName`, default empty): trimmed, whitespace collapsed, at most 40 characters and 120
