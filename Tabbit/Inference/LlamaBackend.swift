@@ -132,7 +132,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             try session.tokenize(prompt.text, addSpecial: true, parseSpecial: false),
             limit: budget, keepingFirst: 1
         )
-        let reused = try session.evaluate(tokens, isCancelled: { job.isCancelled })
+        let reused = try session.evaluate(tokens, for: .suggestion, reserving: maxTokens, isCancelled: { job.isCancelled })
 
         var healing = HealingConstraint(prompt.healing)
         var healingScalarsToDrop = prompt.healing.unicodeScalars.count
@@ -196,7 +196,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             try session.tokenize(prompt, addSpecial: addBOS, parseSpecial: true),
             limit: budget, keepingFirst: 1
         )
-        try session.evaluate(tokens, isCancelled: { job.isCancelled })
+        try session.evaluate(tokens, for: .rewrite, reserving: maxTokens, isCancelled: { job.isCancelled })
 
         let sampler = Self.makeChatSampler(vocabularySize: session.vocabularySize)
         defer { llama_sampler_free(sampler) }

@@ -23,7 +23,7 @@ enum LlamaError: LocalizedError {
     }
 }
 
-/// One loaded llama.cpp model and context, with a single sequence whose KV cache is reused between requests.
+/// One loaded llama.cpp model and context, whose KV cache is reused between requests (`PromptMemory`).
 ///
 /// Not thread-safe: `LlamaBackend` only touches it from its serial queue.
 final class LlamaSession {
@@ -39,10 +39,11 @@ final class LlamaSession {
     /// One float per vocabulary entry, reused for the softmax behind every `nextToken` score.
     private let probabilityScratch: UnsafeMutablePointer<Float>
 
-    /// Tokens whose keys and values are in the cache, in position order.
-    private var cachedTokens: [llama_token] = []
+    /// The prompts whose keys and values are in the cache.
+    private var prompts: PromptMemory
 
-    init(modelURL: URL) throws {
+    /// `keepsBothPrompts` is only off in tests, which compare against a memory for one prompt.
+    init(modelURL: URL, keepsBothPrompts: Bool = true) throws {
         LlamaRuntime.initializeOnce()
 
         var modelParams = llama_model_default_params()
@@ -55,7 +56,11 @@ final class LlamaSession {
         contextParams.n_ctx = Self.contextSize
         contextParams.n_batch = Self.batchSize
         contextParams.n_ubatch = Self.batchSize
-        contextParams.n_seq_max = 1
+        // The two sequences share all cells (unified), or llama.cpp would split the context between them. Recurrent
+        // and hybrid models keep one state per sequence that cannot be shared: one sequence for everything.
+        let keepsBoth = keepsBothPrompts && !llama_model_is_recurrent(model) && !llama_model_is_hybrid(model)
+        contextParams.n_seq_max = keepsBoth ? UInt32(PromptMemory.slotCount) : 1
+        contextParams.kv_unified = keepsBoth
         let threads = Int32(max(2, min(8, ProcessInfo.processInfo.activeProcessorCount / 2)))
         contextParams.n_threads = threads
         contextParams.n_threads_batch = threads
@@ -76,6 +81,7 @@ final class LlamaSession {
         self.model = model
         self.context = context
         self.batch = batch
+        prompts = PromptMemory(capacity: Int(llama_n_ctx(context)), keepsBoth: keepsBoth)
         vocab = llama_model_get_vocab(model)
         vocabularySize = llama_vocab_n_tokens(vocab)
         pieces = TokenPieceTable(vocab: vocab, count: vocabularySize)
@@ -90,7 +96,8 @@ final class LlamaSession {
     }
 
     var contextLength: Int { Int(llama_n_ctx(context)) }
-    var cachedTokenCount: Int { cachedTokens.count }
+    /// How long the running text is: the prompt and what was generated after it.
+    var cachedTokenCount: Int { prompts.activeCount }
 
     // MARK: - Text ↔ tokens
 
@@ -157,20 +164,15 @@ final class LlamaSession {
 
     // MARK: - Evaluation
 
-    /// Makes `tokens` the content of the cache and computes the logits of the last one.
-    /// Only the part after the longest prefix shared with the previous call is decoded; returns how many tokens that saved.
+    /// Reads `tokens` and computes the logits of the last one. Only the part after the longest prefix that is still in
+    /// the cache is decoded; returns how many tokens that saved. `reserving` is how many may be generated after them.
     @discardableResult
-    func evaluate(_ tokens: [llama_token], isCancelled: () -> Bool) throws -> Int {
+    func evaluate(
+        _ tokens: [llama_token], for use: PromptMemory.Use, reserving: Int, isCancelled: () -> Bool
+    ) throws -> Int {
         precondition(!tokens.isEmpty, "Prompt must contain at least one token")
-        var reused = TokenWindow.reusableCount(cached: cachedTokens, new: tokens)
-        if reused < cachedTokens.count {
-            let memory = llama_get_memory(context)
-            if !llama_memory_seq_rm(memory, 0, llama_pos(reused), -1) {
-                llama_memory_clear(memory, true)
-                reused = 0
-            }
-            cachedTokens.removeSubrange(reused...)
-        }
+        let plan = prompts.place(tokens, for: use, reserving: reserving)
+        let reused = apply(plan)
 
         var start = reused
         let chunk = Int(llama_n_batch(context))
@@ -183,15 +185,29 @@ final class LlamaSession {
         return reused
     }
 
+    /// Makes the cache match what `PromptMemory` decided. Returns how many tokens of the prompt are in place.
+    private func apply(_ plan: PromptMemory.Plan) -> Int {
+        let memory = llama_get_memory(context)
+        let slot = llama_seq_id(plan.slot)
+        if let dropped = plan.dropped { llama_memory_seq_rm(memory, llama_seq_id(dropped), -1, -1) }
+        // Not every model can forget part of a text. And a sliding-window model may have lost the start of one, which
+        // shows in nothing but wrong words. In both cases the prompt is read from the start.
+        let isCut = llama_memory_seq_rm(memory, slot, llama_pos(plan.reused), -1)
+        if isCut, plan.reused == 0 || llama_memory_seq_pos_min(memory, slot) == 0 { return plan.reused }
+        llama_memory_seq_rm(memory, slot, -1, -1)
+        prompts.restartActive()
+        return 0
+    }
+
     /// Feeds one generated token so the next one can be sampled.
     func append(_ token: llama_token) throws {
-        try decode([token][...], firstPosition: cachedTokens.count, wantsLogits: true)
+        try decode([token][...], firstPosition: prompts.activeCount, wantsLogits: true)
     }
 
     private func decode(_ tokens: ArraySlice<llama_token>, firstPosition: Int, wantsLogits: Bool) throws {
         llama_batch_ext_clear(batch)
         for (offset, token) in tokens.enumerated() {
-            let index = llama_batch_ext_add_token(batch, 0, token)
+            let index = llama_batch_ext_add_token(batch, llama_seq_id(prompts.active), token)
             guard index >= 0 else { throw LlamaError.decodeFailed(index) }
             var position = llama_pos(firstPosition + offset)
             llama_batch_ext_set_pos(batch, index, &position)
@@ -203,10 +219,10 @@ final class LlamaSession {
         guard status == 0 else {
             // A failed decode can leave part of the batch in the cache: forget everything to stay consistent.
             llama_memory_clear(llama_get_memory(context), true)
-            cachedTokens.removeAll()
+            prompts.removeAll()
             throw LlamaError.decodeFailed(status)
         }
-        cachedTokens.append(contentsOf: tokens)
+        prompts.append(tokens)
     }
 
     // MARK: - Sampling
@@ -346,6 +362,9 @@ enum LlamaRuntime {
     private static let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Inference")
 
     private static let initialization: Void = {
+        // With a unified cache llama.cpp collects the cells a prompt uses before the attention runs. That rounds a
+        // little differently, enough to change a word now and then. Off, suggestions are computed as with one sequence.
+        setenv("LLAMA_KV_ROWS_DISABLE", "1", 1)
         // Only errors: llama.cpp's info and warning output is load-time noise.
         llama_log_set({ level, text, _ in
             guard level == GGML_LOG_LEVEL_ERROR, let text else { return }
