@@ -73,7 +73,7 @@ final class LanguagePromptTests: XCTestCase {
 
     func testGermanAndFrenchLines() {
         XCTAssertEqual(lines(request(language: .german, swiss: false)),
-                       ["App: Mail", "Language: German", "Text:", ""])
+                       ["A person is writing the text below in Mail.", "Language: German. Continue in German.", "", "Text:", ""])
         XCTAssertEqual(lines(request(language: .french, swiss: false)),
                        ["A person is writing the text below in Mail.", "Language: French. Continue in French.", "", "Text:", ""])
     }
@@ -100,9 +100,10 @@ final class LanguagePromptTests: XCTestCase {
     }
 
     func testTheGermanHeaderStartsWithTheContext() {
-        var request = request(language: .german, swiss: false)
+        var request = request(language: .german, swiss: true)
         request.context = "App: Mail\nWindow: Offerte\nVisible text:\nPasst der Freitag?"
-        XCTAssertEqual(lines(request), ["Window: Offerte", "Visible text:", "Passt der Freitag?", "App: Mail", "Language: German", "Text:", ""])
+        XCTAssertEqual(lines(request), ["Window: Offerte", "Visible text:", "Passt der Freitag?", "App: Mail",
+                                        "Language: German (Switzerland)", "Text:", ""])
     }
 
     func testSwitzerlandOnlyWithGermanAndSwissSpelling() {

@@ -3,10 +3,10 @@ import os
 
 /// A model the user already runs in Ollama or LM Studio, reached over HTTP on this Mac only.
 ///
-/// Completion works like `LlamaBackend`: the same `PromptBuilder` header and typed text, sent as a raw prompt (no
-/// chat template), greedy, stopped at a newline, with the same token budget. The streamed text goes through the
-/// same `ContinuationFilter`, so suggestions are cut exactly as the built-in model's are. Rewriting uses the
-/// server's chat endpoint, which applies the model's own template.
+/// Completion works like `LlamaBackend`: the same `PromptBuilder` header (except `PromptBuilder.labelsSwissGerman`) and
+/// typed text, sent as a raw prompt (no chat template), greedy, stopped at a newline, with the same token budget. The
+/// streamed text goes through the same `ContinuationFilter`, so suggestions are cut exactly as the built-in model's are.
+/// Rewriting uses the server's chat endpoint, which applies the model's own template.
 ///
 /// A new request cancels the one before it (its HTTP request too, which also stops the server generating), so
 /// requests never pile up. Only loopback addresses are ever contacted (`LocalServerAddress`, checked again in
@@ -81,7 +81,7 @@ final class LocalServerBackend: CompletionBackend, @unchecked Sendable {
         address: String,
         model: String,
         transport: LocalServerTransport = URLSessionLocalServerTransport.shared,
-        promptBuilder: PromptBuilder = PromptBuilder(),
+        promptBuilder: PromptBuilder = PromptBuilder(labelsSwissGerman: false),
         timeouts: Timeouts = Timeouts(),
         onFailure: (@Sendable (Error) -> Void)? = nil
     ) {

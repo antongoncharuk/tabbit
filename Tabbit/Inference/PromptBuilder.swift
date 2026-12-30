@@ -22,6 +22,9 @@ struct PromptBuilder {
     var maxVocabularyTerms = 32
     /// A trailing partial word longer than this is left alone instead of being healed.
     var maxHealingCharacters = 24
+    /// German text with Swiss spelling gets `germanHeader`. Off for the backends it was never measured with
+    /// (`LocalServerBackend`, `AppleIntelligenceBackend`).
+    var labelsSwissGerman = true
 
     struct CompletionPrompt: Equatable {
         var header: String
@@ -49,7 +52,9 @@ struct PromptBuilder {
     }
 
     private func header(for request: CompletionRequest, typedWindow: Substring) -> String {
-        if request.language == .german { return germanHeader(for: request, typedWindow: typedWindow) }
+        if labelsSwissGerman, request.swissSpelling, request.language == .german {
+            return germanHeader(for: request, typedWindow: typedWindow)
+        }
         var lines: [String] = []
         let app = request.appName.trimmingCharacters(in: .whitespacesAndNewlines)
         // The name is said once, as the subject. A base model continues text rather than following rules, so
@@ -75,8 +80,9 @@ struct PromptBuilder {
         // The tone the user picked for this app; the same on every keystroke, so the cached header stays put.
         if let tone = request.writingStyle.promptLine { lines.append(tone) }
 
-        // The language being written: fixed per field once detected, so the cached header stays put.
+        // The language being written and its spelling: fixed per field once detected, so the cached header stays put.
         if let line = request.language?.promptLine { lines.append(line) }
+        if request.swissSpelling, request.language == .german { lines.append(WritingLanguage.swissSpellingLine) }
 
         let suffix = Self.sameLineSuffix(request.suffix, maxCharacters: maxSuffixCharacters)
         if !suffix.isEmpty {
@@ -86,9 +92,12 @@ struct PromptBuilder {
         return lines.joined(separator: "\n") + "\n\nText:\n"
     }
 
-    /// German text gets short labels instead of English sentences, with the app and the language right before the text.
-    /// That saved about 3 more keys per 100 characters on German texts at the same number of wrong suggestions. English
-    /// texts gained nothing from it and lost good next words, so the other languages keep the sentences.
+    /// German text with Swiss spelling gets short labels instead of English sentences, with the app and the language right
+    /// before the text. On 30 German texts that saved about 3 more keys per 100 characters, without clearly more wrong
+    /// suggestions. Most of it (about 2) comes from leaving out `WritingLanguage.swissSpellingLine`: the model need not be
+    /// told, because the engine writes every ß as ss before a suggestion shows (`SwissSpelling`). Without Swiss spelling the
+    /// labels gained nothing on German texts, nor on English ones, so all other text keeps the sentences.
+    /// The gain was measured in the app's engine only with Gemma 4 E2B and a suggestion length of 6 words.
     private func germanHeader(for request: CompletionRequest, typedWindow: Substring) -> String {
         let app = request.appName.trimmingCharacters(in: .whitespacesAndNewlines)
         var lines = contextLines(request.context, appName: app, typed: typedWindow)
@@ -102,7 +111,7 @@ struct PromptBuilder {
         // ("Hi Maya,"), and the rest of the text was no better for it.
         let name = Self.writerName(request.writerName)
         if !name.isEmpty, Self.isAfterSignOff(typedWindow) { lines.append("Writer: \(name)") }
-        lines.append("Language: German" + (request.swissSpelling ? " (Switzerland)" : ""))
+        lines.append("Language: German (Switzerland)")
         return lines.joined(separator: "\n") + "\nText:\n"
     }
 
