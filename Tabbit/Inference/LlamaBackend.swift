@@ -132,7 +132,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             try session.tokenize(prompt.text, addSpecial: true, parseSpecial: false),
             limit: budget, keepingFirst: 1
         )
-        try session.evaluate(tokens, isCancelled: { job.isCancelled })
+        let reused = try session.evaluate(tokens, isCancelled: { job.isCancelled })
 
         var healing = HealingConstraint(prompt.healing)
         var healingScalarsToDrop = prompt.healing.unicodeScalars.count
@@ -172,13 +172,15 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             if !rest.text.isEmpty { yield(rest.text) }
         }
         if var trace, let sink {
+            trace.promptTokens = tokens.count
+            trace.reusedTokens = reused
             trace.endOfText = endOfText
             trace.shown = filter.emittedText
             trace.stopReason = filter.stopReason?.rawValue
             sink(trace)
         }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
-        logger.debug("Completion: \(tokens.count) prompt tokens, \(generated) generated, \(elapsed, format: .fixed(precision: 0)) ms")
+        logger.debug("Completion: \(tokens.count) prompt tokens (\(reused) reused), \(generated) generated, \(elapsed, format: .fixed(precision: 0)) ms")
     }
 
     // MARK: - Chat
@@ -237,4 +239,7 @@ struct CompletionTrace: Codable {
     var endOfText = false
     var shown = ""
     var stopReason: String?
+    /// How long the prompt was, and how much of it was still in the model's memory. Optional: older recordings lack them.
+    var promptTokens: Int?
+    var reusedTokens: Int?
 }
