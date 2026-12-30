@@ -115,7 +115,7 @@ final class RewriteModelTests: XCTestCase {
 
         preferences.provider = .ollama
         let failure = LocalServerError.notRunning(.ollama)
-        let server = InferenceService(preferences: preferences, models: models) { _ in throw failure }
+        let server = InferenceService(preferences: preferences, models: models, makeBackend: { _ in throw failure })
         await server.reload()
         let model = RewriteModel(main: server, models: models, appleIsAvailable: { false })
         XCTAssertEqual(model.problem, failure.localizedDescription)
