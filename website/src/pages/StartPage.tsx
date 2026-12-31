@@ -18,7 +18,7 @@
  *
  * The pictures in src/assets/tour/ are the welcome tour of Tabbit 0.4.2 drawn by its own code: OnboardingView through
  * ImageRenderer at 2x, light, US key names, with the states OnboardingTests.swift uses for its review renders.
- * brain.webp and brain-downloading.webp are from 0.7.0, which recommends another model.
+ * The permissions, brain and yours pictures are from 0.8.0, on macOS 27.3; brain as a Mac with 16 GB of memory shows it.
  * installer.webp is scripts/dmg/background.html. None of them is a macOS dialog, and none is made up.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -307,6 +307,10 @@ export function StartPage() {
               macOS asks before an app may see where you type. Press Open System Settings on each card, switch Tabbit on there, and come back. The screen
               notices by itself.
             </p>
+            <p>
+              On macOS 27.3 or later, Accessibility is called System &amp; App Protection Override. Click +, pick Tabbit, then Override System Protections.
+              With Choose Apps, Tabbit can&rsquo;t type the words you accept. A small card next to the window shows each step.
+            </p>
             <dl className="why">
               <div>
                 <dt>Accessibility</dt>
@@ -362,7 +366,7 @@ export function StartPage() {
               <TourWindow
                 crops={CARDS}
                 frames={[
-                  { src: yours, alt: "The Make it yours screen: two switches, Learn names and acronyms, and Learn my phrases, both on." },
+                  { src: yours, alt: "The Make it yours screen: two switches, Learn names and acronyms, and Learn my phrases, both on. Below them a third, off: Turn off macOS's own grey suggestions." },
                 ]}
               />
             }
@@ -372,6 +376,7 @@ export function StartPage() {
               later.
             </p>
             <p>What Tabbit learns stays on your Mac. You can see it and delete it in Settings.</p>
+            <p>The third switch turns off macOS&rsquo;s own grey suggestions, which show up in the same spot.</p>
           </Step>
 
           <Step
