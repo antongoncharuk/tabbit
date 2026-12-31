@@ -51,6 +51,8 @@ final class CompletionEngine {
         /// The same where the model was not sure enough for a suggestion: nothing was on screen, so the list has to
         /// wait until the user really stopped.
         var bareChoicePause: Duration = .milliseconds(1000)
+        /// A plain number this soon after a list appeared was on its way before the user could see it: it types.
+        var choiceNumberGrace: TimeInterval = 0.25
         /// How long after an accept (or the previous undo) the undo key still takes it back.
         var undoLifetime: TimeInterval = 5
         /// After Tab, Shift-Tab or a click, focus may move to another field a little later (Chromium and WebKit
@@ -160,6 +162,9 @@ final class CompletionEngine {
     /// The numbered next words on screen. The first one is the suggestion's own next word.
     private var choices: [WordChoice] = []
     private var choicesTask: Task<Void, Never>?
+    private var choicesShownAt = Date.distantPast
+    /// The key that took a numbered word, until another key press: held down, it neither types nor takes another word.
+    private var choiceKeyCode: UInt16?
     /// Set while `choices` are on screen without a suggestion.
     private var bareChoicesField: FieldSnapshot?
     /// Esc on such a list: no more of them in this field.
@@ -311,6 +316,8 @@ final class CompletionEngine {
     private func handle(_ key: KeyStroke) -> KeyDecision {
         // Any key is typing, also one that brings no request (typing through a suggestion): context waits for a pause.
         contextCache?.noteTyping()
+        if key.isRepeat, key.keyCode == choiceKeyCode { return .swallow }
+        choiceKeyCode = nil
         let isUndoKey = KeyClassifier.matches(key, preferences.undoKey)
         let intent = KeyClassifier.intent(of: key, acceptWord: preferences.acceptWordKey, acceptAll: preferences.acceptAllKey,
                                           arrowAccepts: preferences.acceptWithArrowKeys && !isUndoKey)
@@ -321,9 +328,15 @@ final class CompletionEngine {
            let shownAt = active?.aboutMe?.shownInEmptyFieldAt, Date().timeIntervalSince(shownAt) < timing.focusTabGrace {
             showing = nil
         }
-        var plan = KeyPolicy.plan(for: intent, showing: showing, undoRequested: undoRequested)
+        let plainChoice = Date().timeIntervalSince(choicesShownAt) < timing.choiceNumberGrace ? nil : KeyClassifier.plainChoiceIndex(of: key)
+        var plan = KeyPolicy.plan(for: intent, showing: showing, undoRequested: undoRequested, plainChoice: plainChoice)
         if bareChoicesField != nil {
-            if case .choice(let index) = intent, choices.indices.contains(index) { plan = .acceptChoice(index) }
+            let index: Int? = switch intent {
+            case .choice(let index): index
+            case .text: plainChoice
+            default: nil
+            }
+            if let index, choices.indices.contains(index), presenter.areChoicesVisible { plan = .acceptChoice(index) }
             if intent == .escape { declinesBareChoices = true }
         }
         expectsLineBreak = plan == .restart && intent == .other && KeyClassifier.endsLine(key)
@@ -348,6 +361,7 @@ final class CompletionEngine {
         case .acceptAll:
             accept(.all)
         case .acceptChoice(let index):
+            choiceKeyCode = key.keyCode
             acceptChoice(index)
         case .advance(let typed):
             advance(by: typed)
@@ -1392,6 +1406,7 @@ final class CompletionEngine {
         let list = wordChoices(from: words, startingWith: String(WordChunker.nextChunk(of: current.progress.remaining)), request: request)
         guard list.count > 1, presenter.showChoices(list.map(\.label)) else { return }
         choices = list
+        choicesShownAt = Date()
     }
 
     /// The chance that one of the listed words is right, for a list without a suggestion. With the plain Gemma 4 E2B the
@@ -1423,6 +1438,7 @@ final class CompletionEngine {
               CFEqual(current.element, field.element), TextRules.sameEnding(current.textBeforeCaret, field.textBeforeCaret),
               presenter.showChoices(list.map(\.label), for: current) else { return }
         choices = list
+        choicesShownAt = Date()
         bareChoicesField = current
     }
 

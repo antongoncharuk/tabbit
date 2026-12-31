@@ -72,10 +72,13 @@ protocol SuggestionPresenting: AnyObject {
     /// Lists numbered next words with the suggestion on screen, or on their own at the caret of `field`; an empty list
     /// takes them away. `show`, `update` and `hide` take them away too. False when the user cannot see them.
     @discardableResult func showChoices(_ words: [String], for field: FieldSnapshot?) -> Bool
+    /// The numbered next words are where the user can see them.
+    var areChoicesVisible: Bool { get }
     func hide()
 }
 
 extension SuggestionPresenting {
+    var areChoicesVisible: Bool { false }
     @discardableResult func showChoices(_ words: [String], for field: FieldSnapshot?) -> Bool { false }
     @discardableResult func showChoices(_ words: [String]) -> Bool { showChoices(words, for: nil) }
 }

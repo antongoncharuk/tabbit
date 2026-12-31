@@ -76,8 +76,13 @@ final class EngineWordChoiceTests: XCTestCase {
         KeyStroke(keyCode: Self.digits[number - 1], characters: String(number), modifiers: [.control], isRepeat: false)
     }
 
-    private func harnessShowingChoices() async -> EngineHarness {
-        let h = EngineHarness(replies: [["me is Alex."], [" is big"]], knownWords: ["my", "name", "nation", "navy", "is", "alex", "big"])
+    private func plain(_ number: Int, modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) -> KeyStroke {
+        KeyStroke(keyCode: Self.digits[number - 1], characters: String(number), modifiers: modifiers, isRepeat: isRepeat)
+    }
+
+    private func harnessShowingChoices(grace: TimeInterval = 0) async -> EngineHarness {
+        let h = EngineHarness(replies: [["me is Alex."], [" is big"]], knownWords: ["my", "name", "nation", "navy", "is", "alex", "big"],
+                              choiceNumberGrace: grace)
         // On by default on Swiss Macs, where a word in an unknown language may be dialect and is not checked.
         h.preferences.swissSpelling = false
         h.backend.choices = ["me", "tion", "vy", "qq"]
@@ -112,12 +117,61 @@ final class EngineWordChoiceTests: XCTestCase {
         XCTAssertEqual(h.backend.requests.count, 1)
     }
 
-    func testPlainDigitsType() async {
+    func testAPlainNumberTakesItsWordAndEscTakesItBack() async {
+        // The top row, a French keyboard's Shift with the digit, the keypad.
+        for key in [plain(2), plain(2, modifiers: .shift),
+                    KeyStroke(keyCode: 84, characters: "2", modifiers: .numericPad, isRepeat: false)] {
+            let h = await harnessShowingChoices()
+            XCTAssertEqual(h.press(key), .swallow)
+            await h.waitUntil("the word is in") { h.focus.before == "My nation" }
+            XCTAssertEqual(h.press(EngineHarness.escape), .swallow)
+            await h.waitUntil("taken back") { h.focus.before == "My na" }
+        }
+    }
+
+    private func assertTypes(_ key: KeyStroke, _ h: EngineHarness, line: UInt = #line) async {
+        let before = h.focus.before
+        XCTAssertEqual(h.press(key), .passThrough, line: line)
+        XCTAssertTrue(h.presenter.choices.isEmpty, line: line)
+        await h.waitUntil("asked again with the number", line: line) { h.backend.requests.last?.prefix == before + key.characters! }
+        XCTAssertTrue(h.inserter.inserted.isEmpty, line: line)
+    }
+
+    func testANumberThatIsNotListedOrComesTooSoonTypes() async {
+        await assertTypes(plain(4), await harnessShowingChoices())
+        await assertTypes(plain(2), await harnessShowingChoices(grace: 60))
+        await assertTypes(plain(2), await harnessShowingBareChoices(grace: 60))
+        await assertTypes(plain(2, isRepeat: true), await harnessShowingChoices())
+        await assertTypes(plain(2, modifiers: .option), await harnessShowingChoices())
+    }
+
+    func testControlAndANumberNeedsNoGrace() async {
+        let h = await harnessShowingChoices(grace: 60)
+        XCTAssertEqual(h.press(control(2)), .swallow)
+    }
+
+    func testAfterEscANumberTypes() async {
+        for h in [await harnessShowingChoices(), await harnessShowingBareChoices()] {
+            XCTAssertEqual(h.press(EngineHarness.escape), .passThrough)
+            await assertTypes(plain(2), h)
+        }
+    }
+
+    func testAHeldNumberTakesOneWordAndTypesNothing() async {
         let h = await harnessShowingChoices()
-        XCTAssertEqual(h.press(KeyStroke(keyCode: 19, characters: "2", modifiers: [], isRepeat: false)), .passThrough)
-        XCTAssertEqual(h.focus.before, "My na2")
-        XCTAssertTrue(h.presenter.choices.isEmpty)
-        XCTAssertTrue(h.inserter.inserted.isEmpty)
+        XCTAssertEqual(h.press(plain(2)), .swallow)
+        XCTAssertEqual(h.press(plain(2, isRepeat: true)), .swallow)
+        await h.waitUntil("the word is in") { h.focus.before == "My nation" }
+        XCTAssertEqual(h.press(plain(2, isRepeat: true)), .swallow)
+        XCTAssertEqual(h.press(EngineHarness.escape), .swallow, "the held key does not make the word final")
+        await h.waitUntil("taken back") { h.focus.before == "My na" }
+        XCTAssertEqual(h.press(plain(2)), .passThrough, "pressed again it types")
+    }
+
+    func testANumberTypesWhileTheListIsOnAnotherDesktop() async {
+        let h = await harnessShowingBareChoices()
+        h.presenter.isOnAnotherDesktop = true
+        await assertTypes(plain(2), h)
     }
 
     func testANumberThatIsNotListedReachesTheApp() async {
@@ -136,8 +190,8 @@ final class EngineWordChoiceTests: XCTestCase {
         XCTAssertEqual(h.backend.choiceRequests.last?.prefix, "My name")
     }
 
-    private func harnessShowingBareChoices() async -> EngineHarness {
-        let h = EngineHarness(replies: [[]], knownWords: ["we", "meet", "on", "monday", "friday"])
+    private func harnessShowingBareChoices(grace: TimeInterval = 0) async -> EngineHarness {
+        let h = EngineHarness(replies: [[]], knownWords: ["we", "meet", "on", "monday", "friday"], choiceNumberGrace: grace)
         h.preferences.swissSpelling = false
         h.backend.choices = ["Monday", "Friday"]
         h.type("We meet on ")
@@ -154,6 +208,13 @@ final class EngineWordChoiceTests: XCTestCase {
         XCTAssertEqual(h.stats.accepted.count, 1)
         XCTAssertEqual(h.press(EngineHarness.escape), .swallow)
         await h.waitUntil("taken back") { h.focus.before == "We meet on " }
+    }
+
+    func testAPlainNumberTakesAWordWithoutASuggestion() async {
+        let h = await harnessShowingBareChoices()
+        XCTAssertEqual(h.press(plain(1)), .swallow)
+        XCTAssertEqual(h.press(plain(1, isRepeat: true)), .swallow)
+        await h.waitUntil("the word is in") { h.focus.before == "We meet on Monday" }
     }
 
     func testTabKeepsItsMeaningWithoutASuggestion() async {
