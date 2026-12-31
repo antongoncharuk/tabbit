@@ -235,27 +235,35 @@ final class AppServices {
     private func checkFieldAfterScreenshot() {
         screenshotCheck?.cancel()
         screenshotCheck = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(ScreenshotWatch.finish + 0.1))
-            guard let self, !Task.isCancelled, screenshot.missedInput, NSEvent.pressedMouseButtons == 0 else { return }
-            let field = fieldBeforeScreenshot == nil ? nil : focusReader.snapshot()
-            if let field, let before = fieldBeforeScreenshot, ScreenshotWatch.isUnchanged(field, since: before) {
-                screenshot.settle()
+            while true {
+                try? await Task.sleep(for: .seconds(ScreenshotWatch.finish + 0.1))
+                guard let self, !Task.isCancelled, screenshot.missedInput else { return }
+                if NSEvent.pressedMouseButtons != 0 { continue }
+                let field = fieldBeforeScreenshot == nil ? nil : focusReader.snapshot()
+                if let field, let before = fieldBeforeScreenshot, ScreenshotWatch.isUnchanged(field, since: before) {
+                    screenshot.settle()
+                    return
+                }
+                // No field while the screenshot's own windows are up says nothing yet.
+                if field == nil, let before = fieldBeforeScreenshot, isScreenshotUIInFront(of: before) { continue }
+                let clicked = screenshot.missedClick
+                rewrite.hideAffordance()
+                caretMayHaveMoved()
+                if clicked {
+                    engineClickHandler?()
+                    selectionMayHaveChanged()
+                }
                 return
-            }
-            // No field while the screenshot's own windows are up says nothing; the next key or click decides.
-            if field == nil, fieldBeforeScreenshot != nil, Self.isScreenshotUIRunning { return }
-            let clicked = screenshot.missedClick
-            rewrite.hideAffordance()
-            caretMayHaveMoved()
-            if clicked {
-                engineClickHandler?()
-                selectionMayHaveChanged()
             }
         }
     }
 
-    private static var isScreenshotUIRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui").isEmpty
+    /// The screenshot's windows are up and the user has not gone to another app.
+    private func isScreenshotUIInFront(of field: FieldSnapshot) -> Bool {
+        let screenshotUI = "com.apple.screencaptureui"
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: screenshotUI).isEmpty,
+              let front = focusReader.frontmostApp() else { return false }
+        return front.bundleID == screenshotUI || front.bundleID == field.appBundleID
     }
 
     /// Mouse-up can end a text selection; the event tap only reports mouse-down.

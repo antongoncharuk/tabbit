@@ -81,9 +81,10 @@ struct ScreenshotWatch {
         return true
     }
 
-    /// The end of a left click or drag. With the crosshair up it takes the picture.
+    /// The end of a left click or drag. With the crosshair up it takes the picture. Also the end of one that was held
+    /// back and outlasted the screenshot.
     mutating func takesMouseUp() -> Bool {
-        guard isOn else { return false }
+        guard isOn || missedClick else { return false }
         if phase == .area, missedClick { enter(.finishing) }
         return true
     }
@@ -104,7 +105,9 @@ struct ScreenshotWatch {
         guard field.pid == earlier.pid, CFEqual(field.element, earlier.element), field.isSecure == earlier.isSecure,
               field.selectedText == earlier.selectedText,
               TextRules.sameEnding(field.textBeforeCaret, earlier.textBeforeCaret) else { return false }
-        guard let caret = field.caretRect, let earlierCaret = earlier.caretRect else { return true }
+        guard let earlierCaret = earlier.caretRect else { return true }
+        // Scrolled out of view.
+        guard let caret = field.caretRect else { return false }
         return abs(caret.minX - earlierCaret.minX) <= 2 && abs(caret.minY - earlierCaret.minY) <= 2
     }
 

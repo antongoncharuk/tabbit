@@ -145,7 +145,8 @@ final class InputScreenshotTests: XCTestCase {
 
     func testTheFieldIsComparedWithTheOneBefore() {
         XCTAssertTrue(ScreenshotWatch.isUnchanged(field(), since: field()))
-        XCTAssertTrue(ScreenshotWatch.isUnchanged(field(x: nil), since: field()), "a caret that is not found says nothing")
+        XCTAssertTrue(ScreenshotWatch.isUnchanged(field(), since: field(x: nil)), "a caret that was not found says nothing")
+        XCTAssertFalse(ScreenshotWatch.isUnchanged(field(x: nil), since: field()), "scrolled out of view")
         XCTAssertFalse(ScreenshotWatch.isUnchanged(field("Dear Tom"), since: field()))
         XCTAssertFalse(ScreenshotWatch.isUnchanged(field(selected: "good"), since: field()))
         XCTAssertFalse(ScreenshotWatch.isUnchanged(field(x: 140), since: field()), "scrolled away")
