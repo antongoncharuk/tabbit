@@ -677,6 +677,26 @@ final class EngineCompletionTests: XCTestCase {
         XCTAssertEqual(h.stats.typosOffered, 1)
     }
 
+    /// A suggestion after a misspelled word starts with a space: typing it does not skip the check of that word.
+    func testATypoIsFoundWhenTheSpaceGoesThroughASuggestion() async {
+        let h = EngineHarness(replies: [[" name is"]], guesses: ["teh": ["the"]])
+        h.type("I saw teh")
+        await h.waitUntil("shown") { h.presenter.isVisible }
+        h.type(" ")
+        await h.waitUntil("the fix takes its place") { h.presenter.events.last == .typo(TypoFix(original: "teh ", corrected: "the ")) }
+        XCTAssertEqual(h.backend.requests.count, 1)
+        XCTAssertTrue(h.presenter.isVisible)
+    }
+
+    func testASuggestionStaysWhenTheWordBeforeItIsRight() async {
+        let h = EngineHarness(replies: [[" name is"]])
+        h.type("I saw the")
+        await h.waitUntil("shown") { h.presenter.isVisible }
+        h.type(" ")
+        await h.waitUntil("updated") { h.presenter.events.last == .update("name is") }
+        XCTAssertEqual(h.stats.typosOffered, 0)
+    }
+
     func testATypoFixPassedOverOnceIsOfferedOnceMore() async {
         let h = EngineHarness(replies: [[], []], guesses: ["teh": ["the"]])
         h.type("I saw teh ")

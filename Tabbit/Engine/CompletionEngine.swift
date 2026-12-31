@@ -104,6 +104,13 @@ final class CompletionEngine {
         /// Accepting swaps text the user typed for the whole suggestion (a typo fix or a text shortcut).
         var replacesTypedText: Bool { isTypo || isShortcut }
 
+        /// All the user typed of it so far is the space or mark in front of its first word: that finished their own word,
+        /// which the suggestion never looked at.
+        var onlyFinishedTheTypedWord: Bool {
+            kind == .completion && aboutMe == nil && !progress.consumed.isEmpty
+                && !progress.consumed.contains { $0.isLetter || $0.isNumber }
+        }
+
         /// What the field should end with once everything typed or accepted so far has arrived.
         var expectedPrefixTail: String {
             String((prefixTail + progress.consumed).suffix(TextRules.comparisonLength))
@@ -743,6 +750,10 @@ final class CompletionEngine {
             guard let current = active else { return }
             if let field = timed(focus.snapshot), field.pid == current.field.pid,
                TextRules.text(field.textBeforeCaret, endsWith: current.expectedPrefixTail) {
+                if current.onlyFinishedTheTypedWord, let match = typo(in: field) {
+                    endSession()
+                    return showTypo(match, in: field)
+                }
                 active?.field = field
                 active?.isFieldStale = false
                 presenter.update(remainingText: String(current.progress.remaining), for: field)
@@ -873,12 +884,7 @@ final class CompletionEngine {
         if purpose == .unknown, showAboutMeText(in: field, facts: facts) { flushSentences(); return }
         // And their name on the line after "Best regards," in mail, a line start the model is never asked at.
         if purpose == .unknown, showSignOffName(in: field, facts: facts) { flushSentences(); return }
-        let language = languageDetector.language(for: field)
-        if preferences.fixTypos,
-           let match = typoDetector.fix(prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
-                                        vocabulary: vocabulary.words + phrases.terms, declined: declinedTypos,
-                                        language: language, isLanguageSure: languageDetector.isSure,
-                                        swissSpelling: preferences.swissSpelling) {
+        if let match = typo(in: field) {
             // The sentences wait: accepting the fix changes the one just finished ("… tomorow. " → "… tomorrow. "),
             // and the misspelled version must not count towards learning it.
             showTypo(match, in: field)
@@ -1054,6 +1060,15 @@ final class CompletionEngine {
             phrases.observe(sentence: sentence)
         }
         pendingSentences.removeAll()
+    }
+
+    private func typo(in field: FieldSnapshot) -> TypoMatch? {
+        guard preferences.fixTypos else { return nil }
+        let language = languageDetector.language(for: field)
+        return typoDetector.fix(prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
+                                vocabulary: vocabulary.words + phrases.terms, declined: declinedTypos,
+                                language: language, isLanguageSure: languageDetector.isSure,
+                                swissSpelling: preferences.swissSpelling)
     }
 
     private func showTypo(_ match: TypoMatch, in field: FieldSnapshot) {

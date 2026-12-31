@@ -40,6 +40,11 @@ enum LanguageDetection {
         return language
     }
 
+    /// How many letters `text` still needs before its language can be told; 0 when it has enough.
+    static func missingLetters(_ text: String) -> Int {
+        max(0, minimumLetters - text.suffix(sampleLength).count(where: \.isLetter))
+    }
+
     private static func hasEnoughLetters(_ sample: String) -> Bool {
         var letters = 0
         for character in sample where character.isLetter {
@@ -55,7 +60,8 @@ enum LanguageDetection {
 /// enough itself. Remembers only which field, how long its text was, which paragraph and the result, never the text.
 @MainActor
 final class LanguageDetector {
-    /// While the language is not known yet, the text has to grow this much before it is looked at again.
+    /// While the language is not known yet, the text has to grow this much before it is looked at again, or less when it
+    /// only had too few letters.
     static let recheckGrowth = 20
 
     private struct FieldLanguage {
@@ -64,6 +70,8 @@ final class LanguageDetector {
         var elementHash: CFHashCode
         /// The length of the text before the caret when the language was decided (or last looked for).
         var length: Int
+        /// How much longer the text has to be for another look while undecided.
+        var recheckGrowth: Int
         /// nil while undecided.
         var language: WritingLanguage?
         /// The line breaks before the paragraph that told the language; nil when only the text before it did.
@@ -86,7 +94,7 @@ final class LanguageDetector {
         let lineBreaks = text.count(where: \.isNewline)
         var kept: WritingLanguage?
         if let known = current, isSameField(known, field), length >= known.length {
-            if known.language == nil ? length - known.length < Self.recheckGrowth : known.paragraph == lineBreaks {
+            if known.language == nil ? length - known.length < known.recheckGrowth : known.paragraph == lineBreaks {
                 isSure = known.language != nil
                 return known.language
             }
@@ -99,8 +107,9 @@ final class LanguageDetector {
         isSure = own != nil
         if own == nil, let kept { return kept }
         let language = own ?? (lineBreaks > 0 ? detect(text) : nil)
+        let missing = LanguageDetection.missingLetters(paragraph)
         current = FieldLanguage(pid: field.pid, element: field.element, elementHash: CFHash(field.element),
-                                length: length, language: language, paragraph: own == nil ? nil : lineBreaks)
+                                length: length, recheckGrowth: missing > 0 ? missing : Self.recheckGrowth, language: language, paragraph: own == nil ? nil : lineBreaks)
         return language
     }
 
