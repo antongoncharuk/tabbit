@@ -51,6 +51,9 @@ final class ModelStore {
     @ObservationIgnored private var resumeData: [String: Data] = [:]
     @ObservationIgnored private let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Inference")
 
+    /// Selected once its download is done, so the model in use keeps suggesting until then.
+    private(set) var selectsWhenDownloaded: String?
+
     /// Room to leave on the disk beyond the model itself.
     private static let diskSpaceMargin: Int64 = 1_000_000_000
 
@@ -109,9 +112,17 @@ final class ModelStore {
         logger.info("Downloading \(id, privacy: .public)")
     }
 
+    /// Downloads a model and switches to it when it is ready; at once when it is already there.
+    func upgrade(to id: String) {
+        guard state(for: id) != .installed else { return select(id) }
+        selectsWhenDownloaded = id
+        download(id)
+    }
+
     /// Stops a download. Starting it again later continues where it stopped.
     func cancelDownload(_ id: String) {
         guard let task = tasks.removeValue(forKey: id) else { return }
+        if selectsWhenDownloaded == id { selectsWhenDownloaded = nil }
         states[id] = .notInstalled
         Task {
             if let data = await downloader.cancel(task) {
@@ -129,7 +140,11 @@ final class ModelStore {
             tasks[id] = nil
             states[id] = .installed
             logger.info("Downloaded \(id, privacy: .public)")
-            if id == selectedID { onSelectionChange() }
+            if id == selectsWhenDownloaded {
+                select(id)
+            } else if id == selectedID {
+                onSelectionChange()
+            }
         case .failed(let message, let data):
             tasks[id] = nil
             if let data { resumeData[id] = data }
@@ -153,6 +168,7 @@ final class ModelStore {
 
     func select(_ id: String) {
         guard let entry = entry(for: id) else { return }
+        selectsWhenDownloaded = nil
         selectedID = id
         preferences.provider = entry.provider
         onSelectionChange()

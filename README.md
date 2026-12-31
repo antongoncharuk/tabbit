@@ -180,6 +180,8 @@ More detail: [what Tabbit reads, keeps and sends](https://tabbit.alexplatret.com
 | **Input Monitoring** | Required | To notice when you type and when you press <kbd>Tab</kbd>, in every app. |
 | **Screen Recording** | Optional | Only if you turn on screen context. On-screen text is read in memory to improve suggestions, never saved or sent. |
 
+On macOS 27.3 and later, Accessibility is called **System & App Protection Override**: click +, pick Tabbit, then **Override System Protections**. With **Choose Apps**, Tabbit can't type the words you accept.
+
 ## Install
 
 **Requirements:** a Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or later.

@@ -32,6 +32,7 @@ final class Preferences {
         // Whoever set Tabbit up before the base models existed keeps the model they have: a new default must not leave
         // them without suggestions until 3 GB are downloaded.
         let wasSetUp = defaults.bool(forKey: Keys.hasCompletedOnboarding) || defaults.object(forKey: Keys.onboardingVersion) != nil
+        hasDismissedModelUpgrade = defaults.bool(forKey: Keys.hasDismissedModelUpgrade)
         selectedModelID = defaults.string(forKey: Keys.selectedModelID)
             ?? (wasSetUp ? ModelCatalog.rewriteModelID : ModelCatalog.defaultModelID)
         ollamaAddress = defaults.string(forKey: Keys.ollamaAddress) ?? ""
@@ -141,6 +142,11 @@ final class Preferences {
 
     /// "Tabbit" has been added to the macOS spelling dictionary (`BrandWord`), so it is not tried again.
     var hasLearnedBrandWord: Bool { didSet { defaults.set(hasLearnedBrandWord, forKey: Keys.hasLearnedBrandWord) } }
+
+    /// "Not now" on the offer of the better model (`ModelUpgrade`): it is not made again.
+    var hasDismissedModelUpgrade: Bool {
+        didSet { defaults.set(hasDismissedModelUpgrade, forKey: Keys.hasDismissedModelUpgrade) }
+    }
 
     /// Soft sounds in the welcome tour (a step forward, a permission turning on, a win in practice, the finale).
     var playSounds: Bool { didSet { defaults.set(playSounds, forKey: Keys.playSounds) } }
@@ -372,6 +378,7 @@ final class Preferences {
         static let onboardingVersion = "onboardingVersion"
         static let showInDock = "showInDock"
         static let hasLearnedBrandWord = "hasLearnedBrandWord"
+        static let hasDismissedModelUpgrade = "hasDismissedModelUpgrade"
         static let playSounds = "playSounds"
         static let tourProgress = "tourProgress"
         static let relaunchSettingsPage = "relaunchSettingsPage"

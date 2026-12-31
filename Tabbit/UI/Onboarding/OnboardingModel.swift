@@ -29,6 +29,13 @@ enum OnboardingModelChoice {
         let local = catalog.filter { $0.provider == .llama }
         return local.first(where: \.recommended) ?? local.first
     }
+
+    /// What the tour offers to download on this Mac, the recommended one first.
+    static func offered(in catalog: [ModelEntry], advice: ModelAdvice) -> [ModelEntry] {
+        let first = catalog.first { $0.id == advice.recommendedID } ?? recommended(in: catalog)
+        let bigger = catalog.first { $0.id == advice.biggerID }
+        return [first, bigger].compactMap { $0 }
+    }
 }
 
 /// What the "Make it yours" step offers to learn from your own writing.
@@ -176,6 +183,12 @@ final class OnboardingModel {
     @ObservationIgnored private(set) var isFirstRun = false
     /// The "Make it yours" switches on a model with no preferences behind it: both on, as a new user sees them.
     var draftLearning: Set<LearningKind> = [.words, .phrases]
+    /// macOS's own grey suggestions, behind the third "Make it yours" switch. nil for review renders, previews and
+    /// bare test models: they show `draftPredictionsOff` and never touch the Mac's setting.
+    @ObservationIgnored private(set) var systemPredictions: SystemPredictions?
+    var draftPredictionsOff = false
+    /// This Mac's memory, for the Brain step. Review renders set their own.
+    var modelAdvice = ModelAdvice.current
     @ObservationIgnored private var hasGreetedReturn = false
 
     @ObservationIgnored private var reactionGeneration = 0
@@ -205,13 +218,15 @@ final class OnboardingModel {
     /// The tour as the app opens it. While it is unfinished it opens at the step an earlier launch saved (macOS's
     /// "Quit & Reopen" after a permission, or Restart Tabbit) and saves every move for the next launch.
     /// A tour shown again after finishing starts from the top and saves nothing.
-    static func forApp(preferences: Preferences? = nil, keys: PlaygroundKeys? = nil) -> OnboardingModel {
+    static func forApp(preferences: Preferences? = nil, keys: PlaygroundKeys? = nil,
+                       systemPredictions: SystemPredictions? = nil) -> OnboardingModel {
         let preferences = preferences ?? .shared
         let resume = preferences.hasCompletedOnboarding ? nil : OnboardingResumePoint(preferences.tourProgress)
         let model = OnboardingModel(step: resume?.step ?? .welcome, furthest: resume?.furthest, keys: keys,
                                     name: preferences.userName)
         model.isResumed = resume != nil
         model.learningPreferences = preferences
+        model.systemPredictions = systemPredictions
         model.isFirstRun = !preferences.hasCompletedOnboarding
         model.onProgress = { [weak preferences] step, furthest in
             guard let preferences, !preferences.hasCompletedOnboarding, step != .done else { return }
@@ -328,6 +343,17 @@ final class OnboardingModel {
         case .words: return learningPreferences.learnVocabulary
         case .phrases: return learningPreferences.learnPhrases
         }
+    }
+
+    /// Whether macOS's own grey suggestions are off.
+    var systemPredictionsOff: Bool { systemPredictions?.areOff ?? draftPredictionsOff }
+
+    /// The user's choice only: the tour never flips this by itself, since it changes a macOS setting.
+    func toggleSystemPredictions() {
+        let off = !systemPredictionsOff
+        if let systemPredictions { systemPredictions.setOff(off) } else { draftPredictionsOff = off }
+        guard !isSnapshot, off else { return }
+        play(.bounce)
     }
 
     /// Flips a "Make it yours" switch and saves it at once, so the choice survives a relaunch. The bunny

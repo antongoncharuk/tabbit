@@ -227,7 +227,7 @@ struct OnboardingView: View {
         case .name: NameContent(model: model, onSubmit: submitName)
         case .permissions: PermissionsContent(permissions: permissions, grantedOverride: model.grantedOverride,
                                               restartOverride: model.restartOverride)
-        case .model: BrainContent(stateOverride: model.modelStateOverride)
+        case .model: BrainContent(stateOverride: model.modelStateOverride, advice: model.modelAdvice)
         case .personalize: PersonalizeContent(model: model)
         case .tryIt: PlaygroundView(model: model)
         case .done: DoneContent(keys: model.keys, firstName: model.firstName)
@@ -354,8 +354,6 @@ struct OnboardingView: View {
 
     // MARK: State
 
-    private var recommended: ModelEntry? { OnboardingModelChoice.recommended(in: store.catalog) }
-
     private var hasRequired: Bool {
         if let granted = model.grantedOverride { return granted.isSuperset(of: [.accessibility, .inputMonitoring]) }
         return permissions.hasRequired
@@ -370,9 +368,11 @@ struct OnboardingView: View {
 
     private var isDownloading: Bool {
         if let override = model.modelStateOverride, case .downloading = override { return true }
-        guard model.modelStateOverride == nil, let recommended,
-              case .downloading = store.state(for: recommended.id) else { return false }
-        return true
+        guard model.modelStateOverride == nil else { return false }
+        return OnboardingModelChoice.offered(in: store.catalog, advice: model.modelAdvice).contains {
+            if case .downloading = store.state(for: $0.id) { return true }
+            return false
+        }
     }
 
     private var modelReady: Bool {

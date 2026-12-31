@@ -33,7 +33,7 @@ final class OnboardingWindowController {
     /// relaunch); a finished one starts from the first step.
     func show() {
         window?.close()
-        let model = OnboardingModel.forApp()
+        let model = OnboardingModel.forApp(systemPredictions: .shared)
         model.onSound = { TourSounds.shared.play($0) }
         let window = HostedWindow.make(
             title: "Welcome to \(Brand.name)",

@@ -81,6 +81,11 @@ final class PermissionsCenter {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let read: (PermissionKind) -> Bool
+    @ObservationIgnored private let readLimited: () -> Bool
+    /// macOS 27.3 and later, where Accessibility became the System & App Protection Override list.
+    let hasOverrideList: Bool
+    /// Tabbit was added to that list with "Choose Apps": macOS calls it trusted, but it cannot type.
+    private(set) var isLimitedToChosenApps = false
     /// False until the first `refresh()`: what it reads is how things were at launch, not a fresh grant.
     @ObservationIgnored private var hasReadOnce = false
     @ObservationIgnored private var pollTimer: Timer?
@@ -88,17 +93,24 @@ final class PermissionsCenter {
     @ObservationIgnored private let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Input")
 
     /// `read` reports a permission's live state (the system's by default; tests pass their own).
-    init(defaults: UserDefaults = .standard, read: ((PermissionKind) -> Bool)? = nil) {
+    init(defaults: UserDefaults = .standard, hasOverrideList: Bool = PrivacySettings.hasOverrideList,
+         read: ((PermissionKind) -> Bool)? = nil, readLimited: (() -> Bool)? = nil) {
         self.defaults = defaults
+        self.hasOverrideList = hasOverrideList
         self.read = read ?? Self.systemState
+        self.readLimited = readLimited ?? (read == nil ? Self.systemIsLimited : { false })
     }
 
     nonisolated static func systemState(_ kind: PermissionKind) -> Bool {
         switch kind {
-        case .accessibility: return AXIsProcessTrusted()
+        case .accessibility: return AXIsProcessTrusted() && !systemIsLimited()
         case .inputMonitoring: return CGPreflightListenEventAccess()
         case .screenRecording: return CGPreflightScreenCaptureAccess()
         }
+    }
+
+    nonisolated static func systemIsLimited() -> Bool {
+        PrivacySettings.hasOverrideList && AXIsProcessTrusted() && !CGPreflightPostEventAccess()
     }
 
     func isGranted(_ kind: PermissionKind) -> Bool {
@@ -114,6 +126,8 @@ final class PermissionsCenter {
 
     func refresh() {
         for kind in PermissionKind.allCases { update(kind, to: read(kind)) }
+        let limited = readLimited()
+        if isLimitedToChosenApps != limited { isLimitedToChosenApps = limited }
         hasReadOnce = true
         if let eventTapProbe { noteEventTap(running: eventTapProbe()) }
     }
@@ -129,12 +143,29 @@ final class PermissionsCenter {
     func request(_ kind: PermissionKind) -> PermissionRequestOutcome {
         refresh()
         guard !isGranted(kind) else { return .alreadyGranted }
+        if Self.asksSilently(kind, hasOverrideList: hasOverrideList) {
+            // No prompt: asking only puts Tabbit under + › Recently Requested, or in the list with its switch off.
+            ask(kind)
+            openSystemSettings(kind)
+            return .openedSystemSettings
+        }
         let askedKey = Self.askedKey(kind)
         guard !defaults.bool(forKey: askedKey) else {
             openSystemSettings(kind)
             return .openedSystemSettings
         }
         defaults.set(true, forKey: askedKey)
+        ask(kind)
+        refresh()
+        return isGranted(kind) ? .alreadyGranted : .showedSystemPrompt
+    }
+
+    /// Since macOS 27.3 only Screen Recording still shows a prompt.
+    nonisolated static func asksSilently(_ kind: PermissionKind, hasOverrideList: Bool) -> Bool {
+        hasOverrideList && kind != .screenRecording
+    }
+
+    private func ask(_ kind: PermissionKind) {
         switch kind {
         case .accessibility:
             let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
@@ -144,8 +175,6 @@ final class PermissionsCenter {
         case .screenRecording:
             _ = CGRequestScreenCaptureAccess()
         }
-        refresh()
-        return isGranted(kind) ? .alreadyGranted : .showedSystemPrompt
     }
 
     func openSystemSettings(_ kind: PermissionKind) {
