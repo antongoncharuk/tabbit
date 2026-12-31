@@ -61,6 +61,7 @@ final class Preferences {
         writingInstructionsApps = Self.decode([AppInstructions].self, defaults.data(forKey: Keys.writingInstructionsApps)) ?? []
         suggestEmoji = defaults.object(forKey: Keys.suggestEmoji) as? Bool ?? true
         quickMath = defaults.object(forKey: Keys.quickMath) as? Bool ?? true
+        savesBattery = defaults.object(forKey: Keys.savesBattery) as? Bool ?? false
         showSynonyms = defaults.object(forKey: Keys.showSynonyms) as? Bool ?? true
         learnedWords = Self.decode([String].self, defaults.data(forKey: Keys.learnedWords)) ?? []
         learnedPhrases = Self.decode([String].self, defaults.data(forKey: Keys.learnedPhrases)) ?? []
@@ -290,6 +291,11 @@ final class Preferences {
     /// Work out a calculation typed before an "=" (`QuickMath`). On by default.
     var quickMath: Bool { didSet { defaults.set(quickMath, forKey: Keys.quickMath) } }
 
+    /// Work less while the Mac is in Low Power Mode (`BatterySaver`). Off by default: suggestions get shorter and later.
+    var savesBattery: Bool { didSet { defaults.set(savesBattery, forKey: Keys.savesBattery) } }
+    /// Asked each time, so a change counts from the next suggestion. Tests pass their own.
+    @ObservationIgnored var isLowPowerMode: () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
+
     // MARK: Keyboard
 
     var acceptWordKey: KeyCombo { didSet { store(acceptWordKey, Keys.acceptWordKey) } }
@@ -435,6 +441,7 @@ final class Preferences {
         static let writingInstructionsApps = "writingInstructionsApps"
         static let suggestEmoji = "suggestEmoji"
         static let quickMath = "quickMath"
+        static let savesBattery = "savesBattery"
         static let showSynonyms = "showSynonyms"
         static let acceptWordKey = "acceptWordKey"
         static let acceptAllKey = "acceptAllKey"

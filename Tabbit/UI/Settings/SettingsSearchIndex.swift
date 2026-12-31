@@ -27,6 +27,7 @@ enum SettingsSearchIndex {
         .init(title: "Words accepted today", page: .general, keywords: ["today", "count"]),
         .init(title: "Suggestion length", page: .general, keywords: ["words", "long", "short", "max"]),
         .init(title: "Trigger delay", page: .general, keywords: ["delay", "milliseconds", "ms", "speed", "debounce"]),
+        .init(title: "Save battery", page: .general, keywords: ["low power", "energy", "power", "laptop", "macbook", "charge", "heat", "fan"]),
         .init(title: "Suggestion style", page: .general, keywords: ["bubble", "pill", "inline", "ghost", "floating", "look", "appearance"]),
         .init(title: "Use what's on screen", page: .general, keywords: ["screen", "context", "ocr", "screen recording"]),
         .init(title: "Use the web page", page: .general, keywords: ["browser", "page", "context", "website"]),

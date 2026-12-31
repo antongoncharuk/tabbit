@@ -42,6 +42,8 @@ struct GeneralPage: View {
                               value: $preferences.triggerDelayMs, range: 0...1000, step: 50,
                               valueLabel: { "\($0) ms" })
                     CardDivider()
+                    BatterySaverRow(preferences: preferences)
+                    CardDivider()
                     SuggestionStyleRow(style: $preferences.suggestionStyle)
                     CardDivider()
                     ScreenContextRow(isOn: $preferences.useScreenContext)
@@ -195,6 +197,17 @@ private struct SliderRow: View {
     private func snapped(_ raw: Double) -> Int {
         let steps = (raw - Double(range.lowerBound)) / Double(step)
         return min(max(range.lowerBound + Int(steps.rounded()) * step, range.lowerBound), range.upperBound)
+    }
+}
+
+struct BatterySaverRow: View {
+    @Bindable var preferences: Preferences
+
+    var body: some View {
+        SettingsToggleRow(
+            title: "Save battery",
+            subtitle: "In Low Power Mode, wait for a short pause before suggesting, suggest up to \(BatterySaver.maximumWords) words and don't read the screen.",
+            isOn: $preferences.savesBattery)
     }
 }
 

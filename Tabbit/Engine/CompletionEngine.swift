@@ -826,7 +826,7 @@ final class CompletionEngine {
 
     private func runRequest(generation: Int, extraDelay: Duration = .zero) async {
         let settle = answersSlowly ? max(timing.settle, timing.slowSettle) : timing.settle
-        let settleStart = ContinuousClock.now + .milliseconds(max(0, preferences.triggerDelayMs)) + extraDelay
+        let settleStart = ContinuousClock.now + .milliseconds(preferences.effectiveTriggerDelayMs) + extraDelay
         for early in timing.earlyLooks where early < settle && mayLookEarly {
             guard await pause(until: settleStart + early), isCurrent(generation) else { return }
             if lookEarly(generation: generation) { break }
@@ -1007,7 +1007,7 @@ final class CompletionEngine {
         return true
     }
 
-    private var maxSuggestionWords: Int { min(max(preferences.suggestionLength, 1), 10) }
+    private var maxSuggestionWords: Int { preferences.effectiveSuggestionLength }
     /// A learned phrase is the writer's own text, not a guess: it may run longer than a model suggestion.
     static let minimumPhraseWords = 6
 
@@ -1321,7 +1321,7 @@ final class CompletionEngine {
 
     private func contextIfEnabled(for field: FieldSnapshot) async -> String? {
         var context: String?
-        if preferences.useScreenContext || preferences.useWebPageContext {
+        if preferences.readsScreen || preferences.useWebPageContext {
             context = await contextCache?.context(for: field)
         }
         // Keep copied text out of the field cache so changing the clipboard or switching it off takes effect immediately.

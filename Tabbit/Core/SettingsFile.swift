@@ -122,6 +122,7 @@ struct SettingsFile {
             Field("fixTypos", \.fixTypos),
             Field("suggestEmoji", \.suggestEmoji),
             Field("quickMath", \.quickMath),
+            Field("savesBattery", \.savesBattery),
             Field("swissSpelling", \.swissSpelling),
             Field("translateLanguage", \.translateLanguage),
             Field("showRewriteChanges", \.showRewriteChanges),
