@@ -6,6 +6,13 @@ enum MidLineFit {
     /// How many tokens of the text after the caret are looked at: the first few show whether the seam fits.
     static let tokens = 4
 
+    /// "Harder than expected.| I have a good feeling" fits, "harder than expected.| but I have a good feeling" does not: a
+    /// sentence end needs a new sentence after it.
+    static func endsSentenceTooEarly(_ inserted: String, before after: String) -> Bool {
+        guard let last = inserted.last, CaretPosition.sentenceEnders.contains(last) else { return false }
+        return after.first { !$0.isWhitespace }?.isLowercase == true
+    }
+
     /// Where the text is split for the question. A space at the seam opens the text after it, as in the model's own tokens.
     static func texts(before: String, inserted: String, after: String) -> (head: String, tail: String) {
         var head = Substring(before + inserted)

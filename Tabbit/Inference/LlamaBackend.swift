@@ -190,7 +190,8 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             let rest = filter.finish(endOfText: endOfText)
             if !checksFit, !rest.text.isEmpty { yield(rest.text) }
         }
-        if checksFit, let needed = thresholds.midLineFit, !filter.emittedText.isEmpty {
+        if checksFit, let needed = thresholds.midLineFit, !filter.emittedText.isEmpty,
+           !MidLineFit.endsSentenceTooEarly(filter.emittedText, before: request.suffix) {
             let fit = try midLineFit(of: filter.emittedText, prompt: prompt.text + prompt.healing, suffix: request.suffix,
                                      session: session, job: job)
             trace?.fit = fit

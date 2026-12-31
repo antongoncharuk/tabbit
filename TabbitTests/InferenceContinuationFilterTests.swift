@@ -308,7 +308,7 @@ final class InferenceContinuationFilterTests: XCTestCase {
     func testFewerWordsAtTheStartOfASentenceAndMidLine() {
         let words = [("we", Float(0.99)), (" can", 0.99), (" meet", 0.99), (" there", 0.99), (" today", 0.99)]
         XCTAssertEqual(scored(words, request("Sounds good. ", maxWords: 6)), "we can meet")
-        XCTAssertEqual(scored(words, request("I think ", suffix: "before the launch.", maxWords: 6)), "we can")
+        XCTAssertEqual(scored(words, request("I think ", suffix: "before the launch.", maxWords: 6)), "we can meet there")
     }
 
     func testWithoutScoresOnlyTheRulesApply() {

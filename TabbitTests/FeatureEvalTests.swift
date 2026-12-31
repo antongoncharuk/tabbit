@@ -71,7 +71,7 @@ final class FeatureEvalTests: XCTestCase {
         let cases = Self.midLineCases(known.map { ("tune", String($0)) } + Self.freshSentences.map { ("heldout", $0) })
 
         let normal = backend.thresholds
-        var settings: [(String, SuggestionPolicy.Thresholds)] = [("today", normal)]
+        var settings: [(String, SuggestionPolicy.Thresholds)] = [("app", normal)]
         for (cap, extra) in [(2, Float(0.15)), (4, 0.15), (4, 0), (4, -0.1)] {
             var setting = normal
             setting.midLineCap = cap

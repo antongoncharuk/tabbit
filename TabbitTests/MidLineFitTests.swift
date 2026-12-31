@@ -15,6 +15,12 @@ final class MidLineFitTests: XCTestCase {
         check("wond", "erful", " day", "wonderful", " day")
     }
 
+    func testASentenceEndNeedsANewSentenceAfterIt() {
+        XCTAssertTrue(MidLineFit.endsSentenceTooEarly(" expected.", before: " but I have a good feeling"))
+        XCTAssertFalse(MidLineFit.endsSentenceTooEarly(" expected.", before: " I have a good feeling"))
+        XCTAssertFalse(MidLineFit.endsSentenceTooEarly(" expected,", before: " but I have a good feeling"))
+    }
+
     func testLogChance() {
         let logits: [Float] = [0, log(3), 0]
         var scratch = [Float](repeating: 0, count: 3)
