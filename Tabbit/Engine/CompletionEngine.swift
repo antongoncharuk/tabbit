@@ -104,13 +104,6 @@ final class CompletionEngine {
         /// Accepting swaps text the user typed for the whole suggestion (a typo fix or a text shortcut).
         var replacesTypedText: Bool { isTypo || isShortcut }
 
-        /// All the user typed of it so far is the space or mark in front of its first word: that finished their own word,
-        /// which the suggestion never looked at.
-        var onlyFinishedTheTypedWord: Bool {
-            kind == .completion && aboutMe == nil && !progress.consumed.isEmpty
-                && !progress.consumed.contains { $0.isLetter || $0.isNumber }
-        }
-
         /// What the field should end with once everything typed or accepted so far has arrived.
         var expectedPrefixTail: String {
             String((prefixTail + progress.consumed).suffix(TextRules.comparisonLength))
@@ -482,7 +475,7 @@ final class CompletionEngine {
             scheduleRequest()
         } else {
             self.active?.isFieldStale = true
-            scheduleRefresh()
+            scheduleRefresh(checksTypos: true)
         }
     }
 
@@ -739,18 +732,20 @@ final class CompletionEngine {
     }
 
     /// After typing or inserting, re-reads the field so the rest of the suggestion follows the caret.
-    private func scheduleRefresh() {
+    /// - Parameter checksTypos: The user is typing along with the suggestion, and a word they finish that way may still be
+    ///   misspelled: the suggestion continued what was there. Not after an accept, where the next Tab would take the fix.
+    private func scheduleRefresh(checksTypos: Bool = false) {
         refreshTask?.cancel()
-        refreshTask = Task { [weak self] in await self?.refreshActiveSuggestion() }
+        refreshTask = Task { [weak self] in await self?.refreshActiveSuggestion(checksTypos: checksTypos) }
     }
 
-    private func refreshActiveSuggestion() async {
+    private func refreshActiveSuggestion(checksTypos: Bool) async {
         guard await pause(timing.settle) else { return }
         for attempt in 0...timing.resyncAttempts {
             guard let current = active else { return }
             if let field = timed(focus.snapshot), field.pid == current.field.pid,
                TextRules.text(field.textBeforeCaret, endsWith: current.expectedPrefixTail) {
-                if current.onlyFinishedTheTypedWord, let match = typo(in: field) {
+                if checksTypos, current.kind == .completion, current.aboutMe == nil, let match = typo(in: field) {
                     endSession()
                     return showTypo(match, in: field)
                 }

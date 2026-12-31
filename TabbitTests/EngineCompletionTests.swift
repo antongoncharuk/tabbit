@@ -688,6 +688,26 @@ final class EngineCompletionTests: XCTestCase {
         XCTAssertTrue(h.presenter.isVisible)
     }
 
+    /// The suggestion can start inside the typed word, or repeat it: typed by hand, it is checked all the same.
+    func testATypoIsFoundWhenItsLastLettersGoThroughASuggestion() async {
+        let h = EngineHarness(replies: [["h name is"]], knownWords: ["i", "saw", "teh", "name", "is"], guesses: ["teh": ["the"]])
+        h.type("I saw te")
+        await h.waitUntil("shown") { h.presenter.isVisible }
+        h.spellChecker.knownWords.remove("teh")
+        h.type("h ")
+        await h.waitUntil("the fix takes its place") { h.presenter.events.last == .typo(TypoFix(original: "teh ", corrected: "the ")) }
+    }
+
+    func testAnAcceptedWordIsNotCheckedForTypos() async {
+        let h = EngineHarness(replies: [[" teh, name is"]], guesses: ["teh": ["the"]])
+        h.type("I saw")
+        await h.waitUntil("shown") { h.presenter.isVisible }
+        h.press(EngineHarness.tab)
+        await h.waitUntil("accepted") { h.focus.before.hasPrefix("I saw teh") }
+        await h.settle()
+        XCTAssertEqual(h.stats.typosOffered, 0)
+    }
+
     func testASuggestionStaysWhenTheWordBeforeItIsRight() async {
         let h = EngineHarness(replies: [[" name is"]])
         h.type("I saw the")

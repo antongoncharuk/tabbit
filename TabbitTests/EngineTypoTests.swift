@@ -97,7 +97,8 @@ final class EngineTypoTriggerTests: XCTestCase {
 final class EngineTypoDetectorTests: XCTestCase {
     private let checker = FakeSpellChecker(
         known: ["i", "saw", "the", "receive", "will", "cat"],
-        guesses: ["teh": ["the"], "recieve": ["receive"], "wll": ["will"], "dgo": ["dog"], "kat": ["Pythagoras", "cat"]]
+        guesses: ["teh": ["the"], "recieve": ["receive"], "wll": ["will"], "dgo": ["dog"], "kat": ["Pythagoras", "cat"],
+                  "adress": ["dress", "address"], "xtable": ["table"], "tthe": ["the", "tithe"]]
     )
 
     private func fix(_ prefix: String, vocabulary: [String] = [], declined: Set<String> = []) -> TypoMatch? {
@@ -108,6 +109,12 @@ final class EngineTypoDetectorTests: XCTestCase {
         XCTAssertEqual(fix("I saw teh "), TypoMatch(fix: TypoFix(original: "teh ", corrected: "the "), word: "teh"))
         XCTAssertEqual(fix("I will recieve,")?.fix, TypoFix(original: "recieve,", corrected: "receive,"))
         XCTAssertEqual(fix("I saw a kat ")?.fix.corrected, "cat ", "guesses too far from the word are skipped")
+    }
+
+    func testAMissingLetterIsLikelierThanOneTooManyAtTheStart() {
+        XCTAssertEqual(fix("Send me your adress ")?.fix.corrected, "address ")
+        XCTAssertEqual(fix("Put it on the xtable ")?.fix.corrected, "table ", "no other guess")
+        XCTAssertEqual(fix("I saw tthe ")?.fix.corrected, "the ", "a letter typed twice")
     }
 
     func testPreservesCapitalisation() {

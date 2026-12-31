@@ -114,7 +114,7 @@ final class TypoDetector {
     ///   - isLanguageSure: false while the paragraph is too short to tell its language: a word that is right in another
     ///     language Tabbit knows and the user spells in is then left alone.
     ///   - swissSpelling: ss is right where German elsewhere writes ß, so a word with ss is never "fixed" to ß
-    ///     and no fix brings a ß in.
+    ///     and a fix with ß is written with ss.
     func fix(prefix: String, suffix: String, vocabulary: [String], declined: Set<String>,
              language detected: WritingLanguage? = nil, isLanguageSure: Bool = true, swissSpelling: Bool = false) -> TypoMatch? {
         guard let candidate = TypoTrigger.candidate(prefix: prefix, suffix: suffix) else { return nil }
@@ -135,14 +135,16 @@ final class TypoDetector {
         }) { return nil }
 
         // A noun may still be a name, so only a fix macOS itself is sure of will do.
-        let guesses = isNoun ? [language.flatMap { spellChecker.autocorrection(for: word, language: $0) }].compactMap { $0 }
+        let found = isNoun ? [language.flatMap { spellChecker.autocorrection(for: word, language: $0) }].compactMap { $0 }
             : spellChecker.guesses(for: word, language: language)
+        let guesses = swissSpelling ? found.map(SwissSpelling.applied(to:)) : found
         let limit = isNoun || word.count <= 4 ? 1 : 2
-        guard let guess = guesses.first(where: { guess in
+        let close = guesses.filter { guess in
             guess.lowercased() != word.lowercased()
                 && EditDistance.optimalAlignment(guess.lowercased(), word.lowercased()) <= limit
-                && !(swissSpelling && Self.bringsInEszett(guess, for: word))
-        }) else { return nil }
+                && !(swissSpelling && SwissSpelling.isEszettVariant(word, of: guess))
+        }
+        guard let guess = Self.best(of: close, for: word) else { return nil }
 
         let corrected = Self.matchingCase(of: word, applied: guess)
         let fix = TypoFix(original: word + candidate.separator, corrected: corrected + candidate.separator)
@@ -165,9 +167,14 @@ final class TypoDetector {
         return preferred.first { SpellingLanguage.base(of: $0) == detected.spellCheckerLanguage }
     }
 
-    /// With Swiss spelling, a guess that writes ß (or only swaps ss for ß) is never offered.
-    private static func bringsInEszett(_ guess: String, for word: String) -> Bool {
-        guess.contains(where: { $0 == "ß" || $0 == "ẞ" }) || SwissSpelling.isEszettVariant(word, of: guess)
+    /// The first guess, unless it only drops the first letter of the word: hardly anyone types one too many there, so
+    /// another guess one letter away goes first ("adress" is "address", not "dress").
+    private static func best(of guesses: [String], for word: String) -> String? {
+        let word = word.lowercased()
+        guard let first = guesses.first, first.lowercased() == word.dropFirst(), word.first != word.dropFirst().first else {
+            return guesses.first
+        }
+        return guesses.first { $0.lowercased().first == word.first && EditDistance.optimalAlignment($0.lowercased(), word) == 1 } ?? first
     }
 
     /// Carries a leading capital over from what the user typed ("Teh" → "The").
