@@ -43,7 +43,8 @@ struct ScreenshotWatch {
     }
 
     private var isOn: Bool { phase != .idle && now() < deadline }
-    private var isWaiting: Bool { isOn && phase != .finishing }
+    /// The crosshair or toolbar is still up, as far as we know.
+    var isWaiting: Bool { isOn && phase != .finishing }
 
     mutating func role(of key: KeyStroke) -> KeyRole {
         if let phase = Self.phase(startedBy: key) {

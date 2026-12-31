@@ -244,8 +244,9 @@ final class AppServices {
                     screenshot.settle()
                     return
                 }
-                // No field while the screenshot's own windows are up says nothing yet.
-                if field == nil, let before = fieldBeforeScreenshot, isScreenshotUIInFront(of: before) { continue }
+                // No field while the screenshot's own windows are up says nothing yet. macOS keeps that app running for a
+                // while afterwards, so only until the screenshot is over.
+                if field == nil, screenshot.isWaiting, let before = fieldBeforeScreenshot, isScreenshotUIInFront(of: before) { continue }
                 let clicked = screenshot.missedClick
                 rewrite.hideAffordance()
                 caretMayHaveMoved()

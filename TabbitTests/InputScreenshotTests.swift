@@ -54,6 +54,17 @@ final class InputScreenshotTests: XCTestCase {
         XCTAssertFalse(mouseDown(), "the next click is an ordinary one")
     }
 
+    func testItWaitsOnlyWhileTheCrosshairIsUp() {
+        XCTAssertFalse(watch.isWaiting)
+        _ = watch.role(of: area)
+        XCTAssertTrue(watch.isWaiting)
+        _ = watch.role(of: escape)
+        XCTAssertFalse(watch.isWaiting)
+        _ = watch.role(of: toolbar)
+        time += ScreenshotWatch.patience
+        XCTAssertFalse(watch.isWaiting)
+    }
+
     func testAWindowIsPickedWithSpaceAndAClick() {
         _ = watch.role(of: area)
         XCTAssertEqual(watch.role(of: space), .followUp)
