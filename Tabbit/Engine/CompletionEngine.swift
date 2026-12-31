@@ -823,10 +823,7 @@ final class CompletionEngine {
         guard let field = await settledSnapshot(generation: generation) else {
             // Unreadable (or never caught up), so not known to be eligible. A later request may well read another
             // field, e.g. after ⌘T from a blocked site whose field was slow to answer.
-            if isCurrent(generation) {
-                logger.debug("No suggestion: no text box could be read")
-                dropPendingText()
-            }
+            if isCurrent(generation) { dropPendingText() }
             return
         }
         useRejections(of: field)
@@ -975,6 +972,7 @@ final class CompletionEngine {
         for attempt in 0...timing.resyncAttempts {
             guard isCurrent(generation) else { return nil }
             guard let field = readField() else {
+                logger.debug("No suggestion: no text box could be read")
                 note(.unreadable)
                 return nil
             }
