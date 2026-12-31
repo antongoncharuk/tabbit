@@ -73,7 +73,8 @@ or at a sentence start. Tab keeps its normal meaning there. Esc closes the list 
 - Plain digits stay safe to type. The list only comes once the user has stopped typing for a second. A number pressed
   within 0.25 s of the list appearing was meant as text, so it types. So does one after a held letter, which picks one of
   macOS's accents, and one typed with an input method. A number that is not listed types as always. There
-  is no list where the model thinks a number may come next ("The train leaves at").
+  is no list right after a digit, nor where the model thinks a number may come next ("The train leaves at",
+  `WordChoiceSearch.numberChance`). That is a guess: with both Gemma 4 E2B files it still missed some places.
 - ⌃ with the number takes a word too. ⌥ does not, because ⌥ with a digit types a character on many layouts (# and [ on
   Swiss German). "Switch to Desktop 1" and so on in System Settings use the ⌃ keys where the user turned them on.
 
