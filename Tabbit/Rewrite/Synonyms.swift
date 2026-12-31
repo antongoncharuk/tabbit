@@ -14,10 +14,10 @@ enum Synonyms {
     private static let maxSentenceLength = 300
 
     /// For a model that only continues text: it goes on with the list for the last sentence. Examples in the sentence's own
-    /// language keep the answer in that language and in the same form of the word; one of each while it is unknown.
+    /// language keep the answer in that language and in the same form of the word.
     static func prompt(_ request: SynonymRequest) -> String {
-        let known = LanguageDetection.detect(selection: request.sentence).flatMap { examples[$0] }
-        return (known ?? WritingLanguage.allCases.compactMap { examples[$0]?.first }).map { question(SynonymRequest(word: $0.word, sentence: $0.sentence)) + " \($0.synonyms)\n\n" }
+        let language = LanguageDetection.bestGuess(request.sentence) ?? .english
+        return examples[language, default: []].map { question(SynonymRequest(word: $0.word, sentence: $0.sentence)) + " \($0.synonyms)\n\n" }
             .joined() + question(request)
     }
 
@@ -88,6 +88,8 @@ enum Synonyms {
             var synonym = part.trimmingCharacters(in: CharacterSet.letters.inverted)
             if swissSpelling { synonym = SwissSpelling.applied(to: synonym) }
             guard synonym.count >= 2, synonym.count <= maxLength, synonym.split(separator: " ").count <= maxWords,
+                  // "me gusta" for "gusta": the word itself with something around it.
+                  synonym.range(of: word, options: .caseInsensitive) == nil,
                   seen.insert(synonym.lowercased()).inserted else { continue }
             words.append(TypoDetector.matchingCase(of: word, applied: synonym))
             if words.count == WordChoiceSearch.maxWords { break }

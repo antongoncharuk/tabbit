@@ -26,6 +26,7 @@ final class SynonymsTests: XCTestCase {
         let german = Synonyms.prompt(SynonymRequest(word: "Aufgabe", sentence: "Ich habe die Aufgabe leider noch nicht verstanden."))
         XCTAssertTrue(german.contains("wichtiger") && !german.contains("quickly"))
         XCTAssertTrue(german.hasSuffix("Word: Aufgabe\nSynonyms that fit the sentence:"))
+        XCTAssertTrue(Synonyms.prompt(SynonymRequest(word: "Treffen", sentence: "Das Treffen war lang.")).contains("wichtiger"))
         XCTAssertTrue(Synonyms.prompt(SynonymRequest(word: "big", sentence: "This is a big problem for the team.")).contains("quickly"))
     }
 
@@ -34,6 +35,7 @@ final class SynonymsTests: XCTestCase {
                        ["great", "nice", "fine"])
         XCTAssertEqual(Synonyms.parse("a, bb, cc, dd, ee, ff, gg", for: "x", swissSpelling: false).count, 5)
         XCTAssertEqual(Synonyms.parse("riesig, groß", for: "Mächtig", swissSpelling: true), ["Riesig", "Gross"])
+        XCTAssertEqual(Synonyms.parse("me gusta, agrada", for: "gusta", swissSpelling: false), ["agrada"])
         XCTAssertEqual(Synonyms.parse("", for: "good", swissSpelling: false), [])
     }
 }
