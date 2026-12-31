@@ -115,8 +115,10 @@ final class TypoDetector {
     ///     language Tabbit knows and the user spells in is then left alone.
     ///   - swissSpelling: ss is right where German elsewhere writes ß, so a word with ss is never "fixed" to ß
     ///     and a fix with ß is written with ss.
+    ///   - britishSpelling: the same for "colour", for a Mac whose spell checker only knows "color".
     func fix(prefix: String, suffix: String, vocabulary: [String], declined: Set<String>,
-             language detected: WritingLanguage? = nil, isLanguageSure: Bool = true, swissSpelling: Bool = false) -> TypoMatch? {
+             language detected: WritingLanguage? = nil, isLanguageSure: Bool = true, swissSpelling: Bool = false,
+             britishSpelling: Bool = false) -> TypoMatch? {
         guard let candidate = TypoTrigger.candidate(prefix: prefix, suffix: suffix) else { return nil }
         if let doubled = DoubledWord.match(candidate, prefix: prefix, declined: declined) { return doubled }
         let isNoun = detected == .german && isLanguageSure && TypoTrigger.mayBeGermanNoun(candidate, prefix: prefix)
@@ -138,7 +140,12 @@ final class TypoDetector {
         // A noun may still be a name, so only a fix macOS itself is sure of will do.
         let found = isNoun ? [language.flatMap { spellChecker.autocorrection(for: word, language: $0) }].compactMap { $0 }
             : spellChecker.guesses(for: word, language: language)
-        let guesses = swissSpelling ? found.map(SwissSpelling.applied(to:)) : found
+        // "colour" is right in Britain when the dictionary only knows "color".
+        if britishSpelling, found.contains(where: { BritishSpelling.british($0)?.lowercased() == word.lowercased() }) { return nil }
+        let guesses = found.map { guess in
+            let guess = swissSpelling ? SwissSpelling.applied(to: guess) : guess
+            return britishSpelling ? BritishSpelling.british(guess) ?? guess : guess
+        }
         let limit = isNoun || word.count <= 4 ? 1 : 2
         let close = guesses.filter { guess in
             guess.lowercased() != word.lowercased()

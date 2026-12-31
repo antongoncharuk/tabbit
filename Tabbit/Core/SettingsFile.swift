@@ -144,6 +144,7 @@ struct SettingsFile {
             Field("quickMath", \.quickMath),
             Field("savesBattery", \.savesBattery),
             Field("swissSpelling", \.swissSpelling),
+            Field("britishSpelling", \.britishSpelling),
             Field("translateLanguage", \.translateLanguage),
             Field("showRewriteChanges", \.showRewriteChanges),
             Field("showInDock", \.showInDock),

@@ -1106,7 +1106,9 @@ final class CompletionEngine {
         return typoDetector.fix(prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
                                 vocabulary: vocabulary.words + phrases.terms, declined: declinedTypos,
                                 language: language, isLanguageSure: languageDetector.isSure,
-                                swissSpelling: preferences.swissSpelling)
+                                swissSpelling: preferences.swissSpelling,
+                                britishSpelling: preferences.britishSpelling && !BritishSpelling.isCodeEditor(bundleID: field.appBundleID)
+                                    && BritishSpelling.mayBeEnglish(language, prefix: field.textBeforeCaret))
     }
 
     private func showTypo(_ match: TypoMatch, in field: FieldSnapshot) {
@@ -1176,6 +1178,7 @@ final class CompletionEngine {
                     }
                     checkedFirstWord = true
                 }
+                text = british(text, request: request, bundleID: field.appBundleID)
                 if let suggestionID {
                     guard active?.id == suggestionID else { return }
                     extendActiveSuggestion(to: text)
@@ -1455,7 +1458,7 @@ final class CompletionEngine {
             guard let text = CompletionCleaner.clean(spelled(word), prefix: request.prefix, suffix: request.suffix)?.text,
                   finishesARealWord(text, request: request),
                   rejections.verdict(on: text, after: request.prefix) != .turnedDown else { continue }
-            let next = choice(text)
+            let next = choice(british(text, request: request, bundleID: active?.field.appBundleID ?? ""))
             if !list.contains(where: { key($0) == key(next) }) {
                 list.append(next)
             }
@@ -1657,6 +1660,13 @@ final class CompletionEngine {
 
     /// Swiss spelling: no ß in any suggestion (ß is only German, so short German text the detector cannot call yet is covered too).
     private func spelled(_ text: String) -> String { preferences.swissSpelling ? SwissSpelling.applied(to: text) : text }
+
+    /// British spelling, only for what the model writes in English: a learned phrase is the user's own spelling.
+    private func british(_ text: String, request: CompletionRequest, bundleID: String) -> String {
+        guard preferences.britishSpelling, !BritishSpelling.isCodeEditor(bundleID: bundleID),
+              BritishSpelling.mayBeEnglish(request.language, prefix: request.prefix) else { return text }
+        return BritishSpelling.applied(to: text, after: request.prefix, keeping: request.vocabulary)
+    }
 
     // MARK: Session
 

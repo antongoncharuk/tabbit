@@ -147,6 +147,7 @@ final class RewriteController {
             sourceLanguage: LanguageDetection.detect(selection: text),
             lastLanguage: preferences.translateLanguage,
             swissSpelling: preferences.swissSpelling,
+            britishSpelling: preferences.britishSpelling,
             rememberLanguage: { [preferences] in preferences.translateLanguage = $0 },
             showChanges: preferences.showRewriteChanges,
             rememberShowChanges: { [preferences] in preferences.showRewriteChanges = $0 },

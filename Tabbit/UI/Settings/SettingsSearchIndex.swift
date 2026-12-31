@@ -37,6 +37,7 @@ enum SettingsSearchIndex {
         .init(title: "Quick maths", page: .general, keywords: ["math", "calculator", "calculate", "percent", "units", "convert", "conversion", "numbers"]),
         .init(title: SystemPredictionsCopy.title, page: .general, keywords: ["inline", "predictive", "predictions", "prediction", "apple", "ghost", "gray", "conflict", "keyboard"]),
         .init(title: "Swiss spelling", page: .general, keywords: ["language", "languages", "german", "deutsch", "swiss", "switzerland", "ss", "eszett", "spelling"]),
+        .init(title: "British spelling", page: .general, keywords: ["language", "english", "british", "uk", "american", "australian", "colour", "color", "spelling"]),
         .init(title: "Languages", page: .general, keywords: ["language", "german", "french", "italian", "spanish", "deutsch", "français", "detect"]),
         .init(title: "Learned words", page: .general, keywords: ["vocabulary", "names", "acronyms", "dictionary", "phrases"]),
         .init(title: "Learn my phrases", page: .general, keywords: ["phrases", "sentences", "learn", "personal", "habits", "vocabulary", "learned phrases"]),

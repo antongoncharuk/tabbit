@@ -94,7 +94,8 @@ struct GeneralPage: View {
     }
 }
 
-/// "Languages": suggestions follow the language being written; Swiss spelling swaps ß for ss in German.
+/// "Languages": suggestions follow the language being written; Swiss spelling swaps ß for ss in German, British
+/// spelling turns "color" into "colour".
 struct LanguagesSection: View {
     @Bindable var preferences: Preferences
 
@@ -106,6 +107,11 @@ struct LanguagesSection: View {
                     title: "Swiss spelling (ss instead of ß)",
                     subtitle: "German suggestions, typo fixes and translations use ss, never ß.",
                     isOn: $preferences.swissSpelling)
+                CardDivider()
+                SettingsToggleRow(
+                    title: "British spelling (colour, not color)",
+                    subtitle: "For English suggestions, typo fixes and translations. Not in code editors.",
+                    isOn: $preferences.britishSpelling)
             }
         }
     }

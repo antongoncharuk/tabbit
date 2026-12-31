@@ -25,6 +25,7 @@ final class Preferences {
         learnPhrases = defaults.object(forKey: Keys.learnPhrases) as? Bool ?? false
         suggestionStyle = defaults.string(forKey: Keys.suggestionStyle).flatMap(SuggestionStyle.init(rawValue:)) ?? .automatic
         swissSpelling = defaults.object(forKey: Keys.swissSpelling) as? Bool ?? Self.swissSpellingDefault()
+        britishSpelling = defaults.object(forKey: Keys.britishSpelling) as? Bool ?? Self.britishSpellingDefault()
         translateLanguage = defaults.string(forKey: Keys.translateLanguage).flatMap(WritingLanguage.init(rawValue:))
         showRewriteChanges = defaults.object(forKey: Keys.showRewriteChanges) as? Bool ?? true
         rewritePanelSize = RewritePanelSize(
@@ -108,6 +109,9 @@ final class Preferences {
 
     /// German suggestions use ss instead of ß. On by default when the Mac's region is Switzerland.
     var swissSpelling: Bool { didSet { defaults.set(swissSpelling, forKey: Keys.swissSpelling) } }
+    /// English suggestions, typo fixes and translations are spelled the British way. On by default in Britain, Ireland,
+    /// Australia and New Zealand.
+    var britishSpelling: Bool { didSet { defaults.set(britishSpelling, forKey: Keys.britishSpelling) } }
     /// The language the rewrite panel last translated into; its chip comes first next time. nil until the first translation.
     var translateLanguage: WritingLanguage? {
         didSet { defaults.set(translateLanguage?.rawValue, forKey: Keys.translateLanguage) }
@@ -430,6 +434,7 @@ final class Preferences {
         static let learnPhrases = "learnPhrases"
         static let suggestionStyle = "suggestionStyle"
         static let swissSpelling = "swissSpelling"
+        static let britishSpelling = "britishSpelling"
         static let translateLanguage = "translateLanguage"
         static let showRewriteChanges = "showRewriteChanges"
         static let rewritePanelWidth = "rewritePanelWidth"
