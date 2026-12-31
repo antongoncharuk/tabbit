@@ -40,6 +40,7 @@ enum SettingsSearchIndex {
         .init(title: "Learned words", page: .general, keywords: ["vocabulary", "names", "acronyms", "dictionary", "phrases"]),
         .init(title: "Learn my phrases", page: .general, keywords: ["phrases", "sentences", "learn", "personal", "habits", "vocabulary", "learned phrases"]),
         .init(title: "Add a word or phrase", page: .general, keywords: ["add", "custom", "dictionary", "word", "phrase", "names", "vocabulary", "own"]),
+        .init(title: "Settings file", page: .general, keywords: ["export", "import", "backup", "back up", "save", "load", "restore", "transfer", "move", "new mac"]),
         .init(title: "Name", page: .aboutMe, keywords: ["your name", "personal", "sign-off", "signature", "greeting", "me", "first name", "last name"]),
         .init(title: "Suggest my details", page: .aboutMe, keywords: ["about me", "autofill", "fill", "form", "forms", "personal", "details", "on", "off"]),
         .init(title: "Email", page: .aboutMe, keywords: ["e-mail", "mail", "address", "contact", "personal"]),

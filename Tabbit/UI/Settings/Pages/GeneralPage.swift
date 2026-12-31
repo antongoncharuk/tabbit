@@ -86,6 +86,8 @@ struct GeneralPage: View {
                             note: "One word joins your learned words, and two or more become a phrase. \(Brand.name) suggests them and never “fixes” them.") {
                 AddLearnedTextCard()
             }
+
+            SettingsFileSection(preferences: preferences)
         }
     }
 }
