@@ -47,19 +47,21 @@ The Xcode project is generated from `project.yml`. Sources are picked up by fold
 | Rewrite | ⌥` | KeyboardShortcuts `.rewriteSelection` | `RewriteController.interceptTrigger` lets the onboarding playground take it while its window is key |
 | Accept sentence | → | `Preferences.acceptWithArrowKeys`, event tap (`KeyIntent.acceptSentence`) | Fixed key. Swallowed only while a suggestion shows and the caret is at the end of its line (`FieldSnapshot.isKnownToBeAtLineEnd`, the overlay's own rule, and the field re-read since the user last typed); takes through the next sentence end (`WordChunker.throughSentenceEnd`) or the rest. An About me detail goes whole, a typo fix or text shortcut as with Tab. Mid-line, with nothing shown, or with ⇧/⌘/⌃ held it passes through |
 | Accept word at line end | ⌥→ | `Preferences.acceptWithArrowKeys`, event tap (`KeyIntent.acceptWordAtLineEnd`) | Fixed key. Same as Tab, under the same conditions as → |
-| Word choices | ⌃1 to ⌃5 | `Preferences.showWordChoices`, event tap (`KeyIntent.choice`) | Fixed keys, by position on the top row. Swallowed only while that number is listed; plain digits always type. See Word choices |
+| Numbered lists | 1 to 9, or ⌃1 to ⌃9 | `Preferences.showWordChoices` and `showSynonyms`, event tap (`KeyIntent.choice`) | Fixed keys. A plain number goes by the character it types, so the keypad and ⇧ with a digit on French layouts work; ⌃ goes by position on the top row. Swallowed only while that number is listed. See Word choices |
 
 The first four are configurable in Settings › Keyboard (reset restores these defaults). The arrows have one switch
 there, Accept with arrow keys (on by default). An accept or undo key remapped to an arrow keeps that meaning: the arrow
 accepts are matched after them. Arrow accepts go through the same path as Tab and backtick (undo, stats, learning).
 
+The macOS screenshot shortcuts leave the suggestion and both numbered lists on screen, so they can be photographed.
+
 ## Word choices
 
-When the user pauses at a suggestion from the model (`Timing.choicePause`), a list under it shows up to five next words
-(`ChoicesList`). ⌃ with the number takes one. The first is always the suggestion's own next word, so ⌃1 does what Tab
+After a second without typing at a suggestion from the model (`Timing.choicePause`), a list under it shows up to five
+next words (`ChoicesList`). The number takes one. The first is always the suggestion's own next word, so 1 does what Tab
 does; another one replaces the suggestion, goes through the same accept path and asks for the next suggestion.
 
-Where the model was not sure enough to suggest anything, a longer pause (`Timing.bareChoicePause`) shows the list on its
+Where the model was not sure enough to suggest anything, a pause (`Timing.bareChoicePause`) shows the list on its
 own, but only when the words on it are likely enough together (`CompletionEngine.bareChoicesChance`), and never mid-line
 or at a sentence start. Tab keeps its normal meaning there. Esc closes the list and stops it in that field.
 
@@ -68,14 +70,18 @@ or at a sentence start. Tab keeps its normal meaning there. Esc closes the list 
 - `LlamaBackend.wordChoices` runs it on the suggestion's own prompt, which is still cached. Any key cancels it. Apple
   Intelligence, Ollama and LM Studio list nothing: `CompletionBackend.wordChoices` is empty by default.
 - `CompletionEngine.choiceRequest` keeps that prompt's request in memory while the suggestion is up, and no longer.
-- Modifier: ⌃, because plain digits have to type and ⌥ with a digit types a character on many layouts (# and [ on
-  Swiss German). "Switch to Desktop 1" and so on in System Settings use the same keys where the user turned them on.
+- Plain digits stay safe to type. The list only comes once the user has stopped typing for a second. A number pressed
+  within 0.25 s of the list appearing was meant as text, so it types. A number that is not listed types as always. There
+  is no list where the model thinks a number may come next ("The train leaves at").
+- ⌃ with the number takes a word too. ⌥ does not, because ⌥ with a digit types a character on many layouts (# and [ on
+  Swiss German). "Switch to Desktop 1" and so on in System Settings use the ⌃ keys where the user turned them on.
 
 ## Synonyms
 
-A word or short phrase that stays selected for a moment gets the same list under it (`SynonymController`,
-`Preferences.showSynonyms`). `Synonyms` builds a prompt of examples in the sentence's language that the suggestion model
-continues, so no second model is loaded. The field is read again before the word is swapped.
+A word or short phrase that stays selected for a moment gets the same kind of list under it, with up to nine words and
+the same keys (`SynonymController`, `Preferences.showSynonyms`). `Synonyms` builds a prompt of examples in the
+sentence's language that the suggestion model continues, so no second model is loaded. The field is read again before
+the word is swapped.
 The undo key brings the original word back as long as nothing else was pressed or clicked since the swap.
 
 ## Mascot
