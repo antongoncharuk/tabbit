@@ -91,7 +91,7 @@ enum TypoTrigger {
 
 struct TypoMatch: Equatable {
     var fix: TypoFix
-    /// The misspelled word without its separator.
+    /// The misspelled word without its separator (both of them for a doubled word).
     var word: String
 }
 
@@ -118,6 +118,7 @@ final class TypoDetector {
     func fix(prefix: String, suffix: String, vocabulary: [String], declined: Set<String>,
              language detected: WritingLanguage? = nil, isLanguageSure: Bool = true, swissSpelling: Bool = false) -> TypoMatch? {
         guard let candidate = TypoTrigger.candidate(prefix: prefix, suffix: suffix) else { return nil }
+        if let doubled = DoubledWord.match(candidate, prefix: prefix, declined: declined) { return doubled }
         let isNoun = detected == .german && isLanguageSure && TypoTrigger.mayBeGermanNoun(candidate, prefix: prefix)
         guard isNoun || TypoTrigger.shouldCheck(candidate) else { return nil }
         let word = candidate.word
