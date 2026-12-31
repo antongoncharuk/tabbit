@@ -104,6 +104,7 @@ Tabbit is a free, open-source AI autocomplete for Mac. Press <kbd>Tab</kbd> to t
 - **Your instructions.** Write a short note about you and how you write, for all apps or just one, in Settings → Style. The model on your Mac reads it before every suggestion, as a hint.
 - **Synonyms.** Select a word and up to five others that fit show under it. <kbd>⌃&nbsp;1</kbd> to <kbd>⌃&nbsp;5</kbd> swaps it, <kbd>Esc</kbd> right after brings it back. Works best in English.
 - **Emoji.** Tabbit offers a fitting emoji after a sentence like “Happy birthday!”, never in apps with the Professional style. The emoji come from a fixed list, so no model is needed. Turn it off in Settings → General.
+- **Quick maths.** Type `15% of 80 =` or `(12 + 3) * 4 =` and the answer shows in grey. Units too: `5 km in miles =`. No model needed. Turn it off in Settings → General.
 - **Writes in five languages.** English, German, French, Italian and Spanish: Tabbit notices which one you are writing in each text field and suggests in the same language. Swiss spelling (ss instead of ß) is on by default on Swiss Macs.
 - **Your month with Tabbit.** See how many words Tabbit wrote for you this month and about how much time that saved, then share it as a picture.
 - **Optional context.** Let Tabbit read the window title, the web page you are on, or the text on screen, so suggestions fit what you are working on. Text you copied in the last five minutes can help too, if you turn that on. Screen text and copied text are read in memory and never saved.

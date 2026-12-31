@@ -59,6 +59,7 @@ final class Preferences {
         writingInstructions = defaults.string(forKey: Keys.writingInstructions) ?? ""
         writingInstructionsApps = Self.decode([AppInstructions].self, defaults.data(forKey: Keys.writingInstructionsApps)) ?? []
         suggestEmoji = defaults.object(forKey: Keys.suggestEmoji) as? Bool ?? true
+        quickMath = defaults.object(forKey: Keys.quickMath) as? Bool ?? true
         showSynonyms = defaults.object(forKey: Keys.showSynonyms) as? Bool ?? true
         learnedWords = Self.decode([String].self, defaults.data(forKey: Keys.learnedWords)) ?? []
         learnedPhrases = Self.decode([String].self, defaults.data(forKey: Keys.learnedPhrases)) ?? []
@@ -283,6 +284,9 @@ final class Preferences {
     /// Offer a fitting emoji after a finished sentence (`EmojiSuggester`). On by default.
     var suggestEmoji: Bool { didSet { defaults.set(suggestEmoji, forKey: Keys.suggestEmoji) } }
 
+    /// Work out a calculation typed before an "=" (`QuickMath`). On by default.
+    var quickMath: Bool { didSet { defaults.set(quickMath, forKey: Keys.quickMath) } }
+
     // MARK: Keyboard
 
     var acceptWordKey: KeyCombo { didSet { store(acceptWordKey, Keys.acceptWordKey) } }
@@ -426,6 +430,7 @@ final class Preferences {
         static let writingInstructions = "writingInstructions"
         static let writingInstructionsApps = "writingInstructionsApps"
         static let suggestEmoji = "suggestEmoji"
+        static let quickMath = "quickMath"
         static let showSynonyms = "showSynonyms"
         static let acceptWordKey = "acceptWordKey"
         static let acceptAllKey = "acceptAllKey"

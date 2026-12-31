@@ -55,13 +55,18 @@ struct GeneralPage: View {
                     CardDivider()
                     SettingsToggleRow(
                         title: "Fix typos",
-                        subtitle: "When the word before the caret looks misspelled, show the fix right after it. Tab applies it.",
+                        subtitle: "When the word before the caret looks misspelled, or is there twice (“the the”), show the fix right after it. Tab applies it.",
                         isOn: $preferences.fixTypos)
                     CardDivider()
                     SettingsToggleRow(
                         title: "Suggest emoji",
                         subtitle: "Offer a fitting emoji after a sentence like “Happy birthday!”. Not in apps with the Professional style.",
                         isOn: $preferences.suggestEmoji)
+                    CardDivider()
+                    SettingsToggleRow(
+                        title: "Quick maths",
+                        subtitle: "Type 15% of 80 = and the answer shows in grey. Converts units too, like 5 km in miles =.",
+                        isOn: $preferences.quickMath)
                     CardDivider()
                     SystemPredictionsSettingsRow()
                 }

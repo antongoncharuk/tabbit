@@ -870,6 +870,9 @@ final class CompletionEngine {
             return
         }
 
+        // Before the link rule: "1.5/3=" looks like one.
+        if showQuickMath(for: field) { flushSentences(); return }
+
         if let rejection = RequestGate.suggestionRejection(for: field) {
             // A half-typed email ("alex.muster@ex") is exactly what the link rule turns down.
             if rejection == .linkOrAddress, purpose == .unknown, showAboutMeText(in: field, facts: facts) {
@@ -987,6 +990,19 @@ final class CompletionEngine {
                   prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
                   style: preferences.writingStyle(forBundleID: field.appBundleID, host: field.browserHost)),
               showCompletion(emoji, requestedFor: field) != nil else { return false }
+        recordShownIfNeeded()
+        return true
+    }
+
+    /// The answer to a calculation that ends in "=", through the same path as a model's suggestion. False when there is none.
+    private func showQuickMath(for field: FieldSnapshot) -> Bool {
+        guard preferences.quickMath, RequestGate.caretRejection(for: field) == nil,
+              let answer = QuickMath.suggestion(prefix: field.textBeforeCaret, suffix: field.textAfterCaret) else { return false }
+        // Turned down right after the "=": a space does not bring it back.
+        useRejections(of: field)
+        guard field.textBeforeCaret.last != " "
+                || rejections.verdict(on: answer, after: String(field.textBeforeCaret.dropLast())) != .turnedDown,
+              showCompletion(answer, requestedFor: field) != nil else { return false }
         recordShownIfNeeded()
         return true
     }
