@@ -515,7 +515,7 @@ final class CompletionEngine {
             }
         case .completion:
             var progress = current.progress
-            let chunk: String
+            var chunk: String
             switch amount {
             case .word: chunk = progress.takeNextChunk()
             case .all: chunk = progress.takeRest()
@@ -523,6 +523,10 @@ final class CompletionEngine {
             case .sentence: chunk = current.aboutMe != nil ? progress.takeRest() : progress.takeThroughSentenceEnd()
             }
             guard !chunk.isEmpty else { return }
+            if progress.remaining.isEmpty, TextRules.needsSpace(between: chunk, and: field.textAfterCaret) {
+                progress.appendTakenSpace()
+                chunk += " "
+            }
             var accepted = current
             accepted.progress = progress
             if current.aboutMe != nil {

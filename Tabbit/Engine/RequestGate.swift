@@ -93,6 +93,14 @@ enum TextRules {
         return folded.count == 1 ? folded.first! : character
     }
 
+    /// True when `inserted` would stick to the word after the caret: "forgot to|turn off". Not after a hyphen, an
+    /// apostrophe or an opening bracket, and not in scripts written without spaces.
+    static func needsSpace(between inserted: String, and after: String) -> Bool {
+        guard let last = inserted.last, let next = after.first, next.isLetter || next.isNumber,
+              !WordChunker.isUnspacedScript(last), !WordChunker.isUnspacedScript(next) else { return false }
+        return last.isLetter || last.isNumber || ",;:.!?…)".contains(last)
+    }
+
     static func text(_ text: String, endsWith tail: String) -> Bool {
         normalized(text.suffix(tail.count)) == normalized(tail)
     }
