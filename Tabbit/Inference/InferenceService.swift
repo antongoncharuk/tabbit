@@ -33,6 +33,8 @@ final class InferenceService {
         var fileURL: URL?
         /// The server address as typed, for Ollama and LM Studio ("" means the default).
         var serverAddress: String = ""
+        /// How long Ollama keeps the model after a request.
+        var serverKeepAlive = LocalServerAPI.keepAlive
         /// `ModelEntry.isBase`.
         var isBase = false
     }
@@ -154,6 +156,9 @@ final class InferenceService {
         return message
     }
 
+    /// The loaded (or loading) model is still the one `selection` asks for.
+    var holdsSelection: Bool { currentSelection == selection }
+
     /// True while no model is in memory but typing brings it back: freed after a long idle time, or loading.
     var isAsleep: Bool { status == .idle || status == .loading }
 
@@ -242,7 +247,8 @@ final class InferenceService {
         case .mlx:
             throw LoadError.unsupported("MLX models are not supported yet. Pick a GGUF model instead.")
         case .ollama, .lmStudio:
-            return LocalServerBackend(provider: selection.provider, address: selection.serverAddress, model: selection.modelID)
+            return LocalServerBackend(provider: selection.provider, address: selection.serverAddress, model: selection.modelID,
+                                      keepAlive: selection.serverKeepAlive)
         }
     }
 
