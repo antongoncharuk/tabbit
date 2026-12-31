@@ -87,7 +87,7 @@ final class ClipboardKeptTests: XCTestCase {
     }
 
     func testTheUsersCopyStillCountsAsContextAfterTwoPastes() async {
-        let context = ClipboardContext(pasteboard: pasteboard)
+        let context = ClipboardContext(pasteboard: pasteboard, readTimeout: .seconds(5))
         write("what the user copied")
         XCTAssertTrue(paste(suggestion))
         XCTAssertTrue(paste(suggestion))
