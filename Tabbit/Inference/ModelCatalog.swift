@@ -73,7 +73,7 @@ enum ModelCatalog {
             name: name,
             vendor: vendor,
             provider: .llama,
-            detail: "\(formattedSize(bytes)) · " + (isBase ? "best suggestions, runs on this Mac" : "runs on this Mac with llama.cpp"),
+            detail: "\(formattedSize(bytes)) · " + (isBase ? "better suggestions, runs on this Mac" : "runs on this Mac with llama.cpp"),
             sizeBytes: bytes,
             fileName: file,
             downloadURL: URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file)"),

@@ -149,12 +149,10 @@ struct PermissionGuideView: View {
         // Nothing in here takes a click, so all of it but the close button moves the card.
         .allowsHitTesting(false)
         .background {
-            if snapshot {
-                RoundedRectangle(cornerRadius: PermissionDragHelperLayout.cornerRadius, style: .continuous)
-                    .fill(Theme.card)
-            } else {
-                WindowMoveArea()
-            }
+            // Mostly solid: the small grey text has to stay readable over a dark window.
+            RoundedRectangle(cornerRadius: PermissionDragHelperLayout.cornerRadius, style: .continuous)
+                .fill(Theme.card.opacity(snapshot ? 1 : 0.85))
+            if !snapshot { WindowMoveArea() }
         }
         .overlay {
             RoundedRectangle(cornerRadius: PermissionDragHelperLayout.cornerRadius, style: .continuous)
