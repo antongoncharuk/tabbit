@@ -201,11 +201,11 @@ final class LanguageTypoTests: XCTestCase {
 
     func testSwissSpellingNeverOffersEszett() {
         XCTAssertEqual(fix("die strase ", swiss: true)?.fix, TypoFix(original: "strase ", corrected: "Strasse "),
-                       "the guess with ß is skipped for the next one")
+                       "written with ss")
         XCTAssertEqual(fix("die strase ", swiss: false)?.fix, TypoFix(original: "strase ", corrected: "Straße "))
-        XCTAssertNil(fix("die grose ", swiss: true), "the only guess has a ß")
+        XCTAssertEqual(fix("die grose ", swiss: true)?.fix.corrected, "grosse ", "macOS only offers große")
         XCTAssertEqual(fix("die grose ", swiss: false)?.fix.corrected, "große ")
-        XCTAssertNil(fix("ein fusss ", swiss: true))
+        XCTAssertEqual(fix("ein fusss ", swiss: true)?.fix.corrected, "Fuss ")
     }
 
     func testSwissSpellingStillFixesRealTypos() {

@@ -161,23 +161,33 @@ final class LanguageDetectorCacheTests: XCTestCase {
         XCTAssertEqual(calls, [LanguageSamples.german])
     }
 
+    func testTooFewLettersAreLookedAtAgainOnceThereAreEnough() {
+        XCTAssertNil(detector.language(for: field("W")))
+        answer = .german
+        XCTAssertNil(detector.language(for: field("Wir treffen uns a")))
+        XCTAssertEqual(calls.count, 1, "still too few")
+        XCTAssertEqual(detector.language(for: field("Wir treffen uns am Mitwoch ")), .german)
+        XCTAssertEqual(calls.count, 2)
+    }
+
     func testUndecidedLooksAgainOnlyAfterTwentyMoreCharacters() {
-        XCTAssertNil(detector.language(for: field("Hallo")))
+        let start = String(repeating: "x", count: LanguageDetection.minimumLetters)
+        XCTAssertNil(detector.language(for: field(start)))
         XCTAssertEqual(calls.count, 1)
-        XCTAssertNil(detector.language(for: field("Hallo" + String(repeating: "x", count: 19))))
+        XCTAssertNil(detector.language(for: field(start + String(repeating: "x", count: 19))))
         XCTAssertEqual(calls.count, 1, "19 more characters are not enough")
         answer = .german
-        XCTAssertEqual(detector.language(for: field("Hallo" + String(repeating: "x", count: 20))), .german)
+        XCTAssertEqual(detector.language(for: field(start + String(repeating: "x", count: 20))), .german)
         XCTAssertEqual(calls.count, 2)
     }
 
     func testTheNextTryCountsFromTheLastOne() {
-        XCTAssertNil(detector.language(for: field(String(repeating: "a", count: 10))))
-        XCTAssertNil(detector.language(for: field(String(repeating: "a", count: 30))))
+        XCTAssertNil(detector.language(for: field(String(repeating: "a", count: 20))))
+        XCTAssertNil(detector.language(for: field(String(repeating: "a", count: 40))))
         XCTAssertEqual(calls.count, 2)
-        XCTAssertNil(detector.language(for: field(String(repeating: "a", count: 45))))
+        XCTAssertNil(detector.language(for: field(String(repeating: "a", count: 55))))
         XCTAssertEqual(calls.count, 2)
-        XCTAssertNil(detector.language(for: field(String(repeating: "a", count: 50))))
+        XCTAssertNil(detector.language(for: field(String(repeating: "a", count: 60))))
         XCTAssertEqual(calls.count, 3)
     }
 

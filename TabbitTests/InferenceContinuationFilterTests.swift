@@ -205,6 +205,13 @@ final class InferenceContinuationFilterTests: XCTestCase {
         XCTAssertEqual(scored([("use", 0.49), (" it", 1)], request("You can "), thresholds: thresholds), "")
     }
 
+    func testABaseModelMayGoOnAfterAMark() {
+        for prefix in ["It works again, ", "Thanks for the update. "] {
+            XCTAssertEqual(scored([("but", 0.4), (" not", 0.9), (" yet", 0.9)], request(prefix), thresholds: .base), "but not yet")
+            XCTAssertEqual(scored([("but", 0.3), (" not", 0.9), (" yet", 0.9)], request(prefix), thresholds: .base), "", "a guess")
+        }
+    }
+
     func testALongerSuggestionLengthAllowsATieForALaterWord() {
         // "the entire" + "sentence" or "thought": as likely as each other.
         func shown(_ length: Int) -> String {

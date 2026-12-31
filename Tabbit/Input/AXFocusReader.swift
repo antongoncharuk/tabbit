@@ -59,6 +59,8 @@ final class AXFocusReader: FocusReading {
     private var webAppPID: pid_t = 0
     /// The last element whose label was read, and that label (`fieldLabel(of:)`).
     private var labelCache: (element: AXUIElement, label: String?)?
+    /// Asks the app in front for its web accessibility once it has started (`prepareFrontmostWebApp`).
+    private var webAppPreparation: Task<Void, Never>?
 
     init(
         apps: RunningAppRegistry? = nil,
@@ -301,16 +303,36 @@ final class AXFocusReader: FocusReading {
     /// An Electron app has its text boxes two seconds after it is asked, so it is asked when it comes to the front and
     /// not with the first key. One that is still starting would lose the request, and is not asked twice without proof
     /// (`WebAccessibilityRequests`), so it gets a moment first.
-    func prepareFrontmostElectronApp() {
-        guard let app = NSWorkspace.shared.frontmostApplication, apps.family(for: app.processIdentifier) == .electron else { return }
+    ///
+    /// A Chromium browser that is still starting loses the request too, but says so. It is asked again until it answers,
+    /// so its two seconds do not only start with the first key.
+    func prepareFrontmostWebApp() {
+        webAppPreparation?.cancel()
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
         let pid = app.processIdentifier
-        let wait = app.launchDate.map { Self.electronStartTime + $0.timeIntervalSinceNow } ?? 0
-        guard wait > 0 else { return apps.enableWebAccessibilityIfNeeded(pid: pid) }
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(wait))
-            guard let self, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
-            self.apps.enableWebAccessibilityIfNeeded(pid: pid)
+        switch apps.family(for: pid) {
+        case .native:
+            return
+        case .electron:
+            let wait = app.launchDate.map { Self.electronStartTime + $0.timeIntervalSinceNow } ?? 0
+            guard wait > 0 else { return apps.enableWebAccessibilityIfNeeded(pid: pid) }
+            webAppPreparation = Task { [weak self] in _ = await self?.askForWebAccessibility(pid: pid, after: wait) }
+        case .chromiumBrowser:
+            apps.enableWebAccessibilityIfNeeded(pid: pid)
+            webAppPreparation = Task { [weak self] in
+                while let wait = self?.apps.lostRequestWait(pid: pid) {
+                    guard await self?.askForWebAccessibility(pid: pid, after: max(wait, 0.05)) == true else { return }
+                }
+            }
         }
+    }
+
+    /// False when the app is no longer in front by then.
+    private func askForWebAccessibility(pid: pid_t, after wait: TimeInterval) async -> Bool {
+        try? await Task.sleep(for: .seconds(wait))
+        guard !Task.isCancelled, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
+        apps.enableWebAccessibilityIfNeeded(pid: pid)
+        return true
     }
 
     func frontmostBrowserHost() -> String? {
