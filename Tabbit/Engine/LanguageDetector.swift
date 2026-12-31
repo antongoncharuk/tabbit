@@ -109,7 +109,8 @@ final class LanguageDetector {
         let language = own ?? (lineBreaks > 0 ? detect(text) : nil)
         let missing = LanguageDetection.missingLetters(paragraph)
         current = FieldLanguage(pid: field.pid, element: field.element, elementHash: CFHash(field.element),
-                                length: length, recheckGrowth: missing > 0 ? missing : Self.recheckGrowth, language: language, paragraph: own == nil ? nil : lineBreaks)
+                                length: length, recheckGrowth: missing > 0 ? missing : Self.recheckGrowth,
+                                language: language, paragraph: own == nil ? nil : lineBreaks)
         return language
     }
 
