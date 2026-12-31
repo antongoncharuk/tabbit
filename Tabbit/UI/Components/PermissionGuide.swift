@@ -24,8 +24,12 @@ enum PermissionGuideRules {
     static let checkInterval: TimeInterval = 0.25
     /// Narrower than this is the Touch ID or password prompt (260 pt; the other sheets are 540 pt).
     static let confirmMaxWidth: CGFloat = 400
-    /// Lower than this is the sheet with the choice (338 pt), taller the one with the five lines (752 pt or more).
+    /// The sheet with the choice is 338 pt tall, in some languages perhaps a little more, and centred on the window.
+    /// The one with the five lines is 752 pt or more, but only 395 to 440 pt over a small window. It hangs from the
+    /// toolbar then, off centre. So: lower than the first is the choice, taller than the second the five lines.
+    static let chooseHeight: CGFloat = 360
     static let chooseMaxHeight: CGFloat = 500
+    static let centredWithin: CGFloat = 6
 
     /// System Settings' own window: the widest one. Not the largest, which can be the sheet with the five lines.
     static func mainWindow(of windows: [CGRect]) -> CGRect? {
@@ -38,7 +42,9 @@ enum PermissionGuideRules {
         let sheets = windows.filter { $0 != main && $0.width >= 200 && $0.height >= 200 }
         if sheets.contains(where: { $0.width < confirmMaxWidth }) { return .confirm }
         guard let sheet = sheets.first else { return .add }
-        return sheet.height < chooseMaxHeight ? .choose : .review
+        if sheet.height < chooseHeight { return .choose }
+        if sheet.height >= chooseMaxHeight { return .review }
+        return abs(sheet.midY - main.midY) <= centredWithin ? .choose : .review
     }
 }
 

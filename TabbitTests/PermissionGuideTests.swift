@@ -26,6 +26,19 @@ final class PermissionGuideRulesTests: XCTestCase {
         XCTAssertEqual(PermissionGuideRules.step(windows: [tall, main]), .review)
     }
 
+    /// Over the smallest System Settings window the five lines get a sheet lower than 500 pt.
+    func testASmallSettingsWindowStillGetsToTheFiveLines() {
+        let small = CGRect(x: 1040, y: 597, width: 740, height: 470)
+        let choose = CGRect(x: 1140, y: 663, width: 540, height: 338)
+        let wordierChoose = CGRect(x: 1140, y: 645, width: 540, height: 374)
+        let loading = CGRect(x: 1140, y: 649, width: 540, height: 395)
+        let review = CGRect(x: 1140, y: 649, width: 540, height: 440)
+        XCTAssertEqual(PermissionGuideRules.step(windows: [choose, small]), .choose)
+        XCTAssertEqual(PermissionGuideRules.step(windows: [wordierChoose, small]), .choose)
+        XCTAssertEqual(PermissionGuideRules.step(windows: [loading, small]), .review)
+        XCTAssertEqual(PermissionGuideRules.step(windows: [review, small]), .review)
+    }
+
     func testStandsBesideSystemSettingsWithoutCoveringIt() {
         let screen = CGRect(x: 0, y: 70, width: 1512, height: 879)
         let size = CGSize(width: PermissionGuideLayout.width, height: 400)
