@@ -82,6 +82,7 @@ enum SettingsSearchIndex {
         .init(title: "Toggle suggestions in the current app", page: .keyboard, keywords: ["shortcut", "hotkey", "app"]),
         .init(title: "Rewrite selected text", page: .keyboard, keywords: ["rewrite", "tone", "shortcut", "option", "translate", "translation", "language"]),
         .init(title: "Blocked apps", page: .blocklist, keywords: ["block", "exclude", "terminal", "app", "ignore"]),
+        .init(title: "Only in these apps", page: .blocklist, keywords: ["allow", "allowlist", "whitelist", "choose", "chosen", "only", "app"]),
         .init(title: "Blocked websites", page: .blocklist, keywords: ["block", "site", "domain", "host", "url"]),
         .init(title: "Text shortcuts", page: .shortcuts, keywords: ["shortcut", "snippet", "expand", "expansion", "abbreviation", "trigger", "address", "template", "text replacement"]),
         .init(title: "Add a shortcut", page: .shortcuts, keywords: ["new", "snippet", "trigger", ";"]),

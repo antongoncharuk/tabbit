@@ -110,7 +110,7 @@ Tabbit is a free, open-source AI autocomplete for Mac. Press <kbd>Tab</kbd> to t
 - **Writes in five languages.** English, German, French, Italian and Spanish: Tabbit notices which one you are writing in each text field and suggests in the same language. Swiss spelling (ss instead of ß) is on by default on Swiss Macs.
 - **Your month with Tabbit.** See how many words Tabbit wrote for you this month and about how much time that saved, then share it as a picture.
 - **Optional context.** Let Tabbit read the window title, the web page you are on, or the text on screen, so suggestions fit what you are working on. Text you copied in the last five minutes can help too, if you turn that on. Screen text and copied text are read in memory and never saved.
-- **Blocklist.** Turn Tabbit off for specific apps or websites. Terminals are off by default.
+- **Blocklist.** Turn Tabbit off for specific apps or websites, or let it suggest only in the apps you choose. Terminals are off by default.
 - **Menu bar controls.** Pause for a while, turn off for this app, this website or everywhere, report an app where it doesn't work, check for updates. It also shows how many words Tabbit wrote for you today.
 - **Shortcuts actions.** Pause, resume, rewrite, translate and more from the Shortcuts app, Spotlight or Siri.
 - **A bunny with moods.** The little mascot reacts as you type, and claps its ears when you press <kbd>Tab</kbd>.

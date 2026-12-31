@@ -53,6 +53,8 @@ final class Preferences {
         aboutMeEnabled = defaults.object(forKey: Keys.aboutMeEnabled) as? Bool ?? true
         storedAboutMe = AboutMe.normalized(Self.decode([String: String].self, defaults.data(forKey: Keys.aboutMe)) ?? [:])
         blockedApps = Self.decode([BlockedApp].self, defaults.data(forKey: Keys.blockedApps)) ?? Self.defaultBlockedApps
+        onlyChosenApps = defaults.bool(forKey: Keys.onlyChosenApps)
+        chosenApps = Self.decode([BlockedApp].self, defaults.data(forKey: Keys.chosenApps)) ?? []
         blockedSites = Self.decode([String].self, defaults.data(forKey: Keys.blockedSites)) ?? []
         writingStyleDefault = defaults.string(forKey: Keys.writingStyleDefault).flatMap(WritingStyle.init(rawValue:)) ?? .automatic
         writingStyleApps = Self.decodeWritingStyleApps(defaults.data(forKey: Keys.writingStyleApps))
@@ -314,6 +316,10 @@ final class Preferences {
     // MARK: Blocklist & vocabulary
 
     var blockedApps: [BlockedApp] { didSet { store(blockedApps, Keys.blockedApps) } }
+    /// Suggest only in `chosenApps`, instead of everywhere but `blockedApps`. Each list keeps its apps while the other
+    /// one counts. Off by default.
+    var onlyChosenApps: Bool { didSet { defaults.set(onlyChosenApps, forKey: Keys.onlyChosenApps) } }
+    var chosenApps: [BlockedApp] { didSet { store(chosenApps, Keys.chosenApps) } }
     /// Lower-cased hosts, e.g. "mail.google.com". A host also blocks its subdomains.
     var blockedSites: [String] { didSet { store(blockedSites, Keys.blockedSites) } }
     var learnedWords: [String] { didSet { store(learnedWords, Keys.learnedWords) } }
@@ -353,7 +359,19 @@ final class Preferences {
     var isActive: Bool { suggestionsEnabled && !isPaused }
 
     func isBlocked(bundleID: String) -> Bool {
-        blockedApps.contains { $0.bundleID == bundleID }
+        onlyChosenApps ? bundleID != Brand.bundleID && !chosenApps.contains { $0.bundleID == bundleID }
+            : blockedApps.contains { $0.bundleID == bundleID }
+    }
+
+    /// Turns suggestions off or on in one app, on whichever list counts.
+    func setBlocked(_ blocked: Bool, app: BlockedApp) {
+        if onlyChosenApps {
+            chosenApps = blocked ? BlocklistEditing.removing(bundleID: app.bundleID, from: chosenApps)
+                : BlocklistEditing.adding(app, to: chosenApps)
+        } else {
+            blockedApps = blocked ? BlocklistEditing.adding(app, to: blockedApps)
+                : BlocklistEditing.removing(bundleID: app.bundleID, from: blockedApps)
+        }
     }
 
     func isBlocked(host: String?) -> Bool {
@@ -449,6 +467,8 @@ final class Preferences {
         static let acceptWithArrowKeys = "acceptWithArrowKeys"
         static let showWordChoices = "showWordChoices"
         static let blockedApps = "blockedApps"
+        static let onlyChosenApps = "onlyChosenApps"
+        static let chosenApps = "chosenApps"
         static let blockedSites = "blockedSites"
         static let learnedWords = "learnedWords"
         static let learnedPhrases = "learnedPhrases"

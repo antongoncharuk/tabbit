@@ -165,6 +165,8 @@ struct SettingsFile {
                 for detail in AboutMeDetail.allCases { preferences.setAboutMe(details[detail.rawValue] ?? "", for: detail) }
             }),
             Field("blockedApps", \.blockedApps, joined: joinedLists) { $0.reduce(into: []) { $0 = BlocklistEditing.adding($1, to: $0) } },
+            Field("onlyChosenApps", \.onlyChosenApps),
+            Field("chosenApps", \.chosenApps, joined: joinedLists) { $0.reduce(into: []) { $0 = BlocklistEditing.adding($1, to: $0) } },
             Field("blockedSites", \.blockedSites, joined: { $1.reduce($0) { BlocklistEditing.adding(host: $1, to: $0) } }) {
                 $0.compactMap(BlocklistEditing.normalizedHost).reduce(into: []) { $0 = BlocklistEditing.adding(host: $1, to: $0) }
             },

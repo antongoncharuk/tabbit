@@ -58,9 +58,7 @@ struct MenuBarMenu: View {
             }
             let appBlocked = preferences.isBlocked(bundleID: app.bundleID)
             Button(appBlocked ? "Enable in \(app.name)" : "Disable in \(app.name)") {
-                preferences.blockedApps = appBlocked
-                    ? BlocklistEditing.removing(bundleID: app.bundleID, from: preferences.blockedApps)
-                    : BlocklistEditing.adding(BlockedApp(bundleID: app.bundleID, name: app.name), to: preferences.blockedApps)
+                preferences.setBlocked(!appBlocked, app: BlockedApp(bundleID: app.bundleID, name: app.name))
             }
             // The menu never activates Tabbit, so the check runs while the app is still in front.
             Button("Not working here?…") { DiagnosticReportWindowController.shared.show(for: app) }
