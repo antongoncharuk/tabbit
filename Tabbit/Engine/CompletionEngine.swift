@@ -1372,8 +1372,10 @@ final class CompletionEngine {
         choices = list
     }
 
-    /// The chance that one of the listed words is right, for a list without a suggestion.
-    private static let bareChoicesChance: Float = 0.4
+    /// The chance that one of the listed words is right, for a list without a suggestion. With the plain Gemma 4 E2B the
+    /// typed word was on 62 % of the lists at 0.5, and a list came up in 60 % of the places without a suggestion
+    /// (0.4: 60 % and 81 %).
+    private static let bareChoicesChance: Float = 0.5
 
     /// The model was not sure enough of one word to suggest it. When a few words cover most of what may come ("Wir treffen
     /// uns am"), a pause lists them. Not at a sentence start or mid-line, where they are guesses.

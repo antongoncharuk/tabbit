@@ -256,7 +256,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
     private func runSynonyms(_ request: SynonymRequest, job: Job, yield: (String) -> Void) throws {
         guard let session else { throw LlamaError.notLoaded }
         let tokens = TokenWindow.fit(
-            try session.tokenize(Synonyms.examples + Synonyms.question(request), addSpecial: true, parseSpecial: false),
+            try session.tokenize(Synonyms.prompt(request), addSpecial: true, parseSpecial: false),
             limit: session.contextLength - Synonyms.maxTokens - 1, keepingFirst: 1
         )
         try session.evaluate(tokens, for: .rewrite, reserving: Synonyms.maxTokens, isCancelled: { job.isCancelled })

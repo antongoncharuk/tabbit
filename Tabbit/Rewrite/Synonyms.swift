@@ -13,16 +13,46 @@ enum Synonyms {
     private static let maxLength = 40
     private static let maxSentenceLength = 300
 
-    /// For a model that only continues text: it goes on with the list for the last sentence. One example per language
-    /// Tabbit knows, so the answer stays in the language of the sentence.
-    static let examples = [
-        ("The food was good and the staff were friendly.", "good", "great, tasty, excellent, delicious, lovely"),
-        ("Das ist ein wichtiger Punkt für unser Team.", "wichtiger", "zentraler, wesentlicher, entscheidender, bedeutender, relevanter"),
-        ("She quickly finished the report.", "quickly", "rapidly, swiftly, promptly, speedily, hastily"),
-        ("Merci pour ton aide, c'était très utile.", "utile", "précieux, pratique, bénéfique, profitable, efficace"),
-        ("Dobbiamo iniziare il progetto domani.", "iniziare", "cominciare, avviare, lanciare, intraprendere, aprire"),
-        ("Fue un viaje bonito con mis amigos.", "bonito", "hermoso, lindo, precioso, agradable, encantador"),
-    ].map { question(SynonymRequest(word: $0.1, sentence: $0.0)) + " \($0.2)\n\n" }.joined()
+    /// For a model that only continues text: it goes on with the list for the last sentence. Examples in the sentence's own
+    /// language keep the answer in that language and in the same form of the word.
+    static func prompt(_ request: SynonymRequest) -> String {
+        let language = LanguageDetection.detect(selection: request.sentence) ?? .english
+        return examples[language, default: []].map { question(SynonymRequest(word: $0.word, sentence: $0.sentence)) + " \($0.synonyms)\n\n" }
+            .joined() + question(request)
+    }
+
+    private static let examples: [WritingLanguage: [(sentence: String, word: String, synonyms: String)]] = [
+        .english: [
+            ("The food was good and the staff were friendly.", "good", "great, tasty, excellent, delicious, lovely"),
+            ("She quickly finished the report.", "quickly", "rapidly, swiftly, promptly, speedily, hastily"),
+            ("We need to look into the problem.", "look into", "investigate, examine, explore, check, analyse"),
+            ("He bought a new car.", "bought", "purchased, got, acquired, ordered, picked up"),
+        ],
+        .german: [
+            ("Das ist ein wichtiger Punkt für unser Team.", "wichtiger", "zentraler, wesentlicher, entscheidender, bedeutender, relevanter"),
+            ("Wir haben ein Problem mit dem Server.", "Problem", "Anliegen, Hindernis, Fehler, Ärgernis, Defekt"),
+            ("Er kauft morgen ein neues Auto.", "kauft", "holt, besorgt, bestellt, ersteht, erwirbt"),
+            ("Sie hat eine gute Antwort gegeben.", "gute", "passende, kluge, treffende, tolle, überzeugende"),
+        ],
+        .french: [
+            ("Merci pour ton aide, c'était très utile.", "utile", "précieux, pratique, bénéfique, profitable, efficace"),
+            ("Elle a trouvé une belle maison.", "belle", "jolie, magnifique, superbe, charmante, splendide"),
+            ("Nous devons finir le travail ce soir.", "finir", "terminer, achever, conclure, boucler, compléter"),
+            ("Il y a une erreur dans le texte.", "erreur", "faute, coquille, inexactitude, incohérence, anomalie"),
+        ],
+        .italian: [
+            ("Dobbiamo iniziare il progetto domani.", "iniziare", "cominciare, avviare, lanciare, intraprendere, aprire"),
+            ("Ha comprato una macchina nuova.", "nuova", "recente, moderna, fiammante, diversa, attuale"),
+            ("È un problema importante per noi.", "importante", "rilevante, significativo, serio, fondamentale, essenziale"),
+            ("Il lavoro è finito.", "lavoro", "compito, incarico, progetto, impegno, mestiere"),
+        ],
+        .spanish: [
+            ("Fue un viaje bonito con mis amigos.", "bonito", "hermoso, lindo, precioso, agradable, encantador"),
+            ("Ella tiene una casa grande.", "grande", "enorme, amplia, espaciosa, inmensa, gigantesca"),
+            ("Vamos a empezar la reunión ahora.", "empezar", "comenzar, iniciar, abrir, arrancar, emprender"),
+            ("Hay un error en el texto.", "error", "fallo, defecto, equívoco, descuido, desliz"),
+        ],
+    ]
 
     static let system = """
     You are a thesaurus. For a word in a sentence, reply with up to 5 words that can take its place in that sentence: \

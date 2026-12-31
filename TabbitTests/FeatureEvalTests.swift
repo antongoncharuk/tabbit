@@ -189,7 +189,7 @@ final class FeatureEvalTests: XCTestCase {
                     guard list.count > 1 else { continue }
                     listed[index] += 1
                     if list.contains(where: { SwissSpelling.applied(to: $0.trimmingCharacters(in: .whitespaces)).lowercased() == typed }) { right[index] += 1 }
-                    if chance == 0.4 { print("[list] \(request.prefix)→ \(list.joined(separator: " |")) (typed: \(typed))") }
+                    if chance == 0.5 { print("[list] \(request.prefix)→ \(list.joined(separator: " |")) (typed: \(typed))") }
                 }
             }
         }
@@ -209,6 +209,9 @@ final class FeatureEvalTests: XCTestCase {
             ("She gave a very ", "clear", " explanation."), ("Can you ", "help", " me with the form?"),
             ("The results were ", "surprising", "."), ("He ", "walked", " home in the rain."),
             ("Please ", "get back to", " me by Friday."), ("Das war ein ", "schöner", " Abend."),
+            ("Wir haben ein ", "grosses", " Haus gefunden."), ("Kannst du mir das bitte ", "erklären", "?"), ("Das ", "Treffen", " war lang."),
+            ("Ich freue mich auf eine ", "baldige", " Antwort."), ("Il a une ", "grande", " maison."), ("La ", "réunion", " commence à dix heures."),
+            ("Ho una ", "domanda", " per te."), ("Es una ", "buena", " idea."), ("Me ", "gusta", " mucho este libro."),
             ("Wir müssen das ", "schnell", " lösen."), ("Ich habe die ", "Aufgabe", " verstanden."),
             ("Sie ", "arbeitet", " an einem neuen Projekt."), ("C'est une ", "bonne", " idée."),
             ("Je suis ", "content", " de te voir."), ("È stata una ", "bella", " giornata."),
@@ -227,6 +230,7 @@ final class FeatureEvalTests: XCTestCase {
     func testInstructions() async throws {
         let backend = try await makeBackend()
         defer { backend.unload() }
+        let normal = backend.thresholds
         for (note, prefix) in [
             ("I work as a nurse in a children's hospital.", "Tomorrow I have to start early because the "),
             ("I work as a nurse in a children's hospital.", "I spent the whole day with my "),
@@ -242,6 +246,12 @@ final class FeatureEvalTests: XCTestCase {
             let plain = try await text(backend.complete(request(prefix)))
             let noted = try await text(backend.complete(request(prefix, instructions: note)))
             print("[instructions] \(note) | \(prefix.replacingOccurrences(of: "\n", with: "⏎"))| without: \(plain) | with: \(noted)")
+            // What the model would say without any limits, to see whether the note reaches it at all.
+            backend.thresholds = .permissive
+            let anyPlain = try await text(backend.complete(request(prefix)))
+            let anyNoted = try await text(backend.complete(request(prefix, instructions: note)))
+            backend.thresholds = normal
+            print("[instructions] unlimited | without: \(anyPlain) | with: \(anyNoted)")
         }
     }
 }

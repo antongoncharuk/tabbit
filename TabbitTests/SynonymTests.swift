@@ -22,6 +22,13 @@ final class SynonymsTests: XCTestCase {
         XCTAssertNil(request("one\ntwo"))
     }
 
+    func testTheExamplesAreInTheLanguageOfTheSentence() {
+        let german = Synonyms.prompt(SynonymRequest(word: "Aufgabe", sentence: "Ich habe die Aufgabe leider noch nicht verstanden."))
+        XCTAssertTrue(german.contains("wichtiger") && !german.contains("quickly"))
+        XCTAssertTrue(german.hasSuffix("Word: Aufgabe\nSynonyms that fit the sentence:"))
+        XCTAssertTrue(Synonyms.prompt(SynonymRequest(word: "big", sentence: "This is a big problem for the team.")).contains("quickly"))
+    }
+
     func testTheAnswerIsCleaned() {
         XCTAssertEqual(Synonyms.parse(" great, Good, nice., great, a much longer phrase here, fine\n\nSentence: x", for: "good", swissSpelling: false),
                        ["great", "nice", "fine"])
