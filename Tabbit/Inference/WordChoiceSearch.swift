@@ -30,7 +30,7 @@ struct WordChoiceSearch {
     /// Nothing is listed when a number is this likely to come next: its digit would take a row instead of being typed.
     var maxNumberChance = Self.numberChance
 
-    static let numberChance: Float = 1
+    static let numberChance: Float = 0.15
 
     private struct Path {
         var tokens: [Int32] = []
