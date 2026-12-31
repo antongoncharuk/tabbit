@@ -29,6 +29,13 @@ enum OnboardingModelChoice {
         let local = catalog.filter { $0.provider == .llama }
         return local.first(where: \.recommended) ?? local.first
     }
+
+    /// What the tour offers to download on this Mac, the recommended one first.
+    static func offered(in catalog: [ModelEntry], advice: ModelAdvice) -> [ModelEntry] {
+        let first = catalog.first { $0.id == advice.recommendedID } ?? recommended(in: catalog)
+        let bigger = catalog.first { $0.id == advice.biggerID }
+        return [first, bigger].compactMap { $0 }
+    }
 }
 
 /// What the "Make it yours" step offers to learn from your own writing.
@@ -180,6 +187,8 @@ final class OnboardingModel {
     /// bare test models: they show `draftPredictionsOff` and never touch the Mac's setting.
     @ObservationIgnored private(set) var systemPredictions: SystemPredictions?
     var draftPredictionsOff = false
+    /// This Mac's memory, for the Brain step. Review renders set their own.
+    var modelAdvice = ModelAdvice.current
     @ObservationIgnored private var hasGreetedReturn = false
 
     @ObservationIgnored private var reactionGeneration = 0

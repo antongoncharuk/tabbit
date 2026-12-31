@@ -584,18 +584,23 @@ private struct LearningTile: View {
 struct BrainContent: View {
     /// Review renders only: draw the recommended model as if it were in this state.
     var stateOverride: ModelInstallState?
+    var advice = ModelAdvice.current
 
     private let store = ModelStore.shared
     @Bindable private var preferences = Preferences.shared
     @State private var appleStatus = AppleIntelligenceStatus.current
-    @State private var estimate = DownloadEstimate()
+    @State private var estimates: [String: DownloadEstimate] = [:]
+
+    private var offered: [ModelEntry] { OnboardingModelChoice.offered(in: store.catalog, advice: advice) }
+    /// Three choices are drawn a little lower, so the notes under them keep their place.
+    private var rowHeight: CGFloat { offered.count > 1 && appleStatus.isAvailable ? 64 : 76 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
         StageColumn(top: 178) {
-            VStack(alignment: .leading, spacing: 12) {
-                if let model = OnboardingModelChoice.recommended(in: store.catalog) {
-                    recommendedOption(model)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(offered) { model in
+                    localOption(model, recommended: model.id == offered.first?.id)
                         .onboardingEntrance(1)
                 }
                 if appleStatus.isAvailable {
@@ -615,6 +620,16 @@ struct BrainContent: View {
                     }
                     .onboardingEntrance(2)
                 }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "memorychip")
+                        .font(.system(size: 11))
+                    Text(advice.note(appleIsAvailable: appleStatus.isAvailable))
+                        .font(.system(size: 12))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+                .onboardingEntrance(3)
             }
         }
         // Set apart just above the footer: the way out for people who brought their own model.
@@ -633,7 +648,10 @@ struct BrainContent: View {
             .onboardingEntrance(3)
         }
         }
-        .onAppear { store.refresh() }
+        .onAppear {
+            store.refresh()
+            for model in offered { estimates[model.id] = DownloadEstimate() }
+        }
     }
 
     private var readyLabel: some View {
@@ -642,29 +660,32 @@ struct BrainContent: View {
             .foregroundStyle(Theme.positive)
     }
 
-    private func recommendedOption(_ model: ModelEntry) -> some View {
-        let state = stateOverride ?? store.state(for: model.id)
-        let selected = stateOverride == .installed
-            || (stateOverride == nil && preferences.provider == .llama && store.selectedID == model.id)
+    private func localOption(_ model: ModelEntry, recommended: Bool) -> some View {
+        let override: ModelInstallState? = recommended ? stateOverride : stateOverride.map { _ in .notInstalled }
+        let state = override ?? store.state(for: model.id)
+        let selected = override == .installed
+            || (override == nil && preferences.provider == .llama && store.selectedID == model.id)
         return option(selected: selected || isDownloading(state)) {
             VendorBadge(vendor: model.vendor, size: 34, monochrome: true)
         } title: {
             HStack(spacing: 8) {
                 Text(model.name)
-                Text("Recommended")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(OnboardingPalette.orangeText)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(OnboardingPalette.orange.opacity(0.12), in: Capsule())
+                if recommended {
+                    Text("Recommended")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(OnboardingPalette.orangeText)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(OnboardingPalette.orange.opacity(0.12), in: Capsule())
+                }
             }
         } detail: {
             if case .downloading(let progress) = state {
                 Text(DownloadEstimate.text(progress: progress, totalBytes: model.sizeBytes,
-                                           secondsLeft: estimate.update(progress)))
+                                           secondsLeft: estimates[model.id]?.update(progress)))
                     .monospacedDigit()
             } else {
-                Text(model.detail)
+                Text(recommended ? model.detail : "\(ModelCatalog.formattedSize(model.sizeBytes)) · a bit better, a bit slower")
             }
         } trailing: {
             switch state {
@@ -673,7 +694,7 @@ struct BrainContent: View {
                     store.download(model.id)
                     store.select(model.id)
                 }
-                .buttonStyle(OnboardingPrimaryButtonStyle())
+                .modifier(DownloadButtonLook(prominent: recommended))
             case .downloading(let progress):
                 HStack(spacing: 12) {
                     OnboardingProgressBar(value: progress)
@@ -716,7 +737,7 @@ struct BrainContent: View {
             trailing()
         }
         .padding(.horizontal, 18)
-        .frame(minHeight: 76)
+        .frame(minHeight: rowHeight)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(OnboardingPalette.sheet)
@@ -726,6 +747,19 @@ struct BrainContent: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(selected ? OnboardingPalette.orange.opacity(0.7) : OnboardingPalette.sheetStroke,
                               lineWidth: selected ? 1.5 : 1)
+        }
+    }
+}
+
+/// One orange button on the page: the recommended model's.
+private struct DownloadButtonLook: ViewModifier {
+    var prominent: Bool
+
+    func body(content: Content) -> some View {
+        if prominent {
+            content.buttonStyle(OnboardingPrimaryButtonStyle())
+        } else {
+            content.buttonStyle(.soft)
         }
     }
 }

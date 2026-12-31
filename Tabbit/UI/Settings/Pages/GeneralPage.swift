@@ -6,6 +6,7 @@ struct GeneralPage: View {
 
     var body: some View {
         SettingsPageScroll {
+            ModelUpgradeCard()
             SettingsCard {
                 SuggestionsActiveRow(isOn: $preferences.suggestionsEnabled)
                 CardDivider()

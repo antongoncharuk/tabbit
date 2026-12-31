@@ -68,6 +68,9 @@ struct MenuBarMenu: View {
 
         Divider()
 
+        if ModelUpgrade.offer(preferences: preferences, store: .shared) != nil {
+            Button("Get better suggestions…") { SettingsWindowController.shared.show(page: .models) }
+        }
         Button("Check for Updates…") { updater.checkForUpdates() }
             .disabled(!updater.canCheckForUpdates)
         Button("Open Settings…") { SettingsWindowController.shared.show() }
