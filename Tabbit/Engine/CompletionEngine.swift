@@ -184,8 +184,10 @@ final class CompletionEngine {
     private var expectedTail: String?
     /// The last key was Return or Enter passing through: a request may wait for its line break (`isBehind`).
     private var expectsLineBreak = false
-    /// Lower-cased words whose typo fix the user dismissed this session.
+    /// Lower-cased words whose typo fix the user does not want this session: Esc, or passed over `typoPassesToDecline` times.
     private var declinedTypos: Set<String> = []
+    private var typoPasses: [String: Int] = [:]
+    private static let typoPassesToDecline = 2
     /// Accepts the undo key can take back; cleared by anything else the user does.
     private var undoHistory: UndoHistory<ActiveSuggestion>
     /// Bumped whenever the undo history is forgotten; an undo still in flight stops before touching the field.
@@ -343,6 +345,10 @@ final class CompletionEngine {
                 // Esc on a form field's About me offer or on the sign-off name: that field is left alone for the rest
                 // of the session.
                 if let kind = active.aboutMe?.declinedKind { declineAboutMe(kind, in: active.field) }
+                if let word = active.typoWord {
+                    declinedTypos.insert(word.lowercased())
+                    vocabulary.unsuppress(word)
+                }
                 // Esc on a completion: it does not come back here.
                 if !active.replacesTypedText {
                     turnDown(String(active.progress.remaining), after: active.prefixTail + active.progress.consumed,
@@ -1060,6 +1066,7 @@ final class CompletionEngine {
         stopwatch?.noteShown()
         note(.shown)
         stats.recordTypoOffered(app: field.appName)
+        vocabulary.noteLikelyTypo(match.word)
     }
 
     private func streamCompletion(for field: FieldSnapshot, generation: Int) async {
@@ -1550,7 +1557,8 @@ final class CompletionEngine {
 
     // MARK: Session
 
-    /// Hides the suggestion. A typo fix that goes away without being accepted is not offered again this session.
+    /// Hides the suggestion. A typo fix that went away twice without being accepted is not offered again this session: a
+    /// fast typist is past the first one before seeing it.
     private func endSession(declined: Bool = true) {
         refreshTask?.cancel()
         refreshTask = nil
@@ -1558,8 +1566,9 @@ final class CompletionEngine {
         choiceRequest = nil
         guard active != nil else { return }
         recordShownIfNeeded()
-        if declined, let word = active?.typoWord {
-            declinedTypos.insert(word.lowercased())
+        if declined, let word = active?.typoWord?.lowercased() {
+            typoPasses[word, default: 0] += 1
+            if typoPasses[word, default: 0] >= Self.typoPassesToDecline { declinedTypos.insert(word) }
         }
         active = nil
         presenter.hide()

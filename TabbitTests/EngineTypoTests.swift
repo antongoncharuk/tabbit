@@ -26,6 +26,11 @@ final class FakeSpellChecker: SpellChecking {
         guessesByWord[word.lowercased()] ?? []
     }
 
+    /// What macOS would correct on its own, by the word as typed.
+    var autocorrections: [String: String] = [:]
+
+    func autocorrection(for word: String, language: String) -> String? { autocorrections[word] }
+
     func language(of text: String) -> String? { "en" }
 
     var preferredLanguages: [String] = ["en"]
@@ -111,6 +116,28 @@ final class EngineTypoDetectorTests: XCTestCase {
         XCTAssertEqual(TypoDetector.matchingCase(of: "wll", applied: "will"), "will")
     }
 
+    /// German writes nouns with a capital, so there "Mitwoch" is a typo and not a name.
+    func testFixesGermanNouns() {
+        let checker = FakeSpellChecker(guesses: ["mitwoch": ["Mittwoch"], "termni": ["Termin"], "platter": ["Platte"]])
+        checker.preferredLanguages = ["de", "en"]
+        checker.autocorrections = ["Mitwoch": "Mittwoch", "Bergr": "Berge", "Launhc": "Lauch", "Haus": "Maus"]
+        let detector = TypoDetector(spellChecker: checker)
+        func fix(_ prefix: String, language: WritingLanguage? = .german, isSure: Bool = true) -> String? {
+            detector.fix(prefix: prefix, suffix: "", vocabulary: [], declined: [], language: language, isLanguageSure: isSure)?.fix.corrected
+        }
+        XCTAssertEqual(fix("Wir treffen uns am Mitwoch "), "Mittwoch ")
+        XCTAssertEqual(fix("Wir treffen uns am Mitwoch, "), "Mittwoch, ")
+        XCTAssertNil(fix("Wir treffen uns am Mitwoch ", language: .english), "a capital mid-sentence is a name elsewhere")
+        XCTAssertNil(fix("Wir treffen uns am Mitwoch ", isSure: false), "too short to tell the language")
+        XCTAssertNil(fix("Das ist der Termni "), "a guess macOS is not sure of")
+        XCTAssertNil(fix("Das ist Frau Bergr "), "a name after a title")
+        XCTAssertNil(fix("Bergr kommt. Ich sehe Bergr "), "already in the text")
+        XCTAssertNil(fix("Das ist mein Haus "), "too short")
+        XCTAssertNil(fix("Das ist der Launhc "), "two letters away")
+        checker.knownAsWritten = ["Mitwoch"]
+        XCTAssertNil(fix("Wir treffen uns am Mitwoch "), "right in one of the user's languages")
+    }
+
     func testLeavesKnownLearnedDeclinedAndNameLikeWordsAlone() {
         XCTAssertNil(fix("I saw the "))
         XCTAssertNil(fix("I saw teh ", vocabulary: ["Teh"]))
@@ -168,6 +195,22 @@ final class EngineVocabularyStoreTests: XCTestCase {
         store.observe(typedWord: "teh")
         store.observe(typedWord: "teh")
         XCTAssertEqual(store.words, [])
+    }
+
+    func testAWordWithATypoFixTakesLongerToLearn() {
+        store.observe(typedWord: "teh")
+        store.noteLikelyTypo("teh")
+        store.observe(typedWord: "teh")
+        store.observe(typedWord: "teh")
+        XCTAssertEqual(store.words, [])
+        store.observe(typedWord: "teh")
+        XCTAssertEqual(store.words, ["teh"], "typed four times, it is meant that way")
+
+        store.noteLikelyTypo("gsi")
+        store.observe(typedWord: "gsi")
+        store.unsuppress("gsi")
+        store.observe(typedWord: "gsi")
+        XCTAssertEqual(store.words, ["teh", "gsi"], "the user said no to the fix")
     }
 
     func testRemoveAndClear() {

@@ -8,6 +8,8 @@ protocol SpellChecking: AnyObject {
     func isKnownWord(_ word: String, language: String?) -> Bool
     /// Corrections for a misspelled word, best first.
     func guesses(for word: String, language: String?) -> [String]
+    /// The one correction macOS is sure enough of to make on its own, if any.
+    func autocorrection(for word: String, language: String) -> String?
     /// The spell checker language the text is written in, when it can be told.
     func language(of text: String) -> String?
     /// The user's spelling languages, most preferred first ("en_GB", "de_CH", …).
@@ -16,6 +18,10 @@ protocol SpellChecking: AnyObject {
     func hasLearnedWord(_ word: String) -> Bool
     /// Adds the word to the user's own macOS dictionary, for every app.
     func learnWord(_ word: String)
+}
+
+extension SpellChecking {
+    func autocorrection(for word: String, language: String) -> String? { nil }
 }
 
 /// "Tabbit" is a word: macOS learns it once per install, and Tabbit's own word checks never take it for a typo.
@@ -62,16 +68,17 @@ final class SystemSpellChecker: SpellChecking {
 
     func guesses(for word: String, language: String?) -> [String] {
         let range = NSRange(location: 0, length: (word as NSString).length)
-        var result: [String] = []
-        if let language,
-           let correction = checker.correction(forWordRange: range, in: word, language: language, inSpellDocumentWithTag: documentTag) {
-            result.append(correction)
-        }
+        var result = language.flatMap { autocorrection(for: word, language: $0) }.map { [$0] } ?? []
         let guesses = checker.guesses(forWordRange: range, in: word, language: language, inSpellDocumentWithTag: documentTag) ?? []
         for guess in guesses where !result.contains(guess) {
             result.append(guess)
         }
         return result
+    }
+
+    func autocorrection(for word: String, language: String) -> String? {
+        checker.correction(forWordRange: NSRange(location: 0, length: (word as NSString).length), in: word, language: language,
+                           inSpellDocumentWithTag: documentTag)
     }
 
     var preferredLanguages: [String] { checker.userPreferredLanguages }

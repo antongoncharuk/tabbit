@@ -180,6 +180,19 @@ final class InputCaretRecoveryTests: XCTestCase {
         XCTAssertFalse(requests.shouldAsk(7, family: .chromiumBrowser, isMissing: false, now: 3000), "a caret shows it was taken")
     }
 
+    /// Asked again on its own, a starting browser is ready sooner than when the first key asks.
+    func testALostRequestSaysWhenItIsDueAgain() {
+        var requests = WebAccessibilityRequests()
+        XCTAssertNil(requests.lostRequestWait(7, family: .chromiumBrowser, now: 100), "not asked yet")
+        requests.didAsk(7, isLost: true, now: 100)
+        XCTAssertEqual(requests.lostRequestWait(7, family: .chromiumBrowser, now: 100.25), 0.25)
+        XCTAssertNil(requests.lostRequestWait(7, family: .electron, now: 100.25), "never without proof")
+        requests.didAsk(7, isLost: true, now: 100.5)
+        XCTAssertEqual(requests.lostRequestWait(7, family: .chromiumBrowser, now: 100.5), 1)
+        requests.didAsk(7, isLost: false, now: 101.5)
+        XCTAssertNil(requests.lostRequestWait(7, family: .chromiumBrowser, now: 101.5), "taken")
+    }
+
     /// Every Tabbit update restarts it while VS Code stays open. A second request there reads as a screen reader.
     func testAnAppAskedBeforeARestartIsRemembered() throws {
         let suite = "AskedElectronAppsTests.\(UUID().uuidString)"

@@ -33,10 +33,14 @@ struct WebAccessibilityRequests {
     /// - Parameter isMissing: The app shows that its text geometry is switched off.
     func shouldAsk(_ pid: pid_t, family: AppFamily, isMissing: Bool, now: TimeInterval) -> Bool {
         guard let request = requests[pid] else { return true }
-        if request.isLost, family == .chromiumBrowser {
-            return now >= request.askedAt + min(Self.lostGap * pow(2, Double(request.count - 1)), request.gap)
-        }
+        if let wait = lostRequestWait(pid, family: family, now: now) { return wait <= 0 }
         return isMissing && now >= request.askedAt + request.gap
+    }
+
+    /// Seconds until a lost request is due again, 0 or less when it is; nil when nothing was lost.
+    func lostRequestWait(_ pid: pid_t, family: AppFamily, now: TimeInterval) -> TimeInterval? {
+        guard let request = requests[pid], request.isLost, family == .chromiumBrowser else { return nil }
+        return request.askedAt + min(Self.lostGap * pow(2, Double(request.count - 1)), request.gap) - now
     }
 
     mutating func didAsk(_ pid: pid_t, isLost: Bool, now: TimeInterval) {

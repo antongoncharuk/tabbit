@@ -108,7 +108,7 @@ final class AppServices {
         // Runs at every app switch.
         menuBarContext.hostProvider = { [unowned self] in
             if let app = focusReader.frontmostApp(), preferences.isActive, !preferences.isBlocked(bundleID: app.bundleID) {
-                focusReader.prepareFrontmostElectronApp()
+                focusReader.prepareFrontmostWebApp()
             }
             return focusReader.frontmostBrowserHost()
         }

@@ -62,6 +62,23 @@ enum TypoTrigger {
         return true
     }
 
+    static let minimumNounLength = 5
+    /// What comes after these is most likely a name.
+    private static let nameCues: Set<String> = [
+        "frau", "herr", "herrn", "familie", "firma", "liebe", "lieber", "hallo", "hoi", "hi", "hey", "salut",
+    ]
+
+    /// German writes every noun with a capital, so there a capital mid-sentence does not mean a name. Still left alone:
+    /// short words, words after a greeting or a title, and words that are in the text already.
+    static func mayBeGermanNoun(_ candidate: TypoCandidate, prefix: String) -> Bool {
+        let word = candidate.word
+        guard !candidate.isSentenceStart, word.count >= minimumNounLength, word.first?.isUppercase == true,
+              !word.dropFirst().contains(where: \.isUppercase) else { return false }
+        let before = prefix.dropLast(word.count + candidate.separator.count)
+            .split { !TypedWordTracker.isWordCharacter($0) }
+        return !nameCues.contains(before.last?.lowercased() ?? "") && !before.contains { $0 == word }
+    }
+
     private static func isSentenceStart(_ textBefore: Substring) -> Bool {
         for character in textBefore.reversed() {
             if character.isNewline { return true }
@@ -100,8 +117,9 @@ final class TypoDetector {
     ///     and no fix brings a ß in.
     func fix(prefix: String, suffix: String, vocabulary: [String], declined: Set<String>,
              language detected: WritingLanguage? = nil, isLanguageSure: Bool = true, swissSpelling: Bool = false) -> TypoMatch? {
-        guard let candidate = TypoTrigger.candidate(prefix: prefix, suffix: suffix),
-              TypoTrigger.shouldCheck(candidate) else { return nil }
+        guard let candidate = TypoTrigger.candidate(prefix: prefix, suffix: suffix) else { return nil }
+        let isNoun = detected == .german && isLanguageSure && TypoTrigger.mayBeGermanNoun(candidate, prefix: prefix)
+        guard isNoun || TypoTrigger.shouldCheck(candidate) else { return nil }
         let word = candidate.word
         guard !BrandWord.isBrandName(word), !declined.contains(word.lowercased()),
               !vocabulary.contains(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) else { return nil }
@@ -109,14 +127,18 @@ final class TypoDetector {
         let language = Self.spellingLanguage(for: detected, preferred: spellChecker.preferredLanguages)
             ?? spellChecker.language(of: String(prefix.suffix(languageSampleLength)))
         guard !spellChecker.isKnownWord(word, language: language) else { return nil }
-        if !isLanguageSure, isRightInAnotherLanguage(word) { return nil }
+        // An English noun in a German text ("Launch") is no typo either.
+        if isNoun || !isLanguageSure, isRightInAnotherLanguage(word) { return nil }
         // "Strasse" is right in Switzerland when the dictionary knows "Straße".
         if swissSpelling, SwissSpelling.eszettVariants(of: word).contains(where: {
             spellChecker.isKnownWord($0, language: language)
         }) { return nil }
 
-        let limit = word.count <= 4 ? 1 : 2
-        guard let guess = spellChecker.guesses(for: word, language: language).first(where: { guess in
+        // A noun may still be a name, so only a fix macOS itself is sure of will do.
+        let guesses = isNoun ? [language.flatMap { spellChecker.autocorrection(for: word, language: $0) }].compactMap { $0 }
+            : spellChecker.guesses(for: word, language: language)
+        let limit = isNoun || word.count <= 4 ? 1 : 2
+        guard let guess = guesses.first(where: { guess in
             guess.lowercased() != word.lowercased()
                 && EditDistance.optimalAlignment(guess.lowercased(), word.lowercased()) <= limit
                 && !(swissSpelling && Self.bringsInEszett(guess, for: word))

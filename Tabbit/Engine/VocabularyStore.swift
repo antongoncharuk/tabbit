@@ -19,6 +19,9 @@ final class VocabularyStore {
     private var sightings: [String: Int] = [:]
     /// Lower-cased words the user had corrected this session: typos, not names.
     private var suppressed: Set<String> = []
+    /// Lower-cased words a typo fix was offered for this session. They take twice as many sightings to learn: learned
+    /// after the second one, a typo would never be fixed again.
+    private var likelyTypos: Set<String> = []
     private let logger = Logger(subsystem: Brand.bundleID, category: "Vocabulary")
 
     init(preferences: Preferences, spellChecker: SpellChecking? = nil, requiredSightings: Int = defaultRequiredSightings) {
@@ -43,7 +46,7 @@ final class VocabularyStore {
               !spellChecker.isKnownWord(word, language: nil) else { return }
 
         let count = sightings[word, default: 0] + 1
-        guard count >= requiredSightings else {
+        guard count >= requiredSightings * (likelyTypos.contains(word.lowercased()) ? 2 : 1) else {
             if sightings.count >= Self.maximumTrackedSightings { sightings.removeAll() }
             sightings[word] = count
             return
@@ -58,9 +61,15 @@ final class VocabularyStore {
         sightings[word] = nil
     }
 
-    /// The user undid the typo fix for this word: it may be meant as typed, so it can be learned again.
+    /// Tabbit offered a typo fix for this word.
+    func noteLikelyTypo(_ word: String) {
+        likelyTypos.insert(word.lowercased())
+    }
+
+    /// The user undid or dismissed the typo fix for this word: it may be meant as typed, so it can be learned again.
     func unsuppress(_ word: String) {
         suppressed.remove(word.lowercased())
+        likelyTypos.remove(word.lowercased())
     }
 
     func remove(_ word: String) {

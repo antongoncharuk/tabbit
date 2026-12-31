@@ -677,6 +677,18 @@ final class EngineCompletionTests: XCTestCase {
         XCTAssertEqual(h.stats.typosOffered, 1)
     }
 
+    func testATypoFixPassedOverOnceIsOfferedOnceMore() async {
+        let h = EngineHarness(replies: [[], []], guesses: ["teh": ["the"]])
+        h.type("I saw teh ")
+        await h.waitUntil("typo shown") { h.presenter.isVisible }
+        h.type("and teh ")
+        await h.waitUntil("shown again") { h.stats.typosOffered == 2 }
+        h.type("or teh ")
+        await h.waitUntil("completion requested") { h.backend.requests.count == 1 }
+        XCTAssertEqual(h.stats.typosOffered, 2)
+        XCTAssertEqual(h.vocabulary.words, [], "a typo is not learned like a name")
+    }
+
     func testTyposAreNotFixedWhenTurnedOff() async {
         let h = EngineHarness(replies: [[]], guesses: ["teh": ["the"]])
         h.preferences.fixTypos = false
