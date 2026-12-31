@@ -101,6 +101,9 @@ Tabbit is a free, open-source AI autocomplete for Mac. Press <kbd>Tab</kbd> to t
 - **Text shortcuts.** Type a shortcut like `;addr` and <kbd>Tab</kbd> turns it into your own text: your address, a sign-off. `{date}` and `{time}` fill in today's date and the time. Works with no model, never in password fields. Set them up in Settings → Shortcuts.
 - **About me.** Add your email, phone, address and work details in Settings → About me. When a form asks for one, or you write “my email is”, it shows in grey, and nothing is typed until you accept. Works with no model, never in password or search fields.
 - **A writing style per app.** Casual in Messages and WhatsApp, Professional in Mail and Outlook, Short in Slack and Teams. Change any app in Settings → Style.
+- **Your instructions.** Write a short note about you and how you write, for all apps or just one, in Settings → Style. The model on your Mac reads it before every suggestion, as a hint.
+- **Synonyms.** Select a word and up to five others that fit show under it. <kbd>⌃&nbsp;1</kbd> to <kbd>⌃&nbsp;5</kbd> swaps it, <kbd>Esc</kbd> right after brings it back. Works best in English.
+- **Emoji.** Tabbit offers a fitting emoji after a sentence like “Happy birthday!”, never in apps with the Professional style. The emoji come from a fixed list, so no model is needed. Turn it off in Settings → General.
 - **Writes in five languages.** English, German, French, Italian and Spanish: Tabbit notices which one you are writing in each text field and suggests in the same language. Swiss spelling (ss instead of ß) is on by default on Swiss Macs.
 - **Your month with Tabbit.** See how many words Tabbit wrote for you this month and about how much time that saved, then share it as a picture.
 - **Optional context.** Let Tabbit read the window title, the web page you are on, or the text on screen, so suggestions fit what you are working on. Text you copied in the last five minutes can help too, if you turn that on. Screen text and copied text are read in memory and never saved.
@@ -119,11 +122,11 @@ Tabbit is a free, open-source AI autocomplete for Mac. Press <kbd>Tab</kbd> to t
 | <kbd>`</kbd> (backtick) | Accept the whole suggestion. It is the key left of <kbd>1</kbd> on US keyboards. On ISO keyboards, such as Swiss German, it is the <kbd><</kbd> key next to left <kbd>Shift</kbd>. |
 | <kbd>→</kbd> | Accept the rest of the sentence, when the suggestion is at the end of a line |
 | <kbd>⌥&nbsp;→</kbd> | Accept the next word, when the suggestion is at the end of a line. Handy where <kbd>Tab</kbd> moves to the next field |
-| <kbd>⌃&nbsp;1</kbd> to <kbd>⌃&nbsp;5</kbd> | Take that word from the numbered list that shows when you pause at a suggestion. Models downloaded by Tabbit only |
+| <kbd>⌃&nbsp;1</kbd> to <kbd>⌃&nbsp;5</kbd> | Take that word from the numbered list. It shows the likeliest next words when you pause (models downloaded by Tabbit only), and synonyms when you select a word |
 | <kbd>⌥&nbsp;`</kbd> | Rewrite the selected text in another tone or with your own preset, or translate it |
-| <kbd>Esc</kbd> | Undo, right after you accept a suggestion |
+| <kbd>Esc</kbd> | Undo, right after you accept a suggestion or swap a word for a synonym |
 
-Every shortcut can be changed in **Settings → Keyboard**, and the arrow keys can be switched off there. You can also add shortcuts there to turn suggestions on and off, everywhere or just in the current app.
+Every shortcut can be changed in **Settings → Keyboard**, and the arrow keys, the numbered list and the synonyms can be switched off there. You can also add shortcuts there to turn suggestions on and off, everywhere or just in the current app.
 
 ## Models
 
@@ -163,8 +166,8 @@ You can change the port. The address has to be this Mac: `localhost`, `127.0.0.1
 Tabbit is built so your writing stays yours.
 
 - **Your text never leaves your Mac.** Suggestions are made by a model running locally. If you pick Ollama or LM Studio, Tabbit sends your text only to that app on this Mac (`localhost`, `127.0.0.1` or `[::1]`), refuses any other address and refuses Ollama's cloud models.
-- **Only what it learns is kept.** Statistics are counts and app names. The text it keeps is what you give it: your name, the words and phrases Tabbit has learned or you added, your text shortcuts, your rewrite presets, the details you enter in Settings → About me and your settings, stored on this Mac. The About me details are never sent to the model. Once you accept one, it is part of your text like anything you type. Phrase learning is your choice, and you can see and delete everything in Settings → General, Settings → Shortcuts and Settings → Rewrite. Your list of shortcuts is never sent to the model or learned from. Once a shortcut is expanded, the text is part of your field like anything else you write. A rewrite preset's prompt goes to the model on your Mac when you pick it; presets are never learned from, and the text you select is never saved.
-- **Settings are just settings.** The writing style you pick for an app stores the app and the style, nothing else. The language you write in is worked out on your Mac and never saved.
+- **Only what it learns is kept.** Statistics are counts and app names. The text it keeps is what you give it: your name, the words and phrases Tabbit has learned or you added, your text shortcuts, your rewrite presets, your writing instructions, the details you enter in Settings → About me and your settings, stored on this Mac. The About me details are never sent to the model. Once you accept one, it is part of your text like anything you type. Phrase learning is your choice, and you can see and delete everything in Settings → General, Settings → Shortcuts and Settings → Rewrite. Your list of shortcuts is never sent to the model or learned from. Once a shortcut is expanded, the text is part of your field like anything else you write. A rewrite preset's prompt goes to the model on your Mac when you pick it; presets are never learned from, and the text you select is never saved.
+- **Settings are just settings.** The writing style you pick for an app stores the app and the style, nothing else. The instructions you write in Settings → Style are stored there until you delete them. They go to the model on your Mac with each suggestion, and are never learned from or put in a report. The language you write in is worked out on your Mac and never saved.
 - **Sensitive fields are skipped.** Password fields and one-time-code fields are never read.
 - **Copied text is off by default.** Turn on Settings → General → Use recent clipboard text, and the start of what you copied in the last five minutes goes to the model as a hint. It is read in memory and never saved.
 - **No account, no analytics, no tracking.**
@@ -317,7 +320,7 @@ Yes. Works with Ollama and LM Studio. Tabbit only talks to them on this Mac. Cho
 <details>
 <summary><b>Does it keep anything I type?</b></summary>
 <br>
-Only what you give it: your name, the words and phrases it has learned or you added, the text shortcuts you set up, the rewrite presets you made and the details you enter in Settings → About me (never sent to the model), stored on this Mac. Phrase learning stays off if you set Tabbit up before it existed. New installs see it switched on in the welcome tour and can turn it off there or later. You can see, remove or clear them in Settings → General (shortcuts in Settings → Shortcuts, presets in Settings → Rewrite). Statistics are counts and app names, never text, and the month card and its picture use counts only too.
+Only what you give it: your name, the words and phrases it has learned or you added, the text shortcuts you set up, the rewrite presets you made, the writing instructions in Settings → Style and the details you enter in Settings → About me (never sent to the model), stored on this Mac. Phrase learning stays off if you set Tabbit up before it existed. New installs see it switched on in the welcome tour and can turn it off there or later. You can see, remove or clear them in Settings → General (shortcuts in Settings → Shortcuts, presets in Settings → Rewrite, instructions in Settings → Style). Statistics are counts and app names, never text, and the month card and its picture use counts only too.
 </details>
 
 <details>
