@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import os
 
 /// Per-process facts Tabbit needs on every keystroke, cached by pid:
 /// bundle ID, name, `AppFamily`, and when its web accessibility was asked for.
@@ -12,6 +13,7 @@ final class RunningAppRegistry {
     }
 
     static let shared = RunningAppRegistry()
+    private static let logger = Logger(subsystem: "app.tabbit.Tabbit", category: "Input")
 
     private var apps: [pid_t: AppInfo] = [:]
     private var webRequests = WebAccessibilityRequests()
@@ -74,6 +76,7 @@ final class RunningAppRegistry {
         if family == .electron { askedElectronApps.didAsk(pid, answer: answers[0]) }
         webAnswers[pid] = answers
         webRequests.didAsk(pid, isLost: answers.last == .cannotComplete, now: now)
+        Self.logger.debug("Web accessibility of \(pid): \(self.webAccessibilitySummary(pid: pid), privacy: .public)")
     }
 
     /// For a web app without a focused element, which is also what one looks like right after its accessibility was
