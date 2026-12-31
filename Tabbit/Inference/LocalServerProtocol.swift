@@ -132,7 +132,7 @@ extension ProviderKind {
         switch self {
         case .ollama: return "Ollama"
         case .lmStudio: return "LM Studio"
-        case .llama, .mlx, .apple: return title
+        case .llama, .apple: return title
         }
     }
 }

@@ -357,6 +357,19 @@ sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
 that suggestions (also from prompts of more than 600 tokens) are the same as if nothing had been rewritten, down to the
 scores, in several orders.
 
+## Downloads and memory
+
+- `ModelDownloader` writes what arrives to a hidden `.part` file in the models folder and asks for the rest from there
+  (`Range`), so a download goes on after a lost connection, a restart or a crash. The file is named after the address, as
+  the rest of another version must not be added to it. `ModelStore.continueDownloads()` goes on at launch with the ones
+  that were running; one the user stopped, or that failed, waits for the button.
+- The model is freed after 30 idle minutes. While macOS says memory is short it is 5 minutes, and 1 when it is critical
+  (`InferenceService.memoryPressure`), for downloaded models only: the others live in another process.
+- On the way up from a text box to its web page (`WebAreaWalk`) no answer is not "no page": the field is not read then,
+  as it may be on a site Tabbit is turned off for. The next read goes on from where the time ran out.
+- `CrashReport` takes the date, version, kind and place of Tabbit's last crash from macOS's own report, only for the
+  "Not working here?" check. Its messages are left out. `atos` with the release's dSYM turns `Tabbit+4242` into a line.
+
 ## Rules
 
 - Coordinates in `FieldSnapshot` are Quartz global (top-left origin). Convert with `CGRect.appKitRect(fromQuartz:)`.
