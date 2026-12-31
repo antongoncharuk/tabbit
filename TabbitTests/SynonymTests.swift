@@ -37,7 +37,7 @@ final class SynonymsTests: XCTestCase {
     func testTheAnswerIsCleaned() {
         XCTAssertEqual(parse(" great, Good, nice., great, a much longer phrase here, fine\n\nSentence: x", for: "good", swissSpelling: false),
                        ["great", "nice", "fine"])
-        XCTAssertEqual(parse("a, bb, cc, dd, ee, ff, gg", for: "x", swissSpelling: false).count, 5)
+        XCTAssertEqual(parse("a, bb, cc, dd, ee, ff, gg", for: "x", swissSpelling: false).count, Synonyms.maxListed)
         XCTAssertEqual(parse("riesig, groß", for: "Mächtig", swissSpelling: true), ["Riesig", "Gross"])
         XCTAssertEqual(parse("me gusta, me encanta, agrada", for: "gusta", in: "Me gusta este libro."), ["agrada"])
         XCTAssertEqual(parse("", for: "good", swissSpelling: false), [])
