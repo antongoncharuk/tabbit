@@ -47,7 +47,8 @@ final class CompletionEngine {
         /// Context that is still partial (a slow source missed the time box) is asked for again this much later.
         var contextRetry: Duration = .milliseconds(400)
         /// The numbered next words show once the user stops typing this long after the suggestion is complete.
-        var choicePause: Duration = .milliseconds(450)
+        /// Long enough that someone who types on never meets the list with a number they meant as text.
+        var choicePause: Duration = .milliseconds(1000)
         /// The same where the model was not sure enough for a suggestion: nothing was on screen, so the list has to
         /// wait until the user really stopped.
         var bareChoicePause: Duration = .milliseconds(1000)
