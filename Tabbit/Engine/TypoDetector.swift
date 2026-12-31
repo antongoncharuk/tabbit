@@ -149,7 +149,7 @@ final class TypoDetector {
     }
 
     /// Carries a leading capital over from what the user typed ("Teh" → "The").
-    static func matchingCase(of original: String, applied correction: String) -> String {
+    nonisolated static func matchingCase(of original: String, applied correction: String) -> String {
         guard original.first?.isUppercase == true, let first = correction.first else { return correction }
         return first.uppercased() + correction.dropFirst()
     }
