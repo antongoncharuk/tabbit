@@ -41,6 +41,19 @@ struct AboutPage: View {
                 }
             }
 
+            SettingsSection(title: "Your setup") {
+                SettingsCard {
+                    SettingsRow(title: SetupFileCopy.title, subtitle: SetupFileCopy.subtitle) {
+                        HStack(spacing: 8) {
+                            Button("Save…") { SetupFilePanels.save() }
+                                .buttonStyle(.soft)
+                            Button("Open…") { SetupFilePanels.open() }
+                                .buttonStyle(.soft)
+                        }
+                    }
+                }
+            }
+
             SettingsSection(title: "About the Author") {
                 SettingsCard {
                     LinkRow(title: Brand.authorName,

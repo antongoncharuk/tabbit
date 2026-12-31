@@ -292,6 +292,19 @@ runtime does not load llama.cpp): the Release build that ships is made without t
 answers at once; `TABBIT_QUALITY_EVAL_APP_DELAYS=1` makes it as slow as real ones, and
 `TABBIT_QUALITY_EVAL_EARLY_LOOKS=0` leaves out the head start, to compare.
 
+## Moving to another Mac
+
+Settings › About › Move to another Mac saves what the user taught Tabbit as one JSON file (`SetupFile`): name and About me
+details, learned words and phrases, text shortcuts, rewrite presets, styles, instructions and the blocklist. Switches, keys,
+models and statistics stay out. Opening a file only adds: a value this Mac already has wins, a full list takes nothing more,
+and everything passes the checks Settings uses. Entries this version does not know are left out one by one; raise
+`SetupFile.currentFormat` only when an older Tabbit would read a new file wrongly.
+
+## VoiceOver
+
+While VoiceOver is on, `SuggestionAnnouncer` reads a suggestion once it has stood still for half a second, so it does not
+talk over typing. A suggestion that changes or goes before that is never read. With VoiceOver off nothing is posted.
+
 ## Copied text
 
 `Preferences.useClipboardContext` (Settings › General › Use recent clipboard text) is off by default. While it is on,
