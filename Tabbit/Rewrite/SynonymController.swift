@@ -81,7 +81,7 @@ final class SynonymController {
             if !(error is CancellationError) { logger.error("Synonyms failed: \(error.localizedDescription)") }
             return
         }
-        let words = Synonyms.parse(answer, for: request.word, swissSpelling: preferences.swissSpelling)
+        let words = Synonyms.parse(answer, for: request, swissSpelling: preferences.swissSpelling)
         guard !Task.isCancelled, !words.isEmpty, isStillSelected(field) else { return }
         self.words = words
         self.field = field

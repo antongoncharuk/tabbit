@@ -221,7 +221,7 @@ final class FeatureEvalTests: XCTestCase {
             let start = Date()
             let answer = try await text(backend.synonyms(request))
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            print("[synonyms] \(word) → \(Synonyms.parse(answer, for: word, swissSpelling: true).joined(separator: ", ")) (\(ms) ms)")
+            print("[synonyms] \(word) → \(Synonyms.parse(answer, for: request, swissSpelling: true).joined(separator: ", ")) (\(ms) ms)")
         }
     }
 

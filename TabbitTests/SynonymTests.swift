@@ -6,6 +6,10 @@ final class SynonymsTests: XCTestCase {
         Synonyms.request(selection: selection, before: before, after: after)
     }
 
+    private func parse(_ answer: String, for word: String, in sentence: String = "", swissSpelling: Bool = false) -> [String] {
+        Synonyms.parse(answer, for: SynonymRequest(word: word, sentence: sentence), swissSpelling: swissSpelling)
+    }
+
     func testAWordComesWithItsSentence() {
         XCTAssertEqual(request("good", before: "Hi Tom. It was a "), SynonymRequest(word: "good", sentence: "It was a good day."))
         XCTAssertEqual(request("good ", after: "day\nBye")?.word, "good")
@@ -31,12 +35,12 @@ final class SynonymsTests: XCTestCase {
     }
 
     func testTheAnswerIsCleaned() {
-        XCTAssertEqual(Synonyms.parse(" great, Good, nice., great, a much longer phrase here, fine\n\nSentence: x", for: "good", swissSpelling: false),
+        XCTAssertEqual(parse(" great, Good, nice., great, a much longer phrase here, fine\n\nSentence: x", for: "good", swissSpelling: false),
                        ["great", "nice", "fine"])
-        XCTAssertEqual(Synonyms.parse("a, bb, cc, dd, ee, ff, gg", for: "x", swissSpelling: false).count, 5)
-        XCTAssertEqual(Synonyms.parse("riesig, groß", for: "Mächtig", swissSpelling: true), ["Riesig", "Gross"])
-        XCTAssertEqual(Synonyms.parse("me gusta, agrada", for: "gusta", swissSpelling: false), ["agrada"])
-        XCTAssertEqual(Synonyms.parse("", for: "good", swissSpelling: false), [])
+        XCTAssertEqual(parse("a, bb, cc, dd, ee, ff, gg", for: "x", swissSpelling: false).count, 5)
+        XCTAssertEqual(parse("riesig, groß", for: "Mächtig", swissSpelling: true), ["Riesig", "Gross"])
+        XCTAssertEqual(parse("me gusta, me encanta, agrada", for: "gusta", in: "Me gusta este libro."), ["agrada"])
+        XCTAssertEqual(parse("", for: "good", swissSpelling: false), [])
     }
 }
 

@@ -115,8 +115,8 @@ struct SuggestionPolicy {
         var midLineCap = 4
         /// How much likelier the text after the caret has to become with the suggestion in front of it (`MidLineFit`, the
         /// average log chance per token). nil = not checked. Measured on 164 sentences with words taken out and 164 whole ones
-        /// (`FeatureEvalTests.testMidLine`, plain Gemma 4 E2B): 47 suggestions in the gaps instead of 23, and none instead of
-        /// 6 where nothing was missing. The first word was the one taken out in 19 of the 47 (13 of the 23 before).
+        /// (`FeatureEvalTests.testMidLine`, plain Gemma 4 E2B): 41 suggestions in the gaps instead of 23, and none instead of
+        /// 6 where nothing was missing. The first word was the one taken out in 17 of the 41 (13 of the 23 before).
         var midLineFit: Float? = 0.5
         /// Backends without scores show at most this many words.
         var unscoredCap = 3

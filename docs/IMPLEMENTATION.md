@@ -71,6 +71,12 @@ or at a sentence start. Tab keeps its normal meaning there. Esc closes the list 
 - Modifier: ⌃, because plain digits have to type and ⌥ with a digit types a character on many layouts (# and [ on
   Swiss German). "Switch to Desktop 1" and so on in System Settings use the same keys where the user turned them on.
 
+## Synonyms
+
+A word or short phrase that stays selected for a moment gets the same list under it (`SynonymController`,
+`Preferences.showSynonyms`). `Synonyms` builds a prompt of examples in the sentence's language that the suggestion model
+continues, so no second model is loaded. The field is read again before the word is swapped.
+
 ## Mascot
 
 The logo is a rig, not a redesign: `Design/logo/final/work/clap/gen_clap.py` (reusing the logo's own generator

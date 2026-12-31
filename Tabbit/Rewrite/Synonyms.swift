@@ -80,7 +80,10 @@ enum Synonyms {
     }
 
     /// The words of the answer's first line that can take the word's place, in order.
-    static func parse(_ answer: String, for word: String, swissSpelling: Bool) -> [String] {
+    static func parse(_ answer: String, for request: SynonymRequest, swissSpelling: Bool) -> [String] {
+        let word = request.word
+        let selected = Set(SuggestionGuard.words(word))
+        let neighbours = Set(SuggestionGuard.words(request.sentence)).subtracting(selected)
         let line = answer.split(whereSeparator: \.isNewline).first ?? ""
         var seen: Set<String> = [word.lowercased()]
         var words: [String] = []
@@ -88,8 +91,9 @@ enum Synonyms {
             var synonym = part.trimmingCharacters(in: CharacterSet.letters.inverted)
             if swissSpelling { synonym = SwissSpelling.applied(to: synonym) }
             guard synonym.count >= 2, synonym.count <= maxLength, synonym.split(separator: " ").count <= maxWords,
-                  // "me gusta" for "gusta": the word itself with something around it.
+                  // "me gusta" for "gusta", or "me encanta" where the sentence already has the "me".
                   synonym.range(of: word, options: .caseInsensitive) == nil,
+                  !synonym.contains(" ") || neighbours.isDisjoint(with: SuggestionGuard.words(synonym)),
                   seen.insert(synonym.lowercased()).inserted else { continue }
             words.append(TypoDetector.matchingCase(of: word, applied: synonym))
             if words.count == WordChoiceSearch.maxWords { break }
