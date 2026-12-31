@@ -89,7 +89,6 @@ enum SettingsSearchIndex {
         .init(title: "Check for updates on startup", page: .about, keywords: ["update", "updates", "version", "upgrade", "automatic", "launch", "start"]),
         .init(title: "Website", page: .about, keywords: ["site", "homepage"]),
         .init(title: "Welcome tour", page: .about, keywords: ["welcome", "tour", "onboarding", "tutorial", "setup", "intro"]),
-        .init(title: SetupFileCopy.title, page: .about, keywords: ["export", "import", "backup", "transfer", "move", "new mac", "setup", "restore"]),
         .init(title: "Credits", page: .about, keywords: ["licence", "license", "open source", "llama.cpp", "sparkle"]),
         .init(title: "Your month with \(Brand.name)", page: .statistics, keywords: ["share", "time saved", "month", "monthly", "image", "card", "recap", "words"]),
     ]
