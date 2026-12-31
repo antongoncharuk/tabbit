@@ -146,10 +146,14 @@ struct PermissionGuideView: View {
         .padding(16)
         .frame(width: PermissionGuideLayout.width, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
+        // Nothing in here takes a click, so all of it but the close button moves the card.
+        .allowsHitTesting(false)
         .background {
             if snapshot {
                 RoundedRectangle(cornerRadius: PermissionDragHelperLayout.cornerRadius, style: .continuous)
                     .fill(Theme.card)
+            } else {
+                WindowMoveArea()
             }
         }
         .overlay {
@@ -216,5 +220,16 @@ struct PermissionGuideView: View {
             }
         }
         .padding(.top, 3)
+    }
+}
+
+/// Moves its window when dragged. A SwiftUI card does not let `isMovableByWindowBackground` do that.
+private struct WindowMoveArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { MoveView() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class MoveView: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
     }
 }
