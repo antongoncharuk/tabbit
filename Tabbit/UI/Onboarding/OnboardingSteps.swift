@@ -227,7 +227,11 @@ struct PermissionsContent: View {
                         .onboardingEntrance(2)
                 }
                 if allGranted && needsRestart {
-                    RestartNote()
+                    RestartNote(text: "It takes a second, and your setup stays just as it is.")
+                        .transition(.opacity)
+                        .onboardingEntrance(3)
+                } else if grantedOverride == nil && permissions.isLimitedToChosenApps {
+                    RestartNote(text: PermissionGuideCopy.limitedDetail)
                         .transition(.opacity)
                         .onboardingEntrance(3)
                 } else {
@@ -237,6 +241,8 @@ struct PermissionsContent: View {
                             .foregroundStyle(.secondary)
                         Text(allGranted
                              ? "You can turn these off any time in System Settings › Privacy & Security."
+                             : permissions.hasOverrideList
+                             ? "macOS shows a big warning for the first one. I’ll show you each click, and what I really do with it."
                              : "Switch \(Brand.name) on in System Settings, then come back. This page notices by itself.")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
@@ -265,12 +271,14 @@ struct PermissionsContent: View {
 /// Under the tiles once both are on but Tabbit has to start again to use them: a line and the Restart button.
 /// The tour saved this step, so it opens right here again.
 private struct RestartNote: View {
+    var text: String
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "arrow.clockwise")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text("It takes a second, and your setup stays just as it is.")
+            Text(text)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
