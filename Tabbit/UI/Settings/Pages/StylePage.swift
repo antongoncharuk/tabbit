@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// How suggestions sound: a default style, and a style per app (built-in ones the user can change or reset).
+/// How suggestions sound: a default style, and a style per app and per website (built-in ones the user can change or reset).
 struct StylePage: View {
     @Bindable var preferences: Preferences
     /// Built-in apps found on this Mac. Looked up once when the page opens; tests pass their own.
@@ -26,9 +26,9 @@ struct StylePage: View {
                 }
             }
 
-            SettingsSection(title: "Default style", note: "Used in apps you haven't set below.") {
+            SettingsSection(title: "Default style", note: "Used in apps and on websites you haven't set below.") {
                 SettingsCard {
-                    StylePickerRow(title: "All other apps", style: $preferences.writingStyleDefault) {
+                    StylePickerRow(title: "Everywhere else", style: $preferences.writingStyleDefault) {
                         Image(systemName: "square.grid.2x2")
                             .font(.system(size: 17))
                             .foregroundStyle(.secondary)
@@ -42,7 +42,7 @@ struct StylePage: View {
             }
 
             SettingsSection(title: "Apps",
-                            note: "Each app can sound its own way. The pencil adds a note for just that app. In browsers, Gmail and Outlook on the web are Professional.") {
+                            note: "Each app can sound its own way. The pencil adds a note for just that app.") {
                 SettingsCard {
                     if rows.isEmpty {
                         EmptyStateRow(text: "No apps yet. Add one to give it its own style.")
@@ -63,11 +63,74 @@ struct StylePage: View {
                 }
                 .padding(.top, 4)
             }
+
+            SettingsSection(title: "Websites",
+                            note: "For sites in your browser, and their subdomains. Gmail and Outlook on the web are Professional; add them to change that.") {
+                SiteStylesCard(preferences: preferences)
+            }
         }
     }
 
     static func installedBuiltInApps() -> Set<String> {
         Set(WritingStyleDefaults.apps.keys.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil })
+    }
+}
+
+/// The websites with their style menus, and a field to add one.
+private struct SiteStylesCard: View {
+    @Bindable var preferences: Preferences
+    @State private var draft = ""
+    @State private var showsInvalid = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsCard {
+                if preferences.writingStyleSites.isEmpty {
+                    EmptyStateRow(text: "No websites yet. Add one to give it its own style.")
+                } else {
+                    ForEach(Array(preferences.writingStyleSites.enumerated()), id: \.element.id) { index, site in
+                        if index > 0 { CardDivider() }
+                        StylePickerRow(title: site.host, style: Binding(
+                            get: { site.style },
+                            set: { preferences.setWritingStyle($0, forSite: site.host) })) {
+                            Image(systemName: "globe")
+                                .font(.system(size: 17))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 30, height: 30)
+                        } accessory: {
+                            EmptyView()
+                        } action: {
+                            RemoveButton(label: "Remove \(site.host)") { preferences.removeWritingStyleSite(site.host) }
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                TextField("linkedin.com", text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(add)
+                    .onChange(of: draft) { showsInvalid = false }
+                    .accessibilityLabel("Website to add")
+                Button("Add", action: add)
+                    .buttonStyle(.soft)
+                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if showsInvalid {
+                Text("That does not look like a website address.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.destructive)
+            }
+        }
+    }
+
+    private func add() {
+        guard let host = BlocklistEditing.normalizedHost(from: draft) else {
+            showsInvalid = true
+            return
+        }
+        preferences.addWritingStyleSite(host)
+        draft = ""
     }
 }
 

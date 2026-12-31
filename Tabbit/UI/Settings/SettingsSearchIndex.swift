@@ -51,6 +51,7 @@ enum SettingsSearchIndex {
         .init(title: "Writing style", page: .style, keywords: ["tone", "casual", "professional", "short", "formal", "friendly", "per app", "style"]),
         .init(title: "Your instructions", page: .style, keywords: ["custom", "instruction", "prompt", "note", "about me", "personal", "per app"]),
         .init(title: "Style per app", page: .style, keywords: ["app", "tone", "mail", "slack", "messages", "whatsapp", "teams", "outlook"]),
+        .init(title: "Style per website", page: .style, keywords: ["site", "web", "browser", "tone", "gmail", "linkedin", "domain", "host"]),
         .init(title: "Rewrite presets", page: .rewrite, keywords: ["preset", "custom", "prompt", "instruction", "tone", "professional", "casual", "translate", "order", "hide", "number", "rename"]),
         .init(title: "Add a preset", page: .rewrite, keywords: ["new", "custom", "prompt", "instruction", "own", "tone"]),
         .init(title: "Provider", page: .models, keywords: ["backend", "llama", "gguf", "mlx", "apple intelligence", "ollama", "lm studio", "server"]),

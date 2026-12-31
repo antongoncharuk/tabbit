@@ -56,6 +56,7 @@ final class Preferences {
         blockedSites = Self.decode([String].self, defaults.data(forKey: Keys.blockedSites)) ?? []
         writingStyleDefault = defaults.string(forKey: Keys.writingStyleDefault).flatMap(WritingStyle.init(rawValue:)) ?? .automatic
         writingStyleApps = Self.decodeWritingStyleApps(defaults.data(forKey: Keys.writingStyleApps))
+        writingStyleSites = Self.decodeWritingStyleSites(defaults.data(forKey: Keys.writingStyleSites))
         writingInstructions = defaults.string(forKey: Keys.writingInstructions) ?? ""
         writingInstructionsApps = Self.decode([AppInstructions].self, defaults.data(forKey: Keys.writingInstructionsApps)) ?? []
         suggestEmoji = defaults.object(forKey: Keys.suggestEmoji) as? Bool ?? true
@@ -275,6 +276,8 @@ final class Preferences {
     var writingStyleDefault: WritingStyle { didSet { defaults.set(writingStyleDefault.rawValue, forKey: Keys.writingStyleDefault) } }
     /// Styles the user set per app (an explicit Automatic too). Built-in defaults are not stored.
     var writingStyleApps: [AppWritingStyle] { didSet { store(writingStyleApps, Keys.writingStyleApps) } }
+    /// Styles the user set per website, in any browser. The hosts stay on this Mac and never go into a prompt.
+    var writingStyleSites: [SiteWritingStyle] { didSet { store(writingStyleSites, Keys.writingStyleSites) } }
 
     /// What the user wrote about how they write, for every app, and per app on top (`WritingInstructions`). Stored only
     /// here; goes into the prompt of the model on this Mac, never logged and never in the check-up report.
@@ -427,6 +430,7 @@ final class Preferences {
         static let lmStudioModel = "lmStudioModel"
         static let writingStyleDefault = "writingStyleDefault"
         static let writingStyleApps = "writingStyleApps"
+        static let writingStyleSites = "writingStyleSites"
         static let writingInstructions = "writingInstructions"
         static let writingInstructionsApps = "writingInstructionsApps"
         static let suggestEmoji = "suggestEmoji"
