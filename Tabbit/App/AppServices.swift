@@ -160,6 +160,7 @@ final class AppServices {
         keyMonitor.onKey = { [unowned self] stroke in
             if rewrite.isPanelVisible { return .passThrough }
             rewrite.hideAffordance()
+            if rewrite.headless.handle(stroke) == .swallow { return .swallow }
             if synonyms.handle(stroke) == .swallow { return .swallow }
             if Self.isSelectionKey(stroke) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
@@ -172,7 +173,13 @@ final class AppServices {
         let engineCaretHandler = keyMonitor.onCaretMayHaveMoved
         keyMonitor.onCaretMayHaveMoved = { [unowned self] in
             synonyms.hide()
+            rewrite.headless.caretMayHaveMoved()
             engineCaretHandler?()
+        }
+        let engineClickHandler = keyMonitor.onClick
+        keyMonitor.onClick = { [unowned self] in
+            rewrite.headless.clicked()
+            engineClickHandler?()
         }
     }
 

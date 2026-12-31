@@ -45,6 +45,7 @@ The Xcode project is generated from `project.yml`. Sources are picked up by fold
 | Accept all | keycode 50 | `Preferences.acceptAllKey`, event tap | ` (US) / < (Swiss German) |
 | Undo | Esc | `Preferences.undoKey`, event tap, `Engine/UndoHistory` | Only while an undo is pending: the history is non-empty and under 5 s old; any other key, click, scroll, app switch, change of window or settings/hotkey change clears it. Otherwise Esc passes through untouched. Before deleting, the field is re-read (same pid, not secure, text before the caret still ends with the accepted text); synthetic Deletes use a private event source so held modifiers never leak in; quick repeats are chained and cancelled when the user types. Each press reverts one accepted chunk. A completion is not shown again and stays turned down at that spot (`SuggestionRejections`), so a Tab right after does what Tab does; a typo fix or text shortcut shows again. Undone words are subtracted from stats (`StatsUndoRecording`). `CompletionEngine.onUndo` → `MascotClap.oops()` makes every bunny, the menu bar icon included, wince |
 | Rewrite | ⌥` | KeyboardShortcuts `.rewriteSelection` | `RewriteController.interceptTrigger` lets the onboarding playground take it while its window is key |
+| Preset shortcuts | none | KeyboardShortcuts, one name per preset (`RewritePreset.ID.shortcutName`) | Rewrite the selection without the panel. See Headless rewrites. Esc is swallowed only while such a rewrite runs |
 | Accept sentence | → | `Preferences.acceptWithArrowKeys`, event tap (`KeyIntent.acceptSentence`) | Fixed key. Swallowed only while a suggestion shows and the caret is at the end of its line (`FieldSnapshot.isKnownToBeAtLineEnd`, the overlay's own rule, and the field re-read since the user last typed); takes through the next sentence end (`WordChunker.throughSentenceEnd`) or the rest. An About me detail goes whole, a typo fix or text shortcut as with Tab. Mid-line, with nothing shown, or with ⇧/⌘/⌃ held it passes through |
 | Accept word at line end | ⌥→ | `Preferences.acceptWithArrowKeys`, event tap (`KeyIntent.acceptWordAtLineEnd`) | Fixed key. Same as Tab, under the same conditions as → |
 | Word choices | ⌃1 to ⌃5 | `Preferences.showWordChoices`, event tap (`KeyIntent.choice`) | Fixed keys, by position on the top row. Swallowed only while that number is listed; plain digits always type. See Word choices |
@@ -173,6 +174,23 @@ choices in order: the built-in tones, Translate and the user's own presets (`Rew
 
 Review renders: `TEST_RUNNER_TABBIT_REWRITE_RENDER=/folder xcodebuild … test -only-testing:TabbitTests/RewritePresetsRenderTests`
 writes the page and the panel, light and dark.
+
+## Headless rewrites (preset shortcuts)
+
+A preset can have its own global shortcut (Settings › Rewrite, none by default). It rewrites the selection without the
+panel and replaces it when the result is ready. `HeadlessRewriter` runs it, `RewriteProgressIndicator` shows the
+thinking bunny next to the selection, `RewriteTargetReader` (shared with the panel) reads and checks the selection.
+
+- KeyboardShortcuts stores the keys, not `Preferences.rewritePresets`. `RewritePresetShortcuts` follows the list: hidden
+  presets keep their shortcut, a deleted preset's shortcut is cleared, a copy starts without one. The recorders refuse a
+  shortcut another preset or Tabbit action has (`ShortcutConflicts`).
+- No panel holds the keyboard, so the user can move on. Esc, any other key, a click or another app stops the rewrite and
+  nothing is replaced. A scroll stops it only where the app hides its selection from Accessibility, because there the last
+  check could not tell that the caret moved.
+- Before replacing, the field, the selection and the text before it have to be the same as at the start. Otherwise, or
+  without an editable field, the result is copied and a message says so. Tabbit never brings the old app to the front.
+- It uses `IntentServices.rewrite`, so suggestions and synonyms leave the model alone meanwhile. Undo is the app's own ⌘Z.
+- Translate needs a language: its shortcut opens the panel with the language row.
 
 ## Rewrite changes
 
