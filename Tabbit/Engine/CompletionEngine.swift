@@ -1410,13 +1410,15 @@ final class CompletionEngine {
             let start = text.first?.isWhitespace == true ? "" : Self.typedWord(before: request.prefix)
             return WordChoice(text: text, label: (start + text).trimmingCharacters(in: .whitespaces))
         }
+        // "e-mail" and "email" are one word.
+        func key(_ choice: WordChoice) -> String { SuggestionGuard.normalized(choice.label).filter(\.isLetter) }
         var list = first.map { [choice($0)] } ?? []
         for word in words where list.count < WordChoiceSearch.maxWords {
             guard let text = CompletionCleaner.clean(spelled(word), prefix: request.prefix, suffix: request.suffix)?.text,
                   finishesARealWord(text, request: request),
                   rejections.verdict(on: text, after: request.prefix) != .turnedDown else { continue }
             let next = choice(text)
-            if !list.contains(where: { SuggestionGuard.normalized($0.label) == SuggestionGuard.normalized(next.label) }) {
+            if !list.contains(where: { key($0) == key(next) }) {
                 list.append(next)
             }
         }
