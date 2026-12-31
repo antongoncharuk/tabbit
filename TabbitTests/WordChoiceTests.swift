@@ -44,6 +44,19 @@ final class WordChoiceSearchTests: XCTestCase {
         XCTAssertEqual(words(model), [" we"])
     }
 
+    func testNothingIsListedWhenTheWordsAreUnlikelyTogether() {
+        let next = [(" we", Float(0.2)), (" you", 0.1)].enumerated().map {
+            WordChoiceSearch.Next(token: Int32($0.offset + 1), bytes: Array($0.element.0.utf8), probability: $0.element.1)
+        }
+        func words(_ minChance: Float) -> [String] {
+            WordChoiceSearch(minChance: minChance).words(healing: "") { path, _ in
+                path.isEmpty ? next : [WordChoiceSearch.Next(token: 9, bytes: Array(" go".utf8), probability: 1)]
+            }
+        }
+        XCTAssertEqual(words(0.25), [" we", " you"])
+        XCTAssertEqual(words(0.35), [])
+    }
+
     func testTheWorkIsBounded() {
         var calls = 0
         let found = WordChoiceSearch(maxSteps: 4).words(healing: "") { _, _ in
@@ -121,6 +134,54 @@ final class EngineWordChoiceTests: XCTestCase {
         h.backend.choices = [" is", " big"]
         await h.waitUntil("listed again for the next word") { h.presenter.choices == ["is", "big"] }
         XCTAssertEqual(h.backend.choiceRequests.last?.prefix, "My name")
+    }
+
+    private func harnessShowingBareChoices() async -> EngineHarness {
+        let h = EngineHarness(replies: [[]], knownWords: ["we", "meet", "on", "monday", "friday"])
+        h.preferences.swissSpelling = false
+        h.backend.choices = ["Monday", "Friday"]
+        h.type("We meet on ")
+        await h.waitUntil("the choices are listed") { h.presenter.choices == ["Monday", "Friday"] }
+        return h
+    }
+
+    func testWithoutASuggestionAPauseStillListsWords() async {
+        let h = await harnessShowingBareChoices()
+        XCTAssertFalse(h.presenter.isVisible)
+        XCTAssertEqual(h.press(control(2)), .swallow)
+        await h.waitUntil("the word is in") { h.focus.before == "We meet on Friday" }
+        XCTAssertTrue(h.presenter.choices.isEmpty)
+        XCTAssertEqual(h.stats.accepted.count, 1)
+        XCTAssertEqual(h.press(EngineHarness.escape), .swallow)
+        await h.waitUntil("taken back") { h.focus.before == "We meet on " }
+    }
+
+    func testTabKeepsItsMeaningWithoutASuggestion() async {
+        let h = await harnessShowingBareChoices()
+        XCTAssertEqual(h.press(EngineHarness.tab), .passThrough)
+        XCTAssertTrue(h.presenter.choices.isEmpty)
+    }
+
+    func testEscStopsListsWithoutASuggestionInThisField() async {
+        let h = await harnessShowingBareChoices()
+        XCTAssertEqual(h.press(EngineHarness.escape), .passThrough)
+        XCTAssertTrue(h.presenter.choices.isEmpty)
+        let asked = h.backend.choiceRequests.count
+        h.type("a ")
+        await h.waitUntil("the model was asked again") { h.backend.requests.last?.prefix == "We meet on a " }
+        await h.settle()
+        XCTAssertEqual(h.backend.choiceRequests.count, asked)
+    }
+
+    func testNoListWithoutASuggestionAtASentenceStartOrMidLine() async {
+        let h = EngineHarness(replies: [])
+        h.backend.choices = ["Monday", "Friday"]
+        h.type("We meet. ")
+        h.focus.after = "or later"
+        h.type("On ")
+        await h.waitUntil("the model was asked") { h.backend.requests.last?.prefix == "We meet. On " }
+        await h.settle()
+        XCTAssertTrue(h.backend.choiceRequests.isEmpty)
     }
 
     func testSwitchedOffAsksForNothing() async {

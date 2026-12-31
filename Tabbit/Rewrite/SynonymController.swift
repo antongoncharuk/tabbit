@@ -104,10 +104,10 @@ final class SynonymController {
     }
 }
 
-/// The strip of the numbered next words, under the selection.
+/// The list of the numbered next words, under the selection.
 @MainActor
 final class SynonymStrip: SynonymPresenting {
-    private var panel: OverlayPanel<ChoicesStripView>?
+    private var panel: OverlayPanel<ChoicesListView>?
 
     var isVisible: Bool { panel.map { $0.isVisible && $0.isOnActiveSpace } ?? false }
 
@@ -117,12 +117,12 @@ final class SynonymStrip: SynonymPresenting {
               let screen = OverlayLayout.screenFrame(for: CGPoint(x: selection.midX, y: selection.midY), in: NSScreen.screens.map(\.frame))
         else { return }
         let metrics = OverlayMetrics(fontSize: field.fontSize, caretHeight: selection.height).pill
-        let strip = ChoicesStrip(words: words, metrics: metrics, scheme: .system)
-        let frame = ChoicesStrip.frame(size: strip.size, startX: selection.minX - metrics.bubbleHorizontalPadding,
+        let list = ChoicesList(words: words, metrics: metrics, scheme: .system)
+        let frame = ChoicesList.frame(size: list.size, startX: selection.minX - metrics.bubbleHorizontalPadding,
                                        avoiding: selection, screen: screen, metrics: metrics)
         // A new panel each time: macOS can leave an old one on another desktop (`OverlayController`).
-        let panel = OverlayPanel(rootView: ChoicesStripView(strip: strip))
-        panel.present(ChoicesStripView(strip: strip), frame: OverlayLayout.pillPanelFrame(frame, metrics: metrics))
+        let panel = OverlayPanel(rootView: ChoicesListView(list: list))
+        panel.present(ChoicesListView(list: list), frame: OverlayLayout.pillPanelFrame(frame, metrics: metrics))
         self.panel = panel
     }
 

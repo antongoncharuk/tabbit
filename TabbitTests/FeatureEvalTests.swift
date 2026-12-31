@@ -164,6 +164,40 @@ final class FeatureEvalTests: XCTestCase {
         "No encontré el libro que me recomendaste en ninguna tienda.",
     ]
 
+    // MARK: Word list without a suggestion
+
+    /// At every space of the fresh sentences: where nothing is suggested, how often a list would come up, and how often the
+    /// word really typed is on it.
+    func testBareWordList() async throws {
+        let backend = try await makeBackend()
+        defer { backend.unload() }
+        let chances: [Float] = [0, 0.2, 0.3, 0.4, 0.5, 0.6]
+        var places = 0, silent = 0
+        var listed = chances.map { _ in 0 }, right = chances.map { _ in 0 }
+        for sentence in Self.freshSentences {
+            let words = sentence.split(separator: " ").map(String.init)
+            for count in 2..<words.count {
+                let request = request(words[..<count].joined(separator: " ") + " ")
+                places += 1
+                guard CaretPosition.classify(prefix: request.prefix, suffix: "").kind != .sentenceStart,
+                      try await text(backend.complete(request)).isEmpty else { continue }
+                silent += 1
+                let typed = words[count].trimmingCharacters(in: .punctuationCharacters).lowercased()
+                for (index, chance) in chances.enumerated() {
+                    var list: [String] = []
+                    for try await word in backend.wordChoices(request, minChance: chance) { list.append(word) }
+                    guard list.count > 1 else { continue }
+                    listed[index] += 1
+                    if list.contains(where: { SwissSpelling.applied(to: $0.trimmingCharacters(in: .whitespaces)).lowercased() == typed }) { right[index] += 1 }
+                    if chance == 0.4 { print("[list] \(request.prefix)→ \(list.joined(separator: " |")) (typed: \(typed))") }
+                }
+            }
+        }
+        for (index, chance) in chances.enumerated() {
+            print("[list] chance≥\(chance): places \(places), silent \(silent), listed \(listed[index]), right word on it \(right[index])")
+        }
+    }
+
     // MARK: Synonyms
 
     func testSynonyms() async throws {

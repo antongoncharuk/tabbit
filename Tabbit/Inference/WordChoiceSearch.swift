@@ -25,6 +25,8 @@ struct WordChoiceSearch {
     /// A word this much less likely than the best one is not worth a place in the list.
     var minShareOfBest: Float = 0.02
     var maxWordLength = 20
+    /// The words found have to be this likely together, or none is listed.
+    var minChance: Float = 0
 
     private struct Path {
         var tokens: [Int32] = []
@@ -54,6 +56,7 @@ struct WordChoiceSearch {
         var found: [String] = []
         var seen = Set<String>()
         var best: Float?
+        var chance: Float = 0
         var steps = 0
 
         while found.count < Self.maxWords, let index = paths.indices.max(by: { paths[$0].probability < paths[$1].probability }) {
@@ -61,6 +64,7 @@ struct WordChoiceSearch {
             if let best, path.probability < best * minShareOfBest { break }
             if let word = path.word {
                 if best == nil { best = path.probability }
+                chance += path.probability
                 if seen.insert(word.lowercased()).inserted { found.append(word) }
                 continue
             }
@@ -92,7 +96,7 @@ struct WordChoiceSearch {
                 paths.append(Path(healing: path.healing, probability: probability, word: word))
             }
         }
-        return found
+        return chance >= minChance ? found : []
     }
 
     private func read(_ bytes: [UInt8], healingLength: Int) -> Reading {

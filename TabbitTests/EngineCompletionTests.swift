@@ -156,7 +156,7 @@ final class FakePresenter: SuggestionPresenting {
     /// The numbered next words on screen.
     private(set) var choices: [String] = []
 
-    func showChoices(_ words: [String]) -> Bool {
+    func showChoices(_ words: [String], for field: FieldSnapshot?) -> Bool {
         choices = words
         return !words.isEmpty
     }
@@ -180,7 +180,7 @@ final class FakeBackend: CompletionBackend {
     var choices: [String] = []
     private(set) var choiceRequests: [CompletionRequest] = []
 
-    func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error> {
+    func wordChoices(_ request: CompletionRequest, minChance: Float) -> AsyncThrowingStream<String, Error> {
         choiceRequests.append(request)
         return AsyncThrowingStream { continuation in
             choices.forEach { continuation.yield($0) }
@@ -337,6 +337,7 @@ final class EngineHarness {
         timing.undoLifetime = undoLifetime
         timing.focusSettle = .zero
         timing.choicePause = .milliseconds(10)
+        timing.bareChoicePause = .milliseconds(20)
         timing.focusTabGrace = focusTabGrace
         let backend = backend
         engine = CompletionEngine(

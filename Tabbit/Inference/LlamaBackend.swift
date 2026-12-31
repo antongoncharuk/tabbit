@@ -68,9 +68,9 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
         }
     }
 
-    func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error> {
+    func wordChoices(_ request: CompletionRequest, minChance: Float) -> AsyncThrowingStream<String, Error> {
         run { [self] job, yield in
-            try runWordChoices(request, job: job, yield: yield)
+            try runWordChoices(request, minChance: minChance, job: job, yield: yield)
         }
     }
 
@@ -229,11 +229,11 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
 
     /// The prompt is the one the suggestion came from, so it is still cached and each step only reads the few tokens
     /// of the word being tried.
-    private func runWordChoices(_ request: CompletionRequest, job: Job, yield: (String) -> Void) throws {
+    private func runWordChoices(_ request: CompletionRequest, minChance: Float, job: Job, yield: (String) -> Void) throws {
         guard let session else { throw LlamaError.notLoaded }
         let started = DispatchTime.now()
         let prompt = promptBuilder.completionPrompt(for: request)
-        let search = WordChoiceSearch()
+        let search = WordChoiceSearch(minChance: minChance)
         let tokens = TokenWindow.fit(
             try session.tokenize(prompt.text, addSpecial: true, parseSpecial: false),
             limit: session.contextLength - search.maxSteps - 1, keepingFirst: 1

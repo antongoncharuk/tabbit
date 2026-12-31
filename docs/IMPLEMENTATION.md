@@ -55,9 +55,13 @@ accepts are matched after them. Arrow accepts go through the same path as Tab an
 
 ## Word choices
 
-When the user pauses at a suggestion from the model (`Timing.choicePause`), a strip under it lists up to five next words
-(`ChoicesStrip`). ⌃ with the number takes one. The first is always the suggestion's own next word, so ⌃1 does what Tab
+When the user pauses at a suggestion from the model (`Timing.choicePause`), a list under it shows up to five next words
+(`ChoicesList`). ⌃ with the number takes one. The first is always the suggestion's own next word, so ⌃1 does what Tab
 does; another one replaces the suggestion, goes through the same accept path and asks for the next suggestion.
+
+Where the model was not sure enough to suggest anything, a longer pause (`Timing.bareChoicePause`) shows the list on its
+own, but only when the words on it are likely enough together (`CompletionEngine.bareChoicesChance`), and never mid-line
+or at a sentence start. Tab keeps its normal meaning there. Esc closes the list and stops it in that field.
 
 - `WordChoiceSearch` follows the likeliest tokens until a word is complete, so words of several tokens are ranked
   fairly. It compares words only with each other, never with a fixed confidence, so it does not depend on the model.
