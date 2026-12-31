@@ -166,6 +166,8 @@ final class CompletionEngine {
     private var choicesShownAt = Date.distantPast
     /// The key that took a numbered word, until another key press: held down, it neither types nor takes another word.
     private var choiceKeyCode: UInt16?
+    /// The last key was a letter held down, so macOS may be showing its accents.
+    private var isLetterHeld = false
     /// Set while `choices` are on screen without a suggestion.
     private var bareChoicesField: FieldSnapshot?
     /// Esc on such a list: no more of them in this field.
@@ -319,6 +321,9 @@ final class CompletionEngine {
         contextCache?.noteTyping()
         if key.isRepeat, key.keyCode == choiceKeyCode { return .swallow }
         choiceKeyCode = nil
+        // Holding a letter opens the accents of macOS, which are picked with a number.
+        let mayPickAccent = isLetterHeld
+        isLetterHeld = key.isRepeat && key.characters?.allSatisfy(\.isLetter) == true
         let isUndoKey = KeyClassifier.matches(key, preferences.undoKey)
         let intent = KeyClassifier.intent(of: key, acceptWord: preferences.acceptWordKey, acceptAll: preferences.acceptAllKey,
                                           arrowAccepts: preferences.acceptWithArrowKeys && !isUndoKey)
@@ -329,7 +334,8 @@ final class CompletionEngine {
            let shownAt = active?.aboutMe?.shownInEmptyFieldAt, Date().timeIntervalSince(shownAt) < timing.focusTabGrace {
             showing = nil
         }
-        let plainChoice = Date().timeIntervalSince(choicesShownAt) < timing.choiceNumberGrace ? nil : KeyClassifier.plainChoiceIndex(of: key)
+        let numbersType = mayPickAccent || Date().timeIntervalSince(choicesShownAt) < timing.choiceNumberGrace
+        let plainChoice = numbersType ? nil : KeyClassifier.plainChoiceIndex(of: key)
         var plan = KeyPolicy.plan(for: intent, showing: showing, undoRequested: undoRequested, plainChoice: plainChoice)
         if bareChoicesField != nil {
             let index: Int? = switch intent {
@@ -404,7 +410,7 @@ final class CompletionEngine {
         guard let active, presenter.isVisible else { return nil }
         return ShownSuggestion(remaining: active.progress.remaining, isTypo: active.replacesTypedText,
                                isAtLineEnd: !active.isFieldStale && active.field.isKnownToBeAtLineEnd,
-                               choiceCount: choices.count)
+                               choiceCount: presenter.areChoicesVisible ? choices.count : 0)
     }
 
     /// What an accept puts in joins the run where it is inserted.

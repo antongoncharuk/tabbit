@@ -80,13 +80,16 @@ final class EngineWordChoiceTests: XCTestCase {
         KeyStroke(keyCode: Self.digits[number - 1], characters: String(number), modifiers: modifiers, isRepeat: isRepeat)
     }
 
-    private func harnessShowingChoices(grace: TimeInterval = 0) async -> EngineHarness {
+    private func harnessShowingChoices(grace: TimeInterval = 0, typing typed: String = "My na", holding held: String? = nil,
+                                       then rest: String = "") async -> EngineHarness {
         let h = EngineHarness(replies: [["me is Alex."], [" is big"]], knownWords: ["my", "name", "nation", "navy", "is", "alex", "big"],
                               choiceNumberGrace: grace)
         // On by default on Swiss Macs, where a word in an unknown language may be dialect and is not checked.
         h.preferences.swissSpelling = false
         h.backend.choices = ["me", "tion", "vy", "qq"]
-        h.type("My na")
+        h.type(typed)
+        if let held { _ = h.press(KeyStroke(keyCode: 0, characters: held, modifiers: [], isRepeat: true)) }
+        h.type(rest)
         await h.waitUntil("the choices are listed") { !h.presenter.choices.isEmpty }
         return h
     }
@@ -169,9 +172,17 @@ final class EngineWordChoiceTests: XCTestCase {
     }
 
     func testANumberTypesWhileTheListIsOnAnotherDesktop() async {
-        let h = await harnessShowingBareChoices()
-        h.presenter.isOnAnotherDesktop = true
+        for h in [await harnessShowingChoices(), await harnessShowingBareChoices()] {
+            h.presenter.isOnAnotherDesktop = true
+            await assertTypes(plain(2), h)
+        }
+    }
+
+    func testANumberAfterAHeldLetterPicksItsAccent() async {
+        let h = await harnessShowingChoices(typing: "My n", holding: "a")
         await assertTypes(plain(2), h)
+        let released = await harnessShowingChoices(typing: "M", holding: "y", then: " na")
+        XCTAssertEqual(released.press(plain(2)), .swallow)
     }
 
     func testANumberThatIsNotListedReachesTheApp() async {
