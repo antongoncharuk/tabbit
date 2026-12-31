@@ -340,13 +340,92 @@ final class FeatureEvalTests: XCTestCase {
         ("Tenemos que comprar ", "leche y pan."),
     ]
 
+    /// Written after the first limit was measured, to check the final one.
+    private static let freshNumberPlaces = [
+        ("My grandfather turns ", "80 next month."),
+        ("The bus leaves at ", "6:40 from the main square."),
+        ("The repair will cost around ", "350 francs."),
+        ("Our office opens at ", "8 on weekdays."),
+        ("She has worked here since ", "2015 and knows everyone."),
+        ("The bridge is almost ", "200 metres long."),
+        ("Turn the oven up to ", "180 degrees."),
+        ("We still have about ", "15 minutes until it starts."),
+        ("The class has ", "24 students this year."),
+        ("Mein Opa wird nächsten Monat ", "80 Jahre alt."),
+        ("Der Bus fährt um ", "6:40 am Hauptplatz ab."),
+        ("Die Reparatur kostet rund ", "350 Franken."),
+        ("Das Büro öffnet um ", "8 Uhr."),
+        ("Das Haus wurde im Jahr ", "1932 gebaut."),
+        ("Die Brücke ist fast ", "200 Meter lang."),
+        ("Den Ofen auf ", "180 Grad vorheizen."),
+        ("Wir haben noch etwa ", "15 Minuten Zeit."),
+        ("In der Klasse sind ", "24 Schüler."),
+        ("Le magasin ferme à ", "19 h."),
+        ("Il fait environ ", "30 degrés aujourd'hui."),
+        ("Il negozio chiude alle ", "19 di sera."),
+        ("Mia nonna ha ", "85 anni."),
+        ("La tienda cierra a las ", "20 h."),
+        ("El libro tiene ", "320 páginas."),
+    ]
+
+    private static let freshWordPlaces = [
+        ("I just got back from ", "the gym."),
+        ("Could we move our call to ", "tomorrow morning?"),
+        ("The soup needs a bit more ", "salt."),
+        ("She plays the ", "piano every evening."),
+        ("My parents live near ", "the airport."),
+        ("I finished the book in ", "one evening because it was so good."),
+        ("We are running out of ", "coffee."),
+        ("The teacher was happy with ", "our presentation."),
+        ("He was born in ", "Italy but grew up here."),
+        ("The game starts at ", "noon, so be there early."),
+        ("Please water the ", "plants while I am away."),
+        ("I have been waiting for ", "your answer."),
+        ("The new neighbours seem ", "friendly."),
+        ("It is about ", "time we fixed the roof."),
+        ("The dog ran after ", "the ball."),
+        ("You should try the ", "cake, it is great."),
+        ("I can help you with ", "the move on Saturday."),
+        ("They got married in ", "spring."),
+        ("Ich komme gerade vom ", "Sport."),
+        ("Können wir das Gespräch auf ", "morgen verschieben?"),
+        ("Der Suppe fehlt noch etwas ", "Salz."),
+        ("Sie spielt jeden Abend ", "Klavier."),
+        ("Meine Eltern wohnen beim ", "Flughafen."),
+        ("Ich habe das Buch an ", "einem Abend gelesen."),
+        ("Wir haben keinen ", "Kaffee mehr."),
+        ("Der Lehrer war mit ", "unserem Vortrag zufrieden."),
+        ("Er ist in ", "Italien geboren."),
+        ("Das Spiel beginnt am ", "Mittag."),
+        ("Bitte giess die ", "Pflanzen, solange ich weg bin."),
+        ("Ich warte seit ", "gestern auf deine Antwort."),
+        ("Die neuen Nachbarn sind ", "nett."),
+        ("Es geht um ", "das Dach."),
+        ("Der Hund rannte dem ", "Ball nach."),
+        ("Du musst den ", "Kuchen probieren."),
+        ("Ich helfe dir beim ", "Umzug am Samstag."),
+        ("Sie haben im ", "Frühling geheiratet."),
+        ("Je rentre du ", "travail."),
+        ("Il manque un peu de ", "sel dans la soupe."),
+        ("Mes parents habitent près de ", "l'aéroport."),
+        ("Le chien court après ", "le ballon."),
+        ("Sono appena tornato dal ", "lavoro."),
+        ("Mia sorella suona il ", "pianoforte."),
+        ("I miei genitori abitano vicino ", "all'aeroporto."),
+        ("Ti aiuto con ", "il trasloco."),
+        ("Acabo de volver del ", "trabajo."),
+        ("A la sopa le falta un poco de ", "sal."),
+        ("Mis padres viven cerca del ", "aeropuerto."),
+        ("Te ayudo con ", "la mudanza."),
+    ]
+
     /// How often the list stays away before a number, and how often it is lost before a word, for `WordChoiceSearch.numberChance`.
     ///
     /// Written down before measuring: only places with a list of at least 2 words without the limit count. The limit is
-    /// picked on every other place (`pick`) and must take away at least 90 % of the lists before numbers and at most 5 %
+    /// picked on `numberPlaces` and `wordPlaces` (`pick`) and must take away at least 90 % of the lists before numbers and at most 5 %
     /// of those before words, with both Gemma 4 E2B. Of the limits that do, the middle one is taken; if none does, the one
-    /// with the largest share gone minus share lost, both models added up. The other places (`check`) are printed only for
-    /// the limit in use.
+    /// with the largest share gone minus share lost, both models added up. The fresh places
+    /// (`check`) are printed only for the limit in use.
     func testNumbersAheadOfTheWordList() async throws {
         let backend = try await makeBackend()
         defer { backend.unload() }
@@ -365,9 +444,9 @@ final class FeatureEvalTests: XCTestCase {
             guard first.first?.isNumber != true else { return false }
             return try await list(request, limit: limit).contains { $0.trimmingCharacters(in: .whitespaces) != first }
         }
-        for (kind, places) in [("number", Self.numberPlaces), ("word", Self.wordPlaces)] {
-            for (half, start) in [("pick", 0), ("check", 1)] {
-                let requests = stride(from: start, to: places.count, by: 2).map { request(places[$0].0) }
+        for (kind, pick, check) in [("number", Self.numberPlaces, Self.freshNumberPlaces), ("word", Self.wordPlaces, Self.freshWordPlaces)] {
+            for (half, places) in [("pick", pick), ("check", check)] {
+                let requests = places.map { request($0.0) }
                 var listed: [(request: CompletionRequest, words: [String])] = []
                 for request in requests {
                     let words = try await list(request, limit: .infinity)
@@ -387,11 +466,11 @@ final class FeatureEvalTests: XCTestCase {
                 }
                 guard half == "check" else { continue }
                 var before = 0, after = 0
-                for request in places.map({ self.request($0.0) }) {
+                for request in requests {
                     if try await isListed(request, limit: .infinity) { before += 1 }
                     if try await isListed(request, limit: WordChoiceSearch.numberChance) { after += 1 }
                 }
-                print("[numbers] all \(kind) places as in the app: \(places.count), listed without the limit \(before), with it \(after)")
+                print("[numbers] check \(kind) places as in the app: \(places.count), listed without the limit \(before), with it \(after)")
             }
         }
     }

@@ -58,6 +58,7 @@ final class WordChoiceSearchTests: XCTestCase {
         XCTAssertEqual(words([(" ", 0.4), (" noon", 0.6)], after: [("1", 0.5), ("7", 0.4)]), [], "the space is a token of its own")
         XCTAssertEqual(words([(" ", 0.4), (" noon", 0.6)], healing: " ", after: [("1", 0.5), ("7", 0.4)]), [], "the space is typed")
         XCTAssertEqual(words([("10", 0.4), ("1st", 0.6)], healing: "1"), [], "the number goes on")
+        XCTAssertEqual(words([(" ten", 0.2), (" five", 0.2), (" the", 0.5)]), [], "numbers in words count too")
         let full = ["a", "b", "c", "d", "e"].map { (" " + $0, Float(0.13)) }
         XCTAssertEqual(words([(" ", 0.35)] + full, after: [("1", 0.95)]), [], "seen before the list is full")
     }

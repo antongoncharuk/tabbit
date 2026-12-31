@@ -30,7 +30,21 @@ struct WordChoiceSearch {
     /// Nothing is listed when a number is this likely to come next: its digit would take a row instead of being typed.
     var maxNumberChance = Self.numberChance
 
-    static let numberChance: Float = 0.15
+    /// Measured on 24 places before a number and 48 before a word that were not used to pick it. With the plain Gemma 4 E2B
+    /// the list was gone at 20 of 23 numbers and lost at 7 of 48 words, with the chat model at 15 of 22 and 4 of 41. The aim
+    /// (90 % gone, 5 % lost) is out of reach: many of the lost ones could go on with a number too ("He was born in").
+    static let numberChance: Float = 0.25
+
+    /// Chat models like to spell numbers out where people type digits ("Our daughter turned"). Without "one", which is also
+    /// "a" in most languages, and without words that mean something else in another one ("once", "due", "sei", "neuf").
+    private static let numberWords: Set<String> = [
+        "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "fifteen", "twenty", "thirty",
+        "forty", "fifty", "hundred", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf",
+        "fünfzehn", "zwanzig", "dreissig", "dreißig", "vierzig", "fünfzig", "hundert", "deux", "trois", "quatre", "cinq", "sept",
+        "huit", "dix", "onze", "douze", "quinze", "vingt", "trente", "tre", "quattro", "cinque", "sette", "otto", "nove", "dieci",
+        "undici", "dodici", "quindici", "venti", "trenta", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve",
+        "diez", "doce", "quince", "veinte", "treinta",
+    ]
 
     private struct Path {
         var tokens: [Int32] = []
@@ -106,10 +120,11 @@ struct WordChoiceSearch {
                 case .unusable: break
                 }
             }
-            if numberChance >= maxNumberChance { return [] }
             for (word, probability) in finished {
+                if Self.numberWords.contains(word.trimmingCharacters(in: .whitespaces).lowercased()) { numberChance += probability }
                 paths.append(Path(healing: path.healing, probability: probability, word: word, isBlank: false))
             }
+            if numberChance >= maxNumberChance { return [] }
         }
         return chance >= minChance ? found : []
     }
