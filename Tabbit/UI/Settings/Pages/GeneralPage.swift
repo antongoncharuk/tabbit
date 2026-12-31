@@ -56,6 +56,8 @@ struct GeneralPage: View {
                         title: "Fix typos",
                         subtitle: "When the word before the caret looks misspelled, show the fix right after it. Tab applies it.",
                         isOn: $preferences.fixTypos)
+                    CardDivider()
+                    SystemPredictionsSettingsRow()
                 }
             }
 
@@ -106,6 +108,18 @@ private struct SuggestionsActiveRow: View {
                             .labelsHidden()
                             .toggleStyle(.switch)
                     })
+    }
+}
+
+private struct SystemPredictionsSettingsRow: View {
+    private let predictions = SystemPredictions.shared
+
+    var body: some View {
+        SettingsToggleRow(
+            title: SystemPredictionsCopy.title,
+            subtitle: "\(SystemPredictionsCopy.detail) The same as “Show inline predictive text” in System Settings › Keyboard.",
+            isOn: Binding(get: { predictions.areOff }, set: { predictions.setOff($0) }))
+            .onAppear { predictions.refresh() }
     }
 }
 
