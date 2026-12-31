@@ -18,11 +18,21 @@ final class SynonymController {
     private let backend: () -> CompletionBackend?
     private let preferences: Preferences
     private let pause: Duration
+    private let timing = CompletionEngine.Timing()
     private let logger = Logger(subsystem: Brand.bundleID, category: "Synonyms")
 
     private var task: Task<Void, Never>?
     private var words: [String] = []
     private var field: FieldSnapshot?
+    /// The last swap, until any other key, a caret move or `undoLifetime` makes it final.
+    private var lastSwap: Swap?
+
+    private struct Swap {
+        /// The field before the swap, with the original word selected.
+        var field: FieldSnapshot
+        var inserted: String
+        var deadline: Date
+    }
 
     /// - Parameter pause: how long a selection has to rest, so a word that is selected to be deleted, copied or typed
     ///   over costs nothing.
@@ -49,6 +59,11 @@ final class SynonymController {
 
     /// Runs inside the event tap: decides at once, the field is touched afterwards. Any other key hides the list.
     func handle(_ key: KeyStroke) -> KeyDecision {
+        if let swap = lastSwap, Date() < swap.deadline, KeyClassifier.matches(key, preferences.undoKey) {
+            hide()
+            task = Task { [weak self] in await self?.undo(swap) }
+            return .swallow
+        }
         guard let index = KeyClassifier.choiceIndex(of: key), presenter.isVisible, words.indices.contains(index), let field else {
             hide()
             return .passThrough
@@ -64,6 +79,7 @@ final class SynonymController {
         task = nil
         words = []
         field = nil
+        lastSwap = nil
         presenter.hide()
     }
 
@@ -89,17 +105,38 @@ final class SynonymController {
     }
 
     private func replace(_ field: FieldSnapshot, with word: String) {
-        guard isStillSelected(field),
-              inserter.replaceSelection(with: RewriteOutputCleaner.restoringSurroundingWhitespace(of: field.selectedText, to: word),
-                                        in: field) else {
+        let text = RewriteOutputCleaner.restoringSurroundingWhitespace(of: field.selectedText, to: word)
+        guard isStillSelected(field), inserter.replaceSelection(with: text, in: field) else {
             logger.error("Could not swap the selected word")
             return
         }
+        lastSwap = Swap(field: field, inserted: text, deadline: Date().addingTimeInterval(timing.undoLifetime))
+    }
+
+    /// Only where the caret still sits right behind the new word. The app can be slow to show it.
+    private func undo(_ swap: Swap) async {
+        for _ in 0...timing.resyncAttempts {
+            if let current = focus.snapshot(), isSameField(current, swap.field), current.selectedText.isEmpty,
+               TextRules.sameEnding(current.textBeforeCaret, swap.field.textBeforeCaret + swap.inserted) {
+                if !inserter.deleteBackward(swap.inserted.count, in: current)
+                    || !inserter.insert(swap.field.selectedText, into: current) {
+                    logger.error("Could not bring the original word back")
+                }
+                return
+            }
+            try? await Task.sleep(for: timing.resync)
+            guard !Task.isCancelled else { return }
+        }
+        logger.debug("Undo skipped: the field no longer ends with the new word")
+    }
+
+    private func isSameField(_ current: FieldSnapshot, _ field: FieldSnapshot) -> Bool {
+        current.pid == field.pid && CFEqual(current.element, field.element) && !current.isSecure
     }
 
     private func isStillSelected(_ field: FieldSnapshot) -> Bool {
         guard let current = focus.snapshot() else { return false }
-        return current.pid == field.pid && CFEqual(current.element, field.element) && !current.isSecure
+        return isSameField(current, field)
             && current.selectedText == field.selectedText && TextRules.sameEnding(current.textBeforeCaret, field.textBeforeCaret)
     }
 }

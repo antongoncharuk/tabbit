@@ -87,6 +87,11 @@ enum TextRules {
         })
     }
 
+    /// Chrome's rich text boxes keep the space typed last as a no-break space, and turn it into a plain one later.
+    static func plainLastSpace(_ text: String) -> String {
+        text.last == "\u{00A0}" ? text.dropLast() + " " : text
+    }
+
     /// `normalized`, then lower-cased: for comparisons where letter case does not matter either.
     static func folded(_ character: Character) -> Character {
         let folded = normalized(String(character)).lowercased()

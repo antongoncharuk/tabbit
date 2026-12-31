@@ -76,6 +76,7 @@ or at a sentence start. Tab keeps its normal meaning there. Esc closes the list 
 A word or short phrase that stays selected for a moment gets the same list under it (`SynonymController`,
 `Preferences.showSynonyms`). `Synonyms` builds a prompt of examples in the sentence's language that the suggestion model
 continues, so no second model is loaded. The field is read again before the word is swapped.
+The undo key brings the original word back as long as nothing else was pressed or clicked since the swap.
 
 ## Mascot
 

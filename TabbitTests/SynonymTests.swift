@@ -91,6 +91,43 @@ final class SynonymControllerTests: XCTestCase {
         XCTAssertEqual(controller.handle(Self.control(18)), .passThrough, "nothing is listed any more")
     }
 
+    private static let escape = KeyStroke(keyCode: 53, characters: "\u{1B}", modifiers: [], isRepeat: false)
+
+    private func swap() async {
+        await select("good")
+        _ = controller.handle(Self.control(18))
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(focus.before, "It was a great")
+    }
+
+    func testTheUndoKeyBringsTheWordBackOnce() async {
+        await swap()
+        XCTAssertEqual(controller.handle(Self.escape), .swallow)
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(focus.before, "It was a good")
+        XCTAssertEqual(focus.after, " day.")
+        XCTAssertEqual(controller.handle(Self.escape), .passThrough)
+    }
+
+    func testTypingOrAClickMakesTheSwapFinal() async {
+        await swap()
+        XCTAssertEqual(controller.handle(KeyStroke(keyCode: 0, characters: "a", modifiers: [], isRepeat: false)), .passThrough)
+        XCTAssertEqual(controller.handle(Self.escape), .passThrough)
+        await swap()
+        controller.hide()
+        XCTAssertEqual(controller.handle(Self.escape), .passThrough)
+        XCTAssertEqual(inserter.deletedCounts, [])
+    }
+
+    func testUndoLeavesTheTextAloneWhenTheCaretIsElsewhere() async {
+        await swap()
+        focus.before = "It was"
+        XCTAssertEqual(controller.handle(Self.escape), .swallow)
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(inserter.deletedCounts, [])
+        XCTAssertEqual(focus.before, "It was")
+    }
+
     func testANumberWithoutAWordIsNotTaken() async {
         await select("good")
         XCTAssertEqual(controller.handle(Self.control(23)), .passThrough)

@@ -122,6 +122,15 @@ final class InferencePromptBuilderTests: XCTestCase {
         XCTAssertEqual(prompt.healing, " ")
     }
 
+    func testANoBreakSpaceTypedLastCountsAsASpace() {
+        XCTAssertEqual(TextRules.plainLastSpace("Bonjour\u{00A0}! Vielen Dank für deine\u{00A0}"), "Bonjour\u{00A0}! Vielen Dank für deine ")
+        XCTAssertEqual(TextRules.plainLastSpace("Vielen Dank"), "Vielen Dank")
+        XCTAssertEqual(TextRules.plainLastSpace(""), "")
+        let typed = TextRules.plainLastSpace("I saw teh\u{00A0}")
+        XCTAssertEqual(PromptBuilder().completionPrompt(for: request(typed)).healing, " ")
+        XCTAssertNotNil(TypoTrigger.candidate(prefix: typed, suffix: ""))
+    }
+
     func testPartialWordIsHealedWithItsLeadingSpace() {
         let prompt = PromptBuilder().completionPrompt(for: request("Can we move the mee"))
         XCTAssertTrue(prompt.text.hasSuffix("Can we move the"))

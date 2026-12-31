@@ -123,6 +123,8 @@ final class FakeInserter: TextInserting {
     func replaceSelection(with text: String, in field: FieldSnapshot) -> Bool {
         guard !focus.selected.isEmpty else { return false }
         replacements.append(text)
+        focus.before += text
+        focus.selected = ""
         return true
     }
 }
