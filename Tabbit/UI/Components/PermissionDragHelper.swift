@@ -148,17 +148,20 @@ enum PermissionDragPayload {
 /// The words on the card. `listed` is true when Tabbit is most likely in the list already (right after macOS's
 /// own prompt), so the card asks for the switch first and offers the drag second.
 enum PermissionDragHelperCopy {
-    static func headline(_ phase: PermissionDragHelperPhase, listed: Bool = false) -> String {
+    /// `canDrag` is false since macOS 27.3, whose lists take no dragged app.
+    static func headline(_ phase: PermissionDragHelperPhase, listed: Bool = false, canDrag: Bool = true) -> String {
         switch phase {
-        case .waiting: return listed ? "Switch me on in the list above" : "Drag me into the list above"
+        case .waiting: return listed || !canDrag ? "Switch me on in the list above" : "Drag me into the list above"
         case .dropped: return "Now switch \(Brand.name) on"
         case .granted: return "All set!"
         }
     }
 
-    static func detail(_ phase: PermissionDragHelperPhase, kind: PermissionKind, listed: Bool = false) -> String {
+    static func detail(_ phase: PermissionDragHelperPhase, kind: PermissionKind, listed: Bool = false,
+                       canDrag: Bool = true) -> String {
         switch phase {
         case .waiting:
+            guard canDrag else { return "For \(kind.title). Not there? Click + and pick \(Brand.name)." }
             return listed
                 ? "For \(kind.title). Not in the list? Drag me in."
                 : "For \(kind.title). Already in the list? Just switch it on."
@@ -193,13 +196,24 @@ final class PermissionDragHelperState {
     var phase: PermissionDragHelperPhase
     /// Tabbit is most likely in the list already: lead with the switch (see `PermissionDragHelperCopy`).
     let listed: Bool
+    /// macOS 27.3 and later: no dragging, and Accessibility gets the step-by-step card (`PermissionGuideView`).
+    let hasOverrideList: Bool
     /// True while the icon is being dragged (the original dims, as in Finder).
     var isDragging = false
+    /// The step-by-step card only: where the user is, and whether Tabbit was added with "Choose Apps".
+    var step: PermissionGuideStep
+    var isLimited: Bool
 
-    init(kind: PermissionKind, phase: PermissionDragHelperPhase = .waiting, listed: Bool = false) {
+    var isGuide: Bool { hasOverrideList && kind == .accessibility }
+
+    init(kind: PermissionKind, phase: PermissionDragHelperPhase = .waiting, listed: Bool = false,
+         hasOverrideList: Bool = false, step: PermissionGuideStep = .add, isLimited: Bool = false) {
         self.kind = kind
         self.phase = phase
         self.listed = listed
+        self.hasOverrideList = hasOverrideList
+        self.step = step
+        self.isLimited = isLimited
     }
 }
 
@@ -259,6 +273,9 @@ final class PermissionDragHelper {
     private var ownerCloseObserver: NSObjectProtocol?
     private var tick: Timer?
     private var isPolling = false
+    /// Where the step-by-step card was last put. Somewhere else means the user moved it: then it stays there.
+    private var guideOrigin: CGPoint?
+    private var guideSettlesAt = Date()
     /// Bumped on every show and hide, so a late callback from an older card does nothing.
     private var generation = 0
     /// A request that went through macOS's prompt, waiting for System Settings to come forward.
@@ -282,7 +299,9 @@ final class PermissionDragHelper {
         generation += 1
         self.permissions = permissions
         self.source = source
-        let state = PermissionDragHelperState(kind: kind, listed: listed)
+        let state = PermissionDragHelperState(kind: kind, listed: listed, hasOverrideList: permissions.hasOverrideList,
+                                              step: ordersFront ? PermissionGuideRules.step(windows: Self.systemSettingsWindows()) : .add,
+                                              isLimited: permissions.isLimitedToChosenApps)
         self.state = state
         shownAt = Date()
         lastDismissal = nil
@@ -298,7 +317,7 @@ final class PermissionDragHelper {
         guard ordersFront else { return }
         present(panel)
         // System Settings may still be starting up, with no window to find yet: look again for a little while.
-        followSystemSettingsScreen()
+        if !state.isGuide { followSystemSettingsScreen() }
     }
 
     /// Shows the card once System Settings comes forward, within a couple of minutes.
@@ -344,6 +363,7 @@ final class PermissionDragHelper {
     private func celebrateThenLeave() {
         guard let state else { return }
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { state.phase = .granted }
+        if state.isGuide { fitGuide() }
         tick?.invalidate()
         tick = nil
         let generation = generation
@@ -408,8 +428,12 @@ final class PermissionDragHelper {
 
     private func startTicking() {
         tick?.invalidate()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.evaluate() }
+        let isGuide = state?.isGuide == true
+        let timer = Timer(timeInterval: isGuide ? PermissionGuideRules.checkInterval : 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.evaluate()
+                if isGuide { self?.updateGuide(windows: Self.systemSettingsWindows()) }
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
         tick = timer
@@ -467,8 +491,58 @@ final class PermissionDragHelper {
             }
             return
         }
-        guard isShowing else { return }
+        guard isShowing, state?.isGuide == false else { return }
         followSystemSettingsScreen()
+    }
+
+    // MARK: Step-by-step card (macOS 27.3 and later)
+
+    /// Opens the step System Settings is at and keeps the card beside its window. `windows` are Quartz rects.
+    func updateGuide(windows: [CGRect]) {
+        guard let state, state.isGuide, state.phase != .granted else { return }
+        let step = PermissionGuideRules.step(windows: windows)
+        let limited = permissions?.isLimitedToChosenApps ?? false
+        if state.step != step || state.isLimited != limited {
+            withAnimation(.easeOut(duration: 0.2)) {
+                state.step = step
+                state.isLimited = limited
+            }
+            fitGuide()
+        }
+        placeGuide(windows: windows)
+    }
+
+    /// The open step decides how tall the card is. Its top edge stays where it is.
+    private func fitGuide() {
+        guard let panel, let state else { return }
+        let height = Self.guideSize(state).height
+        var frame = panel.frame
+        frame.origin.y += frame.height - height
+        frame.size.height = height
+        if let origin = guideOrigin, origin == panel.frame.origin { guideOrigin = frame.origin }
+        panel.setFrame(frame, display: true)
+        panel.invalidateShadow()
+    }
+
+    private func placeGuide(windows: [CGRect]) {
+        guard let panel, ordersFront, Date() >= guideSettlesAt,
+              let target = Self.guideFrame(size: panel.frame.size, windows: windows) else { return }
+        if let guideOrigin, panel.frame.origin != guideOrigin { return }
+        if panel.frame.origin != target.origin { panel.setFrame(target, display: true) }
+        guideOrigin = panel.frame.origin
+    }
+
+    private static func guideFrame(size: CGSize, windows: [CGRect]) -> CGRect? {
+        guard let main = NSScreen.screens.first, let window = PermissionGuideRules.mainWindow(of: windows) else { return nil }
+        let rect = PermissionDragHelperLayout.cocoaRect(fromQuartz: window, mainScreenHeight: main.frame.height)
+        let screens = NSScreen.screens
+        guard let index = PermissionDragHelperLayout.screenIndex(showingMostOf: rect, screenFrames: screens.map(\.frame))
+        else { return nil }
+        return PermissionGuideLayout.frame(size: size, beside: rect, visibleFrame: screens[index].visibleFrame)
+    }
+
+    private static func guideSize(_ state: PermissionDragHelperState) -> CGSize {
+        NSHostingView(rootView: PermissionGuideView(state: state, icon: NSImage())).fittingSize
     }
 
     /// Moves the card to the screen System Settings is on. A System Settings that is just starting often has no
@@ -486,11 +560,15 @@ final class PermissionDragHelper {
     // MARK: Panel
 
     private func makePanel(state: PermissionDragHelperState) -> NSPanel {
-        let content = PermissionDragHelperView(
-            state: state,
-            icon: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath),
-            onClose: { [weak self] in self?.hide() }
-        )
+        let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+        let onClose: () -> Void = { [weak self] in self?.hide() }
+        let content = Group {
+            if state.isGuide {
+                PermissionGuideView(state: state, icon: icon, onClose: onClose)
+            } else {
+                PermissionDragHelperView(state: state, icon: icon, onClose: onClose)
+            }
+        }
         let hosting = FirstMouseHostingView(rootView: content)
         // Measure first: with no sizing options the hosting view reports no size at all (0 x 0).
         let size = hosting.fittingSize
@@ -535,8 +613,14 @@ final class PermissionDragHelper {
     }
 
     private func present(_ panel: NSPanel) {
-        let target = PermissionDragHelperLayout.frame(size: panel.frame.size,
-                                                      visibleFrame: Self.targetScreen(owner: ownerWindow).visibleFrame)
+        let size = panel.frame.size
+        let resting = PermissionDragHelperLayout.frame(size: size,
+                                                       visibleFrame: Self.targetScreen(owner: ownerWindow).visibleFrame)
+        let beside = state?.isGuide == true ? Self.guideFrame(size: size, windows: Self.systemSettingsWindows()) : nil
+        let target = beside ?? resting
+        guideOrigin = nil
+        // Not moved while it slides in.
+        guideSettlesAt = Date().addingTimeInterval(0.5)
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.setFrame(reduceMotion ? target : PermissionDragHelperLayout.offscreenFrame(for: target), display: false)
         panel.alphaValue = 0
@@ -578,22 +662,25 @@ final class PermissionDragHelper {
             .map { screens[$0] }
     }
 
-    /// The largest on-screen window of System Settings, in Quartz coordinates. Window bounds and owners can be
-    /// read without Screen Recording; titles (which Tabbit does not read) cannot.
     private static func systemSettingsWindowRect() -> CGRect? {
+        PermissionGuideRules.mainWindow(of: systemSettingsWindows())
+    }
+
+    /// System Settings' window and the sheets over it, in Quartz coordinates. Window bounds and owners can be
+    /// read without Screen Recording; titles (which Tabbit does not read) cannot.
+    private static func systemSettingsWindows() -> [CGRect] {
         let pids = Set(NSRunningApplication
             .runningApplications(withBundleIdentifier: PermissionDragHelperRules.systemSettingsBundleID)
             .map(\.processIdentifier))
         guard !pids.isEmpty,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                    kCGNullWindowID) as? [[String: Any]] else { return nil }
+                                                    kCGNullWindowID) as? [[String: Any]] else { return [] }
         return list.compactMap { info -> CGRect? in
             guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
                   (info[kCGWindowLayer as String] as? Int) == 0,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary else { return nil }
             return CGRect(dictionaryRepresentation: bounds as CFDictionary)
         }
-        .max { $0.width * $0.height < $1.width * $1.height }
     }
 
     private static func roundedMask(radius: CGFloat) -> NSImage {
@@ -660,6 +747,7 @@ struct PermissionDragHelperView: View {
     @State private var lift: CGFloat = 0
 
     private var phase: PermissionDragHelperPhase { state.phase }
+    private var canDrag: Bool { !state.hasOverrideList }
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -672,12 +760,13 @@ struct PermissionDragHelperView: View {
                         .offset(y: -4 * lift)
                         .contentTransition(.symbolEffect(.replace))
                         .accessibilityHidden(true)
-                    Text(PermissionDragHelperCopy.headline(phase, listed: state.listed))
+                    Text(PermissionDragHelperCopy.headline(phase, listed: state.listed, canDrag: canDrag))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.primary)
                         .contentTransition(.opacity)
                 }
-                Text(PermissionDragHelperCopy.detail(phase, kind: state.kind, listed: state.listed))
+                Text(PermissionDragHelperCopy.detail(phase, kind: state.kind, listed: state.listed,
+                                                     canDrag: canDrag))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -699,7 +788,7 @@ struct PermissionDragHelperView: View {
             RoundedRectangle(cornerRadius: PermissionDragHelperLayout.cornerRadius, style: .continuous)
                 .strokeBorder(Theme.cardStroke, lineWidth: 1)
         }
-        .overlay(alignment: .topTrailing) { closeButton }
+        .overlay(alignment: .topTrailing) { HelperCloseButton(snapshot: snapshot, action: onClose) }
         .task(id: phase) { await nudge() }
         .accessibilityElement(children: .contain)
     }
@@ -713,7 +802,7 @@ struct PermissionDragHelperView: View {
             // VoiceOver reads the drag source on top of it instead, which says what to do with it.
             .accessibilityHidden(true)
             .overlay {
-                if !snapshot && phase != .granted {
+                if !snapshot && phase != .granted && canDrag {
                     PermissionDragSource(icon: icon,
                                          label: PermissionDragHelperCopy.iconLabel(phase),
                                          onDragChanged: { dragging in state.isDragging = dragging },
@@ -728,23 +817,9 @@ struct PermissionDragHelperView: View {
             .frame(width: 60, height: 60)
     }
 
-    /// An 18 pt circle drawn, a 36 pt square to click: the card is reached from another app, by mouse.
-    private var closeButton: some View {
-        Image(systemName: "xmark")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(.secondary)
-            .frame(width: 18, height: 18)
-            .background(Theme.control, in: Circle())
-            .accessibilityHidden(true)
-            .padding(9)
-            .overlay {
-                if !snapshot { ClickTarget(label: "Close helper", action: onClose) }
-            }
-    }
-
     /// A few gentle hops of the icon (and its arrow) to say "pick me up", then rest. None with Reduce Motion.
     private func nudge() async {
-        guard !snapshot, !reduceMotion, phase == .waiting else {
+        guard !snapshot, !reduceMotion, phase == .waiting, canDrag else {
             lift = 0
             return
         }
@@ -758,6 +833,25 @@ struct PermissionDragHelperView: View {
             try? await Task.sleep(for: .milliseconds(200))
             withAnimation(.spring(response: 0.45, dampingFraction: 0.42)) { lift = 0 }
         }
+    }
+}
+
+/// An 18 pt circle drawn, a 36 pt square to click: the card is reached from another app, by mouse.
+struct HelperCloseButton: View {
+    var snapshot: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Image(systemName: "xmark")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.secondary)
+            .frame(width: 18, height: 18)
+            .background(Theme.control, in: Circle())
+            .accessibilityHidden(true)
+            .padding(9)
+            .overlay {
+                if !snapshot { ClickTarget(label: "Close helper", action: action) }
+            }
     }
 }
 

@@ -20,6 +20,7 @@ struct ModelsPage: View {
 
     var body: some View {
         SettingsPageScroll {
+            ModelUpgradeCard()
             SettingsSection(title: "Backend") {
                 SettingsCard {
                     SettingsRow(title: "Provider", subtitle: "Where suggestions come from.") {
@@ -96,6 +97,51 @@ struct ModelsPage: View {
 
     private func reloadInference() {
         Task { await InferenceService.shared.reload() }
+    }
+}
+
+/// The one-time offer of the better model, on the General and Models pages. Gone once taken or turned down.
+struct ModelUpgradeCard: View {
+    private let preferences = Preferences.shared
+    private let store = ModelStore.shared
+
+    var body: some View {
+        if let model = ModelUpgrade.offer(preferences: preferences, store: store) {
+            SettingsCard {
+                SettingsRow(title: ModelUpgrade.title, subtitle: subtitle(for: model),
+                            leading: { VendorBadge(vendor: model.vendor, size: 28) },
+                            trailing: { buttons(for: model) })
+            }
+        }
+    }
+
+    private func subtitle(for model: ModelEntry) -> String {
+        switch store.state(for: model.id) {
+        case .downloading: return "Downloading. Your suggestions keep working, and I switch over when it’s done."
+        case .failed(let message): return "Download failed: \(message)"
+        default: return ModelUpgrade.detail(for: model)
+        }
+    }
+
+    @ViewBuilder private func buttons(for model: ModelEntry) -> some View {
+        if case .downloading(let progress) = store.state(for: model.id) {
+            HStack(spacing: 8) {
+                Text(progress.formatted(.percent.precision(.fractionLength(0))))
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Button("Cancel") { store.cancelDownload(model.id) }
+                    .buttonStyle(.soft)
+            }
+        } else {
+            HStack(spacing: 8) {
+                Button("Not now") { preferences.hasDismissedModelUpgrade = true }
+                    .buttonStyle(.soft)
+                Button(store.state(for: model.id) == .installed
+                       ? "Switch" : "Download \(ModelCatalog.formattedSize(model.sizeBytes))") { store.upgrade(to: model.id) }
+                    .buttonStyle(.softProminent)
+            }
+        }
     }
 }
 

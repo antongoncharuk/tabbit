@@ -237,7 +237,7 @@ final class PermissionDragHelperControllerTests: XCTestCase {
         let switches = FakeSwitches()
         self.switches = switches
         let defaults = UserDefaults(suiteName: "PermissionDragHelperControllerTests-\(UUID().uuidString)")!
-        permissions = PermissionsCenter(defaults: defaults, read: { switches.on.contains($0) })
+        permissions = PermissionsCenter(defaults: defaults, hasOverrideList: false, read: { switches.on.contains($0) })
         helper = PermissionDragHelper(ordersFront: false)
     }
 
@@ -421,7 +421,7 @@ final class PermissionDragHelperRenderTests: XCTestCase {
 
     /// The app icon as one plain sRGB bitmap. Handed to ImageRenderer as is, its wide-gamut layers switch the whole
     /// render to another colour space and the PNG comes out greyed. The live card draws through AppKit and is fine.
-    private static func flattened(_ image: NSImage, side: Int) -> NSImage {
+    static func flattened(_ image: NSImage, side: Int) -> NSImage {
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
                                          samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?

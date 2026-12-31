@@ -33,6 +33,7 @@ enum SettingsSearchIndex {
         .init(title: "Use recent clipboard text", page: .general, keywords: ["copy", "copied", "paste", "pasteboard", "context"]),
         .init(title: "Fix typos", page: .general, keywords: ["spelling", "typo", "correct", "autocorrect"]),
         .init(title: "Suggest emoji", page: .general, keywords: ["emoji", "smiley", "emoticon"]),
+        .init(title: SystemPredictionsCopy.title, page: .general, keywords: ["inline", "predictive", "predictions", "prediction", "apple", "ghost", "gray", "conflict", "keyboard"]),
         .init(title: "Swiss spelling", page: .general, keywords: ["language", "languages", "german", "deutsch", "swiss", "switzerland", "ss", "eszett", "spelling"]),
         .init(title: "Languages", page: .general, keywords: ["language", "german", "french", "italian", "spanish", "deutsch", "français", "detect"]),
         .init(title: "Learned words", page: .general, keywords: ["vocabulary", "names", "acronyms", "dictionary", "phrases"]),

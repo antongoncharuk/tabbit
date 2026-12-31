@@ -610,6 +610,18 @@ final class OnboardingRenderTests: XCTestCase {
                 model.modelStateOverride = .notInstalled
                 return model
             }),
+            ("3-brain-8gb", {
+                let model = OnboardingModel(step: .model, keys: .defaults, isSnapshot: true)
+                model.modelStateOverride = .notInstalled
+                model.modelAdvice = ModelAdvice(memoryBytes: 8 << 30)
+                return model
+            }),
+            ("3-brain-32gb", {
+                let model = OnboardingModel(step: .model, keys: .defaults, isSnapshot: true)
+                model.modelStateOverride = .notInstalled
+                model.modelAdvice = ModelAdvice(memoryBytes: 32 << 30)
+                return model
+            }),
             ("3-brain-downloading", {
                 let model = OnboardingModel(step: .model, keys: .defaults, isSnapshot: true)
                 model.modelStateOverride = .downloading(progress: 0.42)

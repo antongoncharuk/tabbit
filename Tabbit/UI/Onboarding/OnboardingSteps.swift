@@ -227,7 +227,11 @@ struct PermissionsContent: View {
                         .onboardingEntrance(2)
                 }
                 if allGranted && needsRestart {
-                    RestartNote()
+                    RestartNote(text: "It takes a second, and your setup stays just as it is.")
+                        .transition(.opacity)
+                        .onboardingEntrance(3)
+                } else if grantedOverride == nil && permissions.isLimitedToChosenApps {
+                    RestartNote(text: PermissionGuideCopy.limitedDetail)
                         .transition(.opacity)
                         .onboardingEntrance(3)
                 } else {
@@ -237,6 +241,8 @@ struct PermissionsContent: View {
                             .foregroundStyle(.secondary)
                         Text(allGranted
                              ? "You can turn these off any time in System Settings › Privacy & Security."
+                             : permissions.hasOverrideList
+                             ? "macOS shows a big warning for the first one. I’ll show you each click, and what I really do with it."
                              : "Switch \(Brand.name) on in System Settings, then come back. This page notices by itself.")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
@@ -265,12 +271,14 @@ struct PermissionsContent: View {
 /// Under the tiles once both are on but Tabbit has to start again to use them: a line and the Restart button.
 /// The tour saved this step, so it opens right here again.
 private struct RestartNote: View {
+    var text: String
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "arrow.clockwise")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text("It takes a second, and your setup stays just as it is.")
+            Text(text)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -415,14 +423,14 @@ private struct PermissionTileButtonStyle: ButtonStyle {
 
 // MARK: - Make it yours
 
-/// What Tabbit may learn from your own writing: two switches as big tiles, like the permissions, then one
-/// plain line about where it all stays. Each tile writes its preference the moment it flips.
+/// What Tabbit may learn from your own writing: two switches as big tiles, like the permissions, then a slim one
+/// for macOS's own grey suggestions and one plain line about where it all stays. Each writes the moment it flips.
 struct PersonalizeContent: View {
     var model: OnboardingModel
 
     var body: some View {
         StageColumn(top: 178) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 16) {
                     LearningTile(kind: .words, symbol: "textformat.abc",
                                  why: "Names, acronyms and other words you use that a dictionary doesn’t know.",
@@ -435,19 +443,66 @@ struct PersonalizeContent: View {
                                  isOn: model.learns(.phrases), toggle: { model.toggleLearning(.phrases) })
                         .onboardingEntrance(2)
                 }
+                SystemPredictionsRow(isOff: model.systemPredictionsOff, toggle: model.toggleSystemPredictions)
+                    .onboardingEntrance(3)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                    Text("Everything stays on this Mac. You can see and delete it in Settings.")
+                    Text("What I learn stays on this Mac. You can see and delete it in Settings.")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 4)
-                .onboardingEntrance(3)
+                .onboardingEntrance(4)
             }
         }
+        .onAppear { model.systemPredictions?.refresh() }
+    }
+}
+
+/// macOS has grey suggestions of its own, in the very spot where Tabbit's go. The whole row is the switch.
+private struct SystemPredictionsRow: View {
+    var isOff: Bool
+    var toggle: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(SystemPredictionsCopy.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(SystemPredictionsCopy.detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                LiveSwitch(isOn: isOff)
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 52)
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(OnboardingPalette.sheet)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(isOff ? Theme.positive.opacity(0.45) : OnboardingPalette.sheetStroke,
+                                  lineWidth: isOff ? 1.5 : 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.62), value: isOff)
+        }
+        .buttonStyle(PermissionTileButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(SystemPredictionsCopy.title), \(isOff ? "on" : "off")")
+        .accessibilityHint(SystemPredictionsCopy.detail)
+        .accessibilityAddTraits(.isToggle)
     }
 }
 
@@ -486,7 +541,7 @@ private struct LearningTile: View {
             Text(kind.title)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.primary)
-                .padding(.top, 16)
+                .padding(.top, 10)
             Text(why)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
@@ -494,19 +549,19 @@ private struct LearningTile: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 5)
-            Spacer(minLength: 14)
+            Spacer(minLength: 6)
             // The user's own words in the system face, the guess in suggestion grey.
             (Text(demo.typed).foregroundStyle(.primary) + Text(demo.ghost).foregroundStyle(OnboardingPalette.ghost))
                 .font(.system(size: 13))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .opacity(isOn ? 1 : 0.4)
-                .frame(minHeight: 34, alignment: .leading)
+                .frame(minHeight: 18, alignment: .leading)
                 .accessibilityHidden(true)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: 196)
+        .frame(height: 172)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(OnboardingPalette.sheet)
@@ -529,18 +584,23 @@ private struct LearningTile: View {
 struct BrainContent: View {
     /// Review renders only: draw the recommended model as if it were in this state.
     var stateOverride: ModelInstallState?
+    var advice = ModelAdvice.current
 
     private let store = ModelStore.shared
     @Bindable private var preferences = Preferences.shared
     @State private var appleStatus = AppleIntelligenceStatus.current
-    @State private var estimate = DownloadEstimate()
+    @State private var estimates: [String: DownloadEstimate] = [:]
+
+    private var offered: [ModelEntry] { OnboardingModelChoice.offered(in: store.catalog, advice: advice) }
+    /// Three choices are drawn a little lower, so the notes under them keep their place.
+    private var rowHeight: CGFloat { offered.count > 1 && appleStatus.isAvailable ? 64 : 76 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
         StageColumn(top: 178) {
-            VStack(alignment: .leading, spacing: 12) {
-                if let model = OnboardingModelChoice.recommended(in: store.catalog) {
-                    recommendedOption(model)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(offered) { model in
+                    localOption(model, recommended: model.id == offered.first?.id)
                         .onboardingEntrance(1)
                 }
                 if appleStatus.isAvailable {
@@ -560,6 +620,16 @@ struct BrainContent: View {
                     }
                     .onboardingEntrance(2)
                 }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "memorychip")
+                        .font(.system(size: 11))
+                    Text(advice.note(appleIsAvailable: appleStatus.isAvailable))
+                        .font(.system(size: 12))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+                .onboardingEntrance(3)
             }
         }
         // Set apart just above the footer: the way out for people who brought their own model.
@@ -578,7 +648,10 @@ struct BrainContent: View {
             .onboardingEntrance(3)
         }
         }
-        .onAppear { store.refresh() }
+        .onAppear {
+            store.refresh()
+            for model in offered { estimates[model.id] = DownloadEstimate() }
+        }
     }
 
     private var readyLabel: some View {
@@ -587,29 +660,32 @@ struct BrainContent: View {
             .foregroundStyle(Theme.positive)
     }
 
-    private func recommendedOption(_ model: ModelEntry) -> some View {
-        let state = stateOverride ?? store.state(for: model.id)
-        let selected = stateOverride == .installed
-            || (stateOverride == nil && preferences.provider == .llama && store.selectedID == model.id)
+    private func localOption(_ model: ModelEntry, recommended: Bool) -> some View {
+        let override: ModelInstallState? = recommended ? stateOverride : stateOverride.map { _ in .notInstalled }
+        let state = override ?? store.state(for: model.id)
+        let selected = override == .installed
+            || (override == nil && preferences.provider == .llama && store.selectedID == model.id)
         return option(selected: selected || isDownloading(state)) {
             VendorBadge(vendor: model.vendor, size: 34, monochrome: true)
         } title: {
             HStack(spacing: 8) {
                 Text(model.name)
-                Text("Recommended")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(OnboardingPalette.orangeText)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(OnboardingPalette.orange.opacity(0.12), in: Capsule())
+                if recommended {
+                    Text("Recommended")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(OnboardingPalette.orangeText)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(OnboardingPalette.orange.opacity(0.12), in: Capsule())
+                }
             }
         } detail: {
             if case .downloading(let progress) = state {
                 Text(DownloadEstimate.text(progress: progress, totalBytes: model.sizeBytes,
-                                           secondsLeft: estimate.update(progress)))
+                                           secondsLeft: estimates[model.id]?.update(progress)))
                     .monospacedDigit()
             } else {
-                Text(model.detail)
+                Text(recommended ? model.detail : "\(ModelCatalog.formattedSize(model.sizeBytes)) · a bit better, a bit slower")
             }
         } trailing: {
             switch state {
@@ -618,7 +694,7 @@ struct BrainContent: View {
                     store.download(model.id)
                     store.select(model.id)
                 }
-                .buttonStyle(OnboardingPrimaryButtonStyle())
+                .modifier(DownloadButtonLook(prominent: recommended))
             case .downloading(let progress):
                 HStack(spacing: 12) {
                     OnboardingProgressBar(value: progress)
@@ -661,7 +737,7 @@ struct BrainContent: View {
             trailing()
         }
         .padding(.horizontal, 18)
-        .frame(minHeight: 76)
+        .frame(minHeight: rowHeight)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(OnboardingPalette.sheet)
@@ -671,6 +747,19 @@ struct BrainContent: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(selected ? OnboardingPalette.orange.opacity(0.7) : OnboardingPalette.sheetStroke,
                               lineWidth: selected ? 1.5 : 1)
+        }
+    }
+}
+
+/// One orange button on the page: the recommended model's.
+private struct DownloadButtonLook: ViewModifier {
+    var prominent: Bool
+
+    func body(content: Content) -> some View {
+        if prominent {
+            content.buttonStyle(OnboardingPrimaryButtonStyle())
+        } else {
+            content.buttonStyle(.soft)
         }
     }
 }

@@ -6,6 +6,7 @@ struct GeneralPage: View {
 
     var body: some View {
         SettingsPageScroll {
+            ModelUpgradeCard()
             SettingsCard {
                 SuggestionsActiveRow(isOn: $preferences.suggestionsEnabled)
                 CardDivider()
@@ -61,6 +62,8 @@ struct GeneralPage: View {
                         title: "Suggest emoji",
                         subtitle: "Offer a fitting emoji after a sentence like “Happy birthday!”. Not in apps with the Professional style.",
                         isOn: $preferences.suggestEmoji)
+                    CardDivider()
+                    SystemPredictionsSettingsRow()
                 }
             }
 
@@ -111,6 +114,18 @@ private struct SuggestionsActiveRow: View {
                             .labelsHidden()
                             .toggleStyle(.switch)
                     })
+    }
+}
+
+private struct SystemPredictionsSettingsRow: View {
+    private let predictions = SystemPredictions.shared
+
+    var body: some View {
+        SettingsToggleRow(
+            title: SystemPredictionsCopy.title,
+            subtitle: "\(SystemPredictionsCopy.detail) The same as “Show inline predictive text” in System Settings › Keyboard.",
+            isOn: Binding(get: { predictions.areOff }, set: { predictions.setOff($0) }))
+            .onAppear { predictions.refresh() }
     }
 }
 

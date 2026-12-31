@@ -17,6 +17,14 @@ struct PermissionsPage: View {
                         }
                     }
                 }
+                if permissions.isLimitedToChosenApps {
+                    SettingsCard {
+                        SettingsRow(title: "Almost there", subtitle: PermissionGuideCopy.limitedDetail) {
+                            Button("Restart \(Brand.name)") { AppRelauncher.relaunch(reopeningSettingsOn: .permissions) }
+                                .buttonStyle(.soft)
+                        }
+                    }
+                }
                 SettingsCard {
                     ForEach(Array(PermissionKind.allCases.enumerated()), id: \.element) { index, kind in
                         if index > 0 { CardDivider() }
@@ -26,7 +34,9 @@ struct PermissionsPage: View {
             }
 
             HStack(alignment: .center, spacing: 16) {
-                Text("Grant opens System Settings, with a \(Brand.name) icon you can drag into the list. Already there? Just switch it on.")
+                Text(permissions.hasOverrideList
+                     ? "Grant opens System Settings and shows you what to click. This macOS calls Accessibility “\(PermissionGuideCopy.listName)”."
+                     : "Grant opens System Settings, with a \(Brand.name) icon you can drag into the list. Already there? Just switch it on.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
