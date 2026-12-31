@@ -14,10 +14,10 @@ enum Synonyms {
     private static let maxSentenceLength = 300
 
     /// For a model that only continues text: it goes on with the list for the last sentence. Examples in the sentence's own
-    /// language keep the answer in that language and in the same form of the word.
+    /// language keep the answer in that language and in the same form of the word; one of each while it is unknown.
     static func prompt(_ request: SynonymRequest) -> String {
-        let language = LanguageDetection.detect(selection: request.sentence) ?? .english
-        return examples[language, default: []].map { question(SynonymRequest(word: $0.word, sentence: $0.sentence)) + " \($0.synonyms)\n\n" }
+        let known = LanguageDetection.detect(selection: request.sentence).flatMap { examples[$0] }
+        return (known ?? WritingLanguage.allCases.compactMap { examples[$0]?.first }).map { question(SynonymRequest(word: $0.word, sentence: $0.sentence)) + " \($0.synonyms)\n\n" }
             .joined() + question(request)
     }
 
