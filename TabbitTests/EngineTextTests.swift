@@ -190,6 +190,13 @@ final class EngineCompletionCleanerTests: XCTestCase {
         CompletionCleaner.clean(raw, prefix: prefix, suffix: suffix, maxWords: maxWords)
     }
 
+    func testTextWithHiddenCharactersIsTurnedDown() {
+        for hidden in ["\u{202E}", "\u{2066}", "\u{200B}", "\u{2060}", "\u{FEFF}", "\u{E0041}", "\u{1B}"] {
+            XCTAssertNil(clean("me is\(hidden) Alex."), hidden.unicodeScalars.map { String($0.value, radix: 16) }.joined())
+        }
+        for normal in ["me 👩‍💻", "me 🏴󠁧󠁢󠁥󠁮󠁧󠁿", "me می‌خواهم", "me\nis"] { XCTAssertNotNil(clean(normal), normal) }
+    }
+
     func testKeepsWordContinuationAndLeadingSpaceAfterAWord() {
         XCTAssertEqual(clean("me is Alex."), .init(text: "me is Alex.", isFinal: false))
         XCTAssertEqual(clean(" there", prefix: "Hello"), .init(text: " there", isFinal: false))
