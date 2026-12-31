@@ -89,7 +89,7 @@ protocol CompletionBackend: AnyObject {
     /// Continue the text. Streams text pieces; finishes at the word limit, a newline or end of sentence.
     func complete(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error>
     /// The likeliest next words, likeliest first, each as it would be inserted at the caret. None when the
-    /// chance that one of them is right is below `minChance`.
+    /// chance that one of them is right is below `minChance`, or when a number is likely.
     func wordChoices(_ request: CompletionRequest, minChance: Float) -> AsyncThrowingStream<String, Error>
     /// Synonyms for a word in its sentence, as one line of text for `Synonyms.parse`.
     func synonyms(_ request: SynonymRequest) -> AsyncThrowingStream<String, Error>

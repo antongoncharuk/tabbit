@@ -44,6 +44,24 @@ final class WordChoiceSearchTests: XCTestCase {
         XCTAssertEqual(words(model), [" we"])
     }
 
+    func testNothingIsListedWhenANumberIsLikely() {
+        func words(_ next: [(String, Float)], healing: String = "", after space: [(String, Float)] = []) -> [String] {
+            WordChoiceSearch(maxNumberChance: 0.3).words(healing: healing) { path, _ in
+                let tokens = path.isEmpty ? next : path == [1] && !space.isEmpty ? space : [(".", 1)]
+                return tokens.enumerated().map {
+                    WordChoiceSearch.Next(token: Int32($0.offset + 1), bytes: Array($0.element.0.utf8), probability: $0.element.1)
+                }
+            }
+        }
+        XCTAssertEqual(words([(" noon", 0.5), (" 7", 0.1), (" 8", 0.1)]), [" noon"])
+        XCTAssertEqual(words([(" noon", 0.5), (" 7", 0.2), (" 8", 0.2)]), [], "digits count together")
+        XCTAssertEqual(words([(" ", 0.4), (" noon", 0.6)], after: [("1", 0.5), ("7", 0.4)]), [], "the space is a token of its own")
+        XCTAssertEqual(words([(" ", 0.4), (" noon", 0.6)], healing: " ", after: [("1", 0.5), ("7", 0.4)]), [], "the space is typed")
+        XCTAssertEqual(words([("10", 0.4), ("1st", 0.6)], healing: "1"), [], "the number goes on")
+        let full = ["a", "b", "c", "d", "e"].map { (" " + $0, Float(0.13)) }
+        XCTAssertEqual(words([(" ", 0.35)] + full, after: [("1", 0.95)]), [], "seen before the list is full")
+    }
+
     func testNothingIsListedWhenTheWordsAreUnlikelyTogether() {
         let next = [(" we", Float(0.2)), (" you", 0.1)].enumerated().map {
             WordChoiceSearch.Next(token: Int32($0.offset + 1), bytes: Array($0.element.0.utf8), probability: $0.element.1)
@@ -110,6 +128,26 @@ final class EngineWordChoiceTests: XCTestCase {
         await h.waitUntil("the rest stays") { h.presenter.events.last == .update(" is Alex.") }
         XCTAssertEqual(h.focus.before, "My name")
         XCTAssertEqual(h.backend.requests.count, 1)
+    }
+
+    func testASuggestedNumberListsNothing() async {
+        let h = EngineHarness(replies: [["10 with Anna."]], knownWords: ["we", "meet", "at", "noon", "lunch"])
+        h.preferences.swissSpelling = false
+        h.backend.choices = ["noon", "lunch"]
+        h.type("We meet at ")
+        await h.waitUntil("the choices are in") { !h.backend.choiceRequests.isEmpty }
+        await h.settle()
+        XCTAssertTrue(h.presenter.isVisible)
+        XCTAssertTrue(h.presenter.choices.isEmpty)
+    }
+
+    func testNoWordsFromTheModelListNothing() async {
+        let h = EngineHarness(replies: [["noon with Anna."]], knownWords: ["we", "meet", "at", "noon"])
+        h.type("We meet at ")
+        await h.waitUntil("the model was asked") { !h.backend.choiceRequests.isEmpty }
+        await h.settle()
+        XCTAssertTrue(h.presenter.isVisible)
+        XCTAssertTrue(h.presenter.choices.isEmpty, "not the suggested word alone")
     }
 
     func testPlainDigitsType() async {

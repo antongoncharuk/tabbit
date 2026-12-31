@@ -1432,6 +1432,8 @@ final class CompletionEngine {
             let start = text.first?.isWhitespace == true ? "" : Self.typedWord(before: request.prefix)
             return WordChoice(text: text, label: (start + text).trimmingCharacters(in: .whitespaces))
         }
+        // A suggested number is likely typed: its digit must not take a row.
+        if first?.first(where: { !$0.isWhitespace })?.isNumber == true { return [] }
         // "e-mail" and "email" are one word.
         func key(_ choice: WordChoice) -> String { SuggestionGuard.normalized(choice.label).filter(\.isLetter) }
         var list = first.map { [choice($0)] } ?? []

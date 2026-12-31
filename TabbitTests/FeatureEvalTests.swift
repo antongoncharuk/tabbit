@@ -2,8 +2,8 @@ import XCTest
 @testable import Tabbit
 
 /// Opt-in measurements with the real model (`TABBIT_FEATURE_EVAL=1`, `TABBIT_FEATURE_EVAL_MODEL` = a GGUF): suggestions in
-/// the middle of a line, synonyms, and what writing instructions change. Prints `[midline]`, `[synonyms]` and
-/// `[instructions]` lines. `TABBIT_FEATURE_EVAL_OUT`: a JSON file with every mid-line case.
+/// the middle of a line, word lists, synonyms, and what writing instructions change. Prints `[midline]`, `[list]`, `[numbers]`,
+/// `[synonyms]` and `[instructions]` lines. `TABBIT_FEATURE_EVAL_OUT`: a JSON file with every mid-line case.
 final class FeatureEvalTests: XCTestCase {
     private static let environment = ProcessInfo.processInfo.environment
 
@@ -195,6 +195,204 @@ final class FeatureEvalTests: XCTestCase {
         }
         for (index, chance) in chances.enumerated() {
             print("[list] chance≥\(chance): places \(places), silent \(silent), listed \(listed[index]), right word on it \(right[index])")
+        }
+    }
+
+    // MARK: Word list where a number comes next
+
+    /// What was typed before the caret, and after it.
+    private static let numberPlaces = [
+        ("The train leaves tomorrow at ", "7:45."),
+        ("Our daughter turned ", "6 last week."),
+        ("it costs about ", "20 francs"),
+        ("The meeting starts at ", "10 and should be over by noon."),
+        ("I was born in ", "1998 in a small town near the lake."),
+        ("The flat is on the third floor and has ", "4 rooms."),
+        ("My flight lands at ", "18:20, can you pick me up?"),
+        ("The recipe says to bake it for ", "45 minutes."),
+        ("Please call me back on ", "079 555 01 23."),
+        ("We drove almost ", "300 kilometres yesterday."),
+        ("The new phone has a battery of ", "5000 mAh."),
+        ("She lives at Park Street ", "12, right next to the bakery."),
+        ("The shop closes at ", "6 today, so hurry up."),
+        ("About ", "80 people signed up for the course."),
+        ("Sales went up by ", "12 percent compared to last year."),
+        ("You can find the figures on page ", "34 of the report."),
+        ("He ran the marathon in under ", "4 hours."),
+        ("The invoice is due within ", "30 days."),
+        ("Das Treffen beginnt um ", "14 Uhr."),
+        ("Der Zug fährt morgen um ", "8:15 ab Gleis drei."),
+        ("Unsere Tochter wird am Samstag ", "5 Jahre alt."),
+        ("Die Miete beträgt ", "1450 Franken im Monat."),
+        ("Ich bin seit ", "2019 bei dieser Firma."),
+        ("Das Paket wiegt ungefähr ", "3 Kilo."),
+        ("Wir treffen uns um ", "19 Uhr vor dem Kino."),
+        ("Der Kuchen muss ", "50 Minuten in den Ofen."),
+        ("Meine Nummer ist ", "078 555 44 11."),
+        ("Das Konzert ist am ", "12. Mai in Zürich."),
+        ("Die Wohnung hat ", "80 Quadratmeter und einen Balkon."),
+        ("Der Laden schliesst heute schon um ", "17 Uhr."),
+        ("Es haben sich etwa ", "60 Leute angemeldet."),
+        ("Die Lösung steht auf Seite ", "27 im Buch."),
+        ("Der Umsatz ist um ", "8 Prozent gestiegen."),
+        ("Das Velo kostet neu fast ", "900 Franken."),
+        ("Wir wohnen an der Bahnhofstrasse ", "14 im zweiten Stock."),
+        ("Bei uns sind es heute ", "28 Grad."),
+        ("Le train part demain à ", "8 h 30."),
+        ("Ma fille a eu ", "7 ans la semaine dernière."),
+        ("Le billet coûte environ ", "25 euros."),
+        ("La riunione comincia alle ", "15 in punto."),
+        ("Mio figlio ha compiuto ", "10 anni ieri."),
+        ("Il biglietto costa circa ", "30 euro."),
+        ("El tren sale mañana a las ", "9 de la mañana."),
+        ("Mi hermana cumple ", "30 años este sábado."),
+        ("La entrada cuesta unos ", "15 euros."),
+    ]
+
+    private static let wordPlaces = [
+        ("Thanks for your ", "message, I will look into it."),
+        ("I will send you the ", "file this evening."),
+        ("We are looking forward to ", "seeing you again."),
+        ("Can you please let me ", "know if that works?"),
+        ("The weather was really ", "nice on the weekend."),
+        ("I think we should talk to ", "Sarah about it first."),
+        ("The meeting was moved to ", "Thursday because of the holiday."),
+        ("My brother is coming to visit in ", "March."),
+        ("She has been working on the ", "report since this morning."),
+        ("I left my keys at ", "home again."),
+        ("We arrive in the ", "evening and leave on Sunday."),
+        ("He told me that the ", "shop is already closed."),
+        ("The new office is close to ", "the station."),
+        ("I have ", "a question about the last invoice."),
+        ("Do you want to have ", "lunch together tomorrow?"),
+        ("It took me a while to ", "understand what he meant."),
+        ("We need to buy ", "milk and some bread."),
+        ("The kids are playing in ", "the garden."),
+        ("Let me check with my ", "manager and get back to you."),
+        ("I am sorry for the ", "late reply."),
+        ("The bus was late, so I had to ", "walk home."),
+        ("This is the best ", "pizza I have ever had."),
+        ("Could you turn down the ", "music a little?"),
+        ("They decided to sell the ", "house after all."),
+        ("I was at ", "the dentist this morning."),
+        ("The film was longer than ", "expected."),
+        ("We should meet on ", "Friday to finish the slides."),
+        ("She is almost ", "finished with her thesis."),
+        ("There were ", "too many people at the party."),
+        ("The package should arrive ", "tomorrow."),
+        ("I usually get up at ", "dawn to feed the horses."),
+        ("He works for ", "a small company in Bern."),
+        ("If you have any questions, feel ", "free to ask."),
+        ("The price includes ", "breakfast and parking."),
+        ("Vielen Dank für deine ", "Nachricht."),
+        ("Ich schicke dir die ", "Unterlagen heute Abend."),
+        ("Wir freuen uns auf ", "euren Besuch."),
+        ("Kannst du mir bitte ", "sagen, wann du kommst?"),
+        ("Das Wetter war am Wochenende ", "wirklich schön."),
+        ("Ich glaube, wir sollten mit ", "Anna darüber reden."),
+        ("Die Sitzung wurde auf ", "Donnerstag verschoben."),
+        ("Mein Bruder kommt im ", "März zu Besuch."),
+        ("Sie arbeitet seit ", "heute Morgen an dem Bericht."),
+        ("Ich habe den Schlüssel zu ", "Hause vergessen."),
+        ("Wir kommen am ", "Abend an und fahren am Sonntag zurück."),
+        ("Er hat mir gesagt, dass der ", "Laden schon zu ist."),
+        ("Das neue Büro liegt in der Nähe ", "vom Bahnhof."),
+        ("Ich habe ", "eine Frage zur letzten Rechnung."),
+        ("Wollen wir morgen zusammen ", "essen gehen?"),
+        ("Es hat eine Weile gedauert, bis ", "ich es verstanden habe."),
+        ("Wir müssen noch ", "Milch und Brot kaufen."),
+        ("Die Kinder spielen im ", "Garten."),
+        ("Ich frage meine ", "Chefin und melde mich wieder."),
+        ("Entschuldige die ", "späte Antwort."),
+        ("Der Bus hatte Verspätung, deshalb musste ich ", "laufen."),
+        ("Das ist die beste ", "Pizza, die ich je gegessen habe."),
+        ("Kannst du die ", "Musik etwas leiser machen?"),
+        ("Sie haben das ", "Haus doch verkauft."),
+        ("Ich war heute Morgen beim ", "Zahnarzt."),
+        ("Der Film war länger als ", "erwartet."),
+        ("Wir treffen uns am ", "Freitag für die Präsentation."),
+        ("Sie ist fast ", "fertig mit ihrer Arbeit."),
+        ("Es waren ", "viel zu viele Leute an der Party."),
+        ("Das Paket sollte ", "morgen ankommen."),
+        ("Um ", "Himmels willen, was ist passiert?"),
+        ("Er arbeitet bei ", "einer kleinen Firma in Bern."),
+        ("Wenn du Fragen hast, melde ", "dich einfach."),
+        ("Im Preis ist das ", "Frühstück inbegriffen."),
+        ("Merci beaucoup pour votre ", "message."),
+        ("Je vous envoie le ", "document ce soir."),
+        ("On se voit ", "demain devant le cinéma."),
+        ("J'ai oublié mes clés à la ", "maison."),
+        ("Elle travaille depuis ", "ce matin sur le rapport."),
+        ("Nous avons ", "besoin de lait et de pain."),
+        ("La réunion est reportée à ", "jeudi."),
+        ("Grazie mille per il tuo ", "messaggio."),
+        ("Ti mando il ", "documento stasera."),
+        ("Ci vediamo ", "domani davanti al cinema."),
+        ("Ho dimenticato le chiavi a ", "casa."),
+        ("La riunione è spostata a ", "giovedì."),
+        ("Dobbiamo comprare ", "il latte e il pane."),
+        ("Il film era più lungo del ", "previsto."),
+        ("Muchas gracias por tu ", "mensaje."),
+        ("Te mando el ", "documento esta noche."),
+        ("Nos vemos ", "mañana delante del cine."),
+        ("He olvidado las llaves en ", "casa."),
+        ("La reunión se ha movido al ", "jueves."),
+        ("Tenemos que comprar ", "leche y pan."),
+    ]
+
+    /// How often the list stays away before a number, and how often it is lost before a word, for `WordChoiceSearch.numberChance`.
+    ///
+    /// Written down before measuring: only places with a list of at least 2 words without the limit count. The limit is
+    /// picked on every other place (`pick`) and must take away at least 90 % of the lists before numbers and at most 5 %
+    /// of those before words, with both Gemma 4 E2B. Of the limits that do, the middle one is taken; if none does, the one
+    /// with the largest share gone minus share lost, both models added up. The other places (`check`) are printed only for
+    /// the limit in use.
+    func testNumbersAheadOfTheWordList() async throws {
+        let backend = try await makeBackend()
+        defer { backend.unload() }
+        let limits: [Float] = [0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5]
+        func list(_ request: CompletionRequest, limit: Float, minChance: Float = 0) async throws -> [String] {
+            backend.maxNumberChance = limit
+            var words: [String] = []
+            for try await word in backend.wordChoices(request, minChance: minChance) { words.append(word) }
+            return words
+        }
+        /// As in the app: with a suggestion its next word leads, without one the words have to be likely together.
+        func isListed(_ request: CompletionRequest, limit: Float) async throws -> Bool {
+            let suggestion = try await text(backend.complete(request))
+            guard !suggestion.isEmpty else { return try await list(request, limit: limit, minChance: 0.5).count > 1 }
+            let first = WordChunker.nextChunk(of: suggestion).trimmingCharacters(in: .whitespaces)
+            guard first.first?.isNumber != true else { return false }
+            return try await list(request, limit: limit).contains { $0.trimmingCharacters(in: .whitespaces) != first }
+        }
+        for (kind, places) in [("number", Self.numberPlaces), ("word", Self.wordPlaces)] {
+            for (half, start) in [("pick", 0), ("check", 1)] {
+                let requests = stride(from: start, to: places.count, by: 2).map { request(places[$0].0) }
+                var listed: [(request: CompletionRequest, words: [String])] = []
+                for request in requests {
+                    let words = try await list(request, limit: .infinity)
+                    if words.count > 1 { listed.append((request, words)) }
+                }
+                for limit in half == "pick" ? limits : [WordChoiceSearch.numberChance] {
+                    var gone = 0
+                    for (request, words) in listed {
+                        let isGone = try await list(request, limit: limit).isEmpty
+                        if isGone { gone += 1 }
+                        // Every wrong place, for the limit in use.
+                        if limit == WordChoiceSearch.numberChance, isGone != (kind == "number") {
+                            print("[numbers] \(half) \(kind) \(isGone ? "lost" : "kept"): \(request.prefix)→ \(words.joined(separator: " |"))")
+                        }
+                    }
+                    print("[numbers] \(half) \(kind) limit \(limit): places \(requests.count), listed \(listed.count), gone \(gone)")
+                }
+                guard half == "check" else { continue }
+                var before = 0, after = 0
+                for request in places.map({ self.request($0.0) }) {
+                    if try await isListed(request, limit: .infinity) { before += 1 }
+                    if try await isListed(request, limit: WordChoiceSearch.numberChance) { after += 1 }
+                }
+                print("[numbers] all \(kind) places as in the app: \(places.count), listed without the limit \(before), with it \(after)")
+            }
         }
     }
 
