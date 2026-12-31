@@ -71,14 +71,15 @@ or at a sentence start. Tab keeps its normal meaning there. Esc closes the list 
   Intelligence, Ollama and LM Studio list nothing: `CompletionBackend.wordChoices` is empty by default.
 - `CompletionEngine.choiceRequest` keeps that prompt's request in memory while the suggestion is up, and no longer.
 - Plain digits stay safe to type. The list only comes once the user has stopped typing for a second. A number pressed
-  within 0.25 s of the list appearing was meant as text, so it types. A number that is not listed types as always. There
+  within 0.25 s of the list appearing was meant as text, so it types. So does one after a held letter, which picks one of
+  macOS's accents, and one typed with an input method. A number that is not listed types as always. There
   is no list where the model thinks a number may come next ("The train leaves at").
 - ⌃ with the number takes a word too. ⌥ does not, because ⌥ with a digit types a character on many layouts (# and [ on
   Swiss German). "Switch to Desktop 1" and so on in System Settings use the ⌃ keys where the user turned them on.
 
 ## Synonyms
 
-A word or short phrase that stays selected for a moment gets the same kind of list under it, with up to nine words and
+A word or short phrase that stays selected for a moment gets the same kind of list under it, with up to five words and
 the same keys (`SynonymController`, `Preferences.showSynonyms`). `Synonyms` builds a prompt of examples in the
 sentence's language that the suggestion model continues, so no second model is loaded. The field is read again before
 the word is swapped.
