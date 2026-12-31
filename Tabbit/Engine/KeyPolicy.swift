@@ -71,11 +71,13 @@ enum KeyClassifier {
     }
 
     /// A key that types 1 to 9, on the top row (with Shift on a French keyboard) or the keypad: the index of the
-    /// numbered word (from 0). Not while the key is held down: that is typing.
+    /// numbered word (from 0). Not while the key is held down: that is typing. Not with an input method (Pinyin,
+    /// Japanese) either: its own candidates are picked with numbers.
     static func plainChoiceIndex(of key: KeyStroke) -> Int? {
         guard !key.isRepeat, key.modifiers.isDisjoint(with: [.command, .control, .option]),
-              let characters = key.characters else { return nil }
-        return plainNumbers.firstIndex(of: characters)
+              let characters = key.characters, let index = plainNumbers.firstIndex(of: characters),
+              !KeyboardLayout.isInputMethodActive else { return nil }
+        return index
     }
 
     private static let plainNumbers = (1...9).map(String.init)
