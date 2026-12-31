@@ -12,13 +12,16 @@ struct RewritePanelActions {
 /// The rewrite panel: original excerpt, the presets' chips (or the Translate row's languages), a custom instruction
 /// field that can be saved as a preset, and the streamed result.
 struct RewritePanelView: View {
-    static let width: CGFloat = 392
     static let cornerRadius: CGFloat = 14
 
     @Bindable var session: RewriteSession
     let actions: RewritePanelActions
+    /// The size the user gave the panel.
+    var layout = RewritePanelLayout()
     /// Reports the ideal size whenever the content changes, so the window can follow it.
     var onSizeChange: (CGSize) -> Void = { _ in }
+    /// Reports the height of the result area, nil when it goes away.
+    var onResultHeightChange: (CGFloat?) -> Void = { _ in }
 
     @FocusState private var isInstructionFocused: Bool
     @FocusState private var isPresetNameFocused: Bool
@@ -40,12 +43,15 @@ struct RewritePanelView: View {
                 }
             }
             if session.phase != .choosing {
-                RewriteResultSection(session: session, actions: actions)
+                RewriteResultSection(session: session, actions: actions, layout: layout,
+                                     onHeightChange: onResultHeightChange)
             }
         }
         .padding(14)
-        .frame(width: Self.width, alignment: .topLeading)
+        .frame(width: layout.width, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
+        // Any spot without a control moves the panel.
+        .background { WindowMoveArea() }
         .overlay(
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
@@ -78,15 +84,18 @@ struct RewritePanelView: View {
 
     private var header: some View {
         HStack(spacing: 7) {
-            RewriteMascot(size: 18)
-            Text("Rewrite")
-                .font(.system(size: 13, weight: .semibold))
-            if let app = session.sourceAppName {
-                Text("in \(app)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            HStack(spacing: 7) {
+                RewriteMascot(size: 18)
+                Text("Rewrite")
+                    .font(.system(size: 13, weight: .semibold))
+                if let app = session.sourceAppName {
+                    Text("in \(app)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
+            .allowsHitTesting(false)
             Spacer(minLength: 8)
             Button(action: actions.close) {
                 HStack(spacing: 5) {
@@ -116,6 +125,7 @@ struct RewritePanelView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .fixedSize(horizontal: false, vertical: true)
+        .allowsHitTesting(false)
         .accessibilityLabel("Selected text")
     }
 
@@ -213,8 +223,8 @@ private struct RewriteFieldBackground: ViewModifier {
 private struct RewriteResultSection: View {
     @Bindable var session: RewriteSession
     let actions: RewritePanelActions
-
-    private static let maxPreviewHeight: CGFloat = 220
+    let layout: RewritePanelLayout
+    let onHeightChange: (CGFloat?) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -226,6 +236,7 @@ private struct RewriteResultSection: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .allowsHitTesting(false)
                 if session.isStreaming {
                     ProgressView()
                         .controlSize(.mini)
@@ -263,27 +274,18 @@ private struct RewriteResultSection: View {
         switch session.phase {
         case .choosing:
             EmptyView()
-        case .streaming(let text) where text.isEmpty:
-            RewriteShimmer()
-                .padding(.vertical, 3)
         case .streaming(let text), .done(let text):
-            ScrollView {
-                Group {
-                    if session.showsChanges, let changes = session.changes {
-                        // Not selectable: a copied part would mix the old words with the new ones.
-                        Text(RewriteChangesText.attributed(changes, scheme: colorScheme))
-                            .accessibilityLabel(RewriteChangesText.spoken(changes))
-                    } else {
-                        Text(text)
-                            .textSelection(.enabled)
-                    }
+            // One container for the loading lines and the text: with a height of their own each, the lines going away
+            // would report that the result is gone.
+            ZStack(alignment: .top) {
+                if text.isEmpty, session.isStreaming {
+                    RewriteShimmer()
+                        .padding(.vertical, 3)
+                } else {
+                    resultText(text)
                 }
-                .font(.system(size: 13))
-                .lineSpacing(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxHeight: Self.maxPreviewHeight)
+            .modifier(RewriteResultHeight(layout: layout, onChange: onHeightChange))
         case .failed(let message):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -293,6 +295,25 @@ private struct RewriteResultSection: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private func resultText(_ text: String) -> some View {
+        ScrollView {
+            Group {
+                if session.showsChanges, let changes = session.changes {
+                    // Not selectable: a copied part would mix the old words with the new ones.
+                    Text(RewriteChangesText.attributed(changes, scheme: colorScheme))
+                        .accessibilityLabel(RewriteChangesText.spoken(changes))
+                } else {
+                    Text(text)
+                        .textSelection(.enabled)
+                }
+            }
+            .font(.system(size: 13))
+            .lineSpacing(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -332,6 +353,19 @@ private struct RewriteResultSection: View {
         .controlSize(.regular)
         .labelStyle(.titleAndIcon)
         .font(.system(size: 12))
+    }
+}
+
+/// As tall as the result, up to the height the user chose; exactly that height once they dragged it.
+private struct RewriteResultHeight: ViewModifier {
+    let layout: RewritePanelLayout
+    let onChange: (CGFloat?) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .frame(minHeight: layout.keepsResultHeight ? layout.resultHeight : nil, maxHeight: layout.resultHeight, alignment: .top)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { onChange($0) })
+            .onDisappear { onChange(nil) }
     }
 }
 

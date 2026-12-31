@@ -27,6 +27,10 @@ final class Preferences {
         swissSpelling = defaults.object(forKey: Keys.swissSpelling) as? Bool ?? Self.swissSpellingDefault()
         translateLanguage = defaults.string(forKey: Keys.translateLanguage).flatMap(WritingLanguage.init(rawValue:))
         showRewriteChanges = defaults.object(forKey: Keys.showRewriteChanges) as? Bool ?? true
+        rewritePanelSize = RewritePanelSize(
+            width: defaults.object(forKey: Keys.rewritePanelWidth) as? Double ?? RewritePanelSize.standard.width,
+            resultHeight: defaults.object(forKey: Keys.rewriteResultHeight) as? Double ?? RewritePanelSize.standard.resultHeight
+        )
         pausedUntil = defaults.object(forKey: Keys.pausedUntil) as? Date
         provider = ProviderKind(storedValue: defaults.string(forKey: Keys.provider))
         // Whoever set Tabbit up before the base models existed keeps the model they have: a new default must not leave
@@ -105,6 +109,14 @@ final class Preferences {
     }
     /// The rewrite panel marks what a rewrite changed instead of showing the plain result. Follows the panel's switch.
     var showRewriteChanges: Bool { didSet { defaults.set(showRewriteChanges, forKey: Keys.showRewriteChanges) } }
+
+    /// The size the user dragged the rewrite panel to.
+    var rewritePanelSize: RewritePanelSize {
+        didSet {
+            defaults.set(Double(rewritePanelSize.width), forKey: Keys.rewritePanelWidth)
+            defaults.set(Double(rewritePanelSize.resultHeight), forKey: Keys.rewriteResultHeight)
+        }
+    }
 
     // MARK: Onboarding & Dock
 
@@ -389,6 +401,8 @@ final class Preferences {
         static let swissSpelling = "swissSpelling"
         static let translateLanguage = "translateLanguage"
         static let showRewriteChanges = "showRewriteChanges"
+        static let rewritePanelWidth = "rewritePanelWidth"
+        static let rewriteResultHeight = "rewriteResultHeight"
         static let pausedUntil = "pausedUntil"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
         static let onboardingVersion = "onboardingVersion"

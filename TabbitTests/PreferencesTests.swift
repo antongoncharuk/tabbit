@@ -96,6 +96,17 @@ final class PreferencesTests: XCTestCase {
         XCTAssertFalse(Preferences(defaults: defaults).showRewriteChanges)
     }
 
+    func testRewritePanelSizeIsRemembered() {
+        let defaults = makeDefaults()
+        let prefs = Preferences(defaults: defaults)
+        XCTAssertEqual(prefs.rewritePanelSize, .standard)
+        prefs.rewritePanelSize = RewritePanelSize(width: 520, resultHeight: 340)
+        XCTAssertEqual(Preferences(defaults: defaults).rewritePanelSize, RewritePanelSize(width: 520, resultHeight: 340))
+
+        defaults.set(3, forKey: "rewritePanelWidth")
+        XCTAssertEqual(Preferences(defaults: defaults).rewritePanelSize.width, RewritePanelSize.minWidth)
+    }
+
     func testArrowAcceptsAreOnByDefaultPersistAndReset() {
         let defaults = makeDefaults()
         let prefs = Preferences(defaults: defaults)
