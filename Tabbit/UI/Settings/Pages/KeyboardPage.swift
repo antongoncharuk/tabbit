@@ -31,6 +31,10 @@ struct KeyboardPage: View {
                     SettingsToggleRow(title: "Numbered word choices",
                                       subtitle: "Pause at a suggestion to see other next words. ⌃1 to ⌃5 takes one. Works with the models \(Brand.name) downloads.",
                                       isOn: $preferences.showWordChoices)
+                    CardDivider()
+                    SettingsToggleRow(title: "Synonyms for a selected word",
+                                      subtitle: "Select a word you wrote to see others that fit. ⌃1 to ⌃5 swaps it.",
+                                      isOn: $preferences.showSynonyms)
                 }
             }
 

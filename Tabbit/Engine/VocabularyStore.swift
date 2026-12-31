@@ -5,7 +5,7 @@ import os
 /// A word is learned once the user has typed the same word twice; learned words go into prompts
 /// and are never "fixed". Sightings stay in memory for the session; learned words are stored in
 /// `Preferences.learnedWords` (with `Preferences.learnedPhrases`, the user's name, the About me details, the text
-/// shortcuts and the rewrite presets, the only text Tabbit stores).
+/// shortcuts, the writing instructions and the rewrite presets, the only text Tabbit stores).
 @MainActor
 final class VocabularyStore {
     static let maximumWords = 500

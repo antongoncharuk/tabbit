@@ -83,6 +83,9 @@ struct PromptBuilder {
         // Learned phrases are not named here: the model would steer every text towards them. An exact phrase
         // match is offered without the model (`PhraseMatcher`).
 
+        // What the user wrote about how they write comes before the tone: both stay the same in an app.
+        if let line = WritingInstructions.promptLine(request.instructions) { lines.append(line) }
+
         // The tone the user picked for this app; the same on every keystroke, so the cached header stays put.
         if let tone = request.writingStyle.promptLine { lines.append(tone) }
 
@@ -109,6 +112,7 @@ struct PromptBuilder {
         var lines = contextLines(request.context, appName: app, typed: typedWindow)
         let terms = vocabulary(request.vocabulary, context: request.context)
         if !terms.isEmpty { lines.append("Names: " + terms.joined(separator: ", ")) }
+        if let line = WritingInstructions.promptLine(request.instructions) { lines.append(line) }
         if let tone = request.writingStyle.promptLine { lines.append(tone) }
         let suffix = Self.sameLineSuffix(request.suffix, maxCharacters: maxSuffixCharacters)
         if !suffix.isEmpty { lines.append("After the cursor: \"\(suffix)\"") }

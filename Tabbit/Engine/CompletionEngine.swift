@@ -881,6 +881,7 @@ final class CompletionEngine {
         flushSentences()
         // A learned phrase is known for sure: offer it at once, even with no model loaded.
         if showPhrase(for: field) { return }
+        if showEmoji(for: field) { return }
         // Where the model mostly guesses (a line start, finished text, a single word), it is not asked.
         if let rejection = RequestGate.modelRejection(for: field) {
             logger.debug("No model suggestion: \(rejection.rawValue, privacy: .public)")
@@ -953,6 +954,17 @@ final class CompletionEngine {
                                                     maxWords: max(maxSuggestionWords, Self.minimumPhraseWords)),
               showCompletion(cleaned.text, requestedFor: field, phrase: match.phrase) != nil else { return false }
         // Nothing streams after this, so it counts as shown right away.
+        recordShownIfNeeded()
+        return true
+    }
+
+    /// An emoji after a finished sentence, through the same path as a model's suggestion. False when none fits.
+    private func showEmoji(for field: FieldSnapshot) -> Bool {
+        guard preferences.suggestEmoji,
+              let emoji = EmojiSuggester.suggestion(
+                  prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
+                  style: preferences.writingStyle(forBundleID: field.appBundleID, host: field.browserHost)),
+              showCompletion(emoji, requestedFor: field) != nil else { return false }
         recordShownIfNeeded()
         return true
     }
@@ -1166,6 +1178,7 @@ final class CompletionEngine {
         )
         request.language = languageDetector.language(for: field)
         request.swissSpelling = preferences.swissSpelling
+        request.instructions = preferences.writingInstructions(forBundleID: field.appBundleID)
         // Only for the content rules: the details never go into a prompt.
         request.ownFacts = AboutMeFacts(preferences: preferences).guardExemptions
         return request

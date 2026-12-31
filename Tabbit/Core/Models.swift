@@ -243,6 +243,8 @@ struct CompletionRequest: Equatable {
     var writerName: String
     /// The tone the user picked for this app or site (`WritingStyle`). Automatic adds nothing to the prompt.
     var writingStyle: WritingStyle = .automatic
+    /// The user's own notes on how they write, ready for the prompt (`WritingInstructions.combined`). Empty adds nothing.
+    var instructions = ""
     /// The user's own details from About me (never the name), only so the content rules (`SuggestionGuard`) and the
     /// word checks do not cut them. Never put into a prompt or sent anywhere: `PromptBuilder` and
     /// `ChatCompletionAdapter` must not read it.

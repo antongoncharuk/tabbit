@@ -89,6 +89,8 @@ protocol CompletionBackend: AnyObject {
     func complete(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error>
     /// The likeliest next words, likeliest first, each as it would be inserted at the caret.
     func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error>
+    /// Synonyms for a word in its sentence, as one line of text for `Synonyms.parse`.
+    func synonyms(_ request: SynonymRequest) -> AsyncThrowingStream<String, Error>
     /// Chat-style generation (used for rewriting).
     func generate(system: String, user: String, maxTokens: Int) -> AsyncThrowingStream<String, Error>
     func cancelAll()
@@ -99,6 +101,10 @@ extension CompletionBackend {
     /// None: only the built-in models tell how likely each word is.
     func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { $0.finish() }
+    }
+
+    func synonyms(_ request: SynonymRequest) -> AsyncThrowingStream<String, Error> {
+        generate(system: Synonyms.system, user: Synonyms.question(request), maxTokens: Synonyms.maxTokens)
     }
 }
 

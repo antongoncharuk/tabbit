@@ -17,6 +17,15 @@ struct StylePage: View {
         let rows = WritingStyleEditing.rows(overrides: preferences.writingStyleApps, installed: installed,
                                             globalDefault: preferences.writingStyleDefault)
         SettingsPageScroll {
+            SettingsSection(title: "Your instructions",
+                            note: "A short note about you and how you write. The model reads it before every suggestion, as a hint, not an order. Two or three sentences work best.") {
+                SettingsCard {
+                    InstructionsField(title: "Instructions for all apps",
+                                      prompt: "I’m an apprentice in software development. I write short and direct.",
+                                      stored: preferences.writingInstructions) { preferences.writingInstructions = $0 }
+                }
+            }
+
             SettingsSection(title: "Default style", note: "Used in apps you haven't set below.") {
                 SettingsCard {
                     StylePickerRow(title: "All other apps", style: $preferences.writingStyleDefault) {
@@ -24,6 +33,8 @@ struct StylePage: View {
                             .font(.system(size: 17))
                             .foregroundStyle(.secondary)
                             .frame(width: 30, height: 30)
+                    } accessory: {
+                        EmptyView()
                     } action: {
                         Color.clear.frame(width: 0, height: 0)
                     }
@@ -31,7 +42,7 @@ struct StylePage: View {
             }
 
             SettingsSection(title: "Apps",
-                            note: "Each app can sound its own way. In browsers, Gmail and Outlook on the web are Professional.") {
+                            note: "Each app can sound its own way. The pencil adds a note for just that app. In browsers, Gmail and Outlook on the web are Professional.") {
                 SettingsCard {
                     if rows.isEmpty {
                         EmptyStateRow(text: "No apps yet. Add one to give it its own style.")
@@ -64,12 +75,37 @@ struct StylePage: View {
 private struct AppStyleRow: View {
     var row: WritingStyleEditing.StyleRow
     var preferences: Preferences
+    @State private var showsNote = false
+
+    private var note: String { preferences.appInstructions(bundleID: row.bundleID) }
 
     var body: some View {
+        VStack(spacing: 0) {
+            picker
+            if showsNote {
+                InstructionsField(title: "Instructions for \(row.name)", prompt: "Only for \(row.name), on top of the note above.",
+                                  stored: note) { preferences.setAppInstructions($0, bundleID: row.bundleID) }
+            }
+        }
+        .onAppear { showsNote = !note.isEmpty }
+    }
+
+    private var picker: some View {
         StylePickerRow(title: row.name, style: Binding(
             get: { row.style },
             set: { preferences.setWritingStyle($0, for: BlockedApp(bundleID: row.bundleID, name: row.name)) })) {
             AppIconView(bundleID: row.bundleID, size: 30)
+        } accessory: {
+            Button { showsNote.toggle() } label: {
+                Image(systemName: note.isEmpty ? "square.and.pencil" : "square.and.pencil.circle.fill")
+                    .font(.system(size: 14))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(note.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.highlight))
+            .help("Instructions for \(row.name)")
+            .accessibilityLabel("Instructions for \(row.name)")
         } action: {
             switch row.action {
             case .none:
@@ -81,17 +117,21 @@ private struct AppStyleRow: View {
                     .help("Back to \(style.title)")
                     .accessibilityLabel("Reset \(row.name) to \(style.title)")
             case .remove:
-                RemoveButton(label: "Remove \(row.name)") { preferences.resetWritingStyle(bundleID: row.bundleID) }
+                RemoveButton(label: "Remove \(row.name)") {
+                    preferences.resetWritingStyle(bundleID: row.bundleID)
+                    preferences.setAppInstructions("", bundleID: row.bundleID)
+                }
             }
         }
     }
 }
 
 /// Icon, name, what the style means, the style menu and a fixed slot for a button, so every menu lines up.
-private struct StylePickerRow<Leading: View, Action: View>: View {
+private struct StylePickerRow<Leading: View, Accessory: View, Action: View>: View {
     var title: String
     @Binding var style: WritingStyle
     @ViewBuilder var leading: Leading
+    @ViewBuilder var accessory: Accessory
     @ViewBuilder var action: Action
 
     var body: some View {
@@ -114,12 +154,40 @@ private struct StylePickerRow<Leading: View, Action: View>: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .fixedSize()
+            accessory
             action
                 .frame(minWidth: 64, alignment: .trailing)
         }
         .padding(.horizontal, Theme.rowHorizontalPadding)
         .padding(.vertical, 9)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// A note of a few lines, saved as it is typed and cut at `WritingInstructions.maxLength`.
+private struct InstructionsField: View {
+    var title: String
+    var prompt: String
+    var stored: String
+    var save: (String) -> Void
+    @State private var draft = ""
+
+    var body: some View {
+        TextField(title, text: $draft, prompt: Text(prompt), axis: .vertical)
+            .textFieldStyle(.roundedBorder)
+            .lineLimit(2...5)
+            .labelsHidden()
+            .accessibilityLabel(title)
+            .padding(.horizontal, Theme.rowHorizontalPadding)
+            .padding(.vertical, 12)
+            .onAppear { draft = stored }
+            .onChange(of: draft) { _, new in
+                if new.count > WritingInstructions.maxLength {
+                    draft = String(new.prefix(WritingInstructions.maxLength))
+                } else {
+                    save(new)
+                }
+            }
     }
 }
 

@@ -74,6 +74,12 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
         }
     }
 
+    func synonyms(_ request: SynonymRequest) -> AsyncThrowingStream<String, Error> {
+        run { [self] job, yield in
+            try runSynonyms(request, job: job, yield: yield)
+        }
+    }
+
     func generate(system: String, user: String, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
         run { [self] job, yield in
             try runChat(system: system, user: user, maxTokens: maxTokens, job: job, yield: yield)
@@ -150,6 +156,8 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             CompletionTrace(prefix: request.prefix, healing: prompt.healing, promptTokens: tokens.count, reusedTokens: reused)
         }
 
+        // Checked as a whole at the end, so nothing is shown before.
+        let checksFit = thresholds.midLineFit != nil && CaretPosition.classify(prefix: request.prefix, suffix: request.suffix).midLine
         for _ in 0..<maxTokens {
             if job.isCancelled { throw CancellationError() }
             guard let (token, score) = session.nextToken(constraint: healing.isSatisfied ? nil : healing) else { break }
@@ -173,14 +181,20 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
             // Healing-only pieces are fed as "" with their score: the forced part counts towards the first word.
             trace?.steps.append(CompletionTrace.Step(text: text, score: score))
             let output = filter.feed(text, score: score)
-            if !output.text.isEmpty { yield(output.text) }
+            if !checksFit, !output.text.isEmpty { yield(output.text) }
             if output.isFinished { break }
             if session.cachedTokenCount >= session.contextLength { break }
             try session.append(token)
         }
         if !filter.isFinished {
             let rest = filter.finish(endOfText: endOfText)
-            if !rest.text.isEmpty { yield(rest.text) }
+            if !checksFit, !rest.text.isEmpty { yield(rest.text) }
+        }
+        if checksFit, let needed = thresholds.midLineFit, !filter.emittedText.isEmpty {
+            let fit = try midLineFit(of: filter.emittedText, prompt: prompt.text + prompt.healing, suffix: request.suffix,
+                                     session: session, job: job)
+            trace?.fit = fit
+            if fit >= needed { yield(filter.emittedText) }
         }
         if var trace, let sink {
             trace.endOfText = endOfText
@@ -190,6 +204,25 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
         }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
         logger.debug("Completion: \(tokens.count) prompt tokens (\(reused) reused), \(generated) generated, \(elapsed, format: .fixed(precision: 0)) ms")
+    }
+
+    /// How much likelier (average log chance per token) the text after the caret is with `inserted` in front of it.
+    private func midLineFit(of inserted: String, prompt: String, suffix: String, session: LlamaSession, job: Job) throws -> Float {
+        func chance(_ inserted: String) throws -> Float {
+            let (head, tail) = MidLineFit.texts(before: prompt, inserted: inserted, after: suffix)
+            let next = try session.tokenize(tail, addSpecial: false, parseSpecial: false).prefix(MidLineFit.tokens)
+            guard !next.isEmpty else { return 0 }
+            let tokens = TokenWindow.fit(try session.tokenize(head, addSpecial: true, parseSpecial: false),
+                                         limit: session.contextLength - MidLineFit.tokens - 1, keepingFirst: 1)
+            try session.evaluate(tokens, for: .suggestion, reserving: MidLineFit.tokens, isCancelled: { job.isCancelled })
+            var sum: Float = 0
+            for (index, token) in next.enumerated() {
+                sum += session.logChance(of: token)
+                if index < next.count - 1 { try session.append(token) }
+            }
+            return sum / Float(next.count)
+        }
+        return try chance(inserted) - chance("")
     }
 
     // MARK: - Word choices
@@ -215,6 +248,27 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
         words.forEach(yield)
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
         logger.debug("Word choices: \(words.count) in \(elapsed, format: .fixed(precision: 0)) ms")
+    }
+
+    // MARK: - Synonyms
+
+    /// Examples and a continuation, not a chat turn: base models know no other way, and chat models manage it too.
+    private func runSynonyms(_ request: SynonymRequest, job: Job, yield: (String) -> Void) throws {
+        guard let session else { throw LlamaError.notLoaded }
+        let tokens = TokenWindow.fit(
+            try session.tokenize(Synonyms.examples + Synonyms.question(request), addSpecial: true, parseSpecial: false),
+            limit: session.contextLength - Synonyms.maxTokens - 1, keepingFirst: 1
+        )
+        try session.evaluate(tokens, for: .rewrite, reserving: Synonyms.maxTokens, isCancelled: { job.isCancelled })
+        var decoder = UTF8StreamDecoder()
+        for _ in 0..<Synonyms.maxTokens {
+            if job.isCancelled { throw CancellationError() }
+            guard let (token, _) = session.nextToken(constraint: nil), !session.isEndOfGeneration(token) else { return }
+            let text = decoder.decode(session.piece(token))
+            if !text.isEmpty { yield(text) }
+            if text.contains(where: \.isNewline) { return }
+            try session.append(token)
+        }
     }
 
     // MARK: - Chat
@@ -278,4 +332,6 @@ struct CompletionTrace: Codable {
     var endOfText = false
     var shown = ""
     var stopReason: String?
+    /// Mid-line only: `MidLineFit` of what was shown.
+    var fit: Float?
 }

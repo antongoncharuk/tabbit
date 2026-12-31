@@ -115,6 +115,9 @@ struct SuggestionPolicy {
         var allowedMass: Float = 0
         var sentenceStartCap = 3
         var midLineCap = 2
+        /// How much likelier the text after the caret has to become with the suggestion in front of it (`MidLineFit`, the
+        /// average log chance per token). nil = not checked.
+        var midLineFit: Float? = nil
         /// Backends without scores show at most this many words.
         var unscoredCap = 3
         var maxCharacters = 48

@@ -1,0 +1,105 @@
+import XCTest
+@testable import Tabbit
+
+final class SynonymsTests: XCTestCase {
+    private func request(_ selection: String, before: String = "It was a ", after: String = " day. Bye.") -> SynonymRequest? {
+        Synonyms.request(selection: selection, before: before, after: after)
+    }
+
+    func testAWordComesWithItsSentence() {
+        XCTAssertEqual(request("good", before: "Hi Tom. It was a "), SynonymRequest(word: "good", sentence: "It was a good day."))
+        XCTAssertEqual(request("good ", after: "day\nBye")?.word, "good")
+    }
+
+    func testOnlyWholeWordsAndShortPhrases() {
+        XCTAssertNotNil(request("as soon as"))
+        XCTAssertNil(request("as soon as possible"))
+        XCTAssertNil(request("oo", before: "g", after: "d"))
+        XCTAssertNil(request("goo", after: "d day"))
+        XCTAssertNil(request("NASA"))
+        XCTAssertNil(request("tabbit.app"))
+        XCTAssertNil(request("2026"))
+        XCTAssertNil(request("one\ntwo"))
+    }
+
+    func testTheAnswerIsCleaned() {
+        XCTAssertEqual(Synonyms.parse(" great, Good, nice., great, a much longer phrase here, fine\n\nSentence: x", for: "good", swissSpelling: false),
+                       ["great", "nice", "fine"])
+        XCTAssertEqual(Synonyms.parse("a, bb, cc, dd, ee, ff, gg", for: "x", swissSpelling: false).count, 5)
+        XCTAssertEqual(Synonyms.parse("riesig, groß", for: "Mächtig", swissSpelling: true), ["Riesig", "Gross"])
+        XCTAssertEqual(Synonyms.parse("", for: "good", swissSpelling: false), [])
+    }
+}
+
+@MainActor
+private final class FakeSynonymStrip: SynonymPresenting {
+    private(set) var words: [String] = []
+    var isVisible: Bool { !words.isEmpty }
+    func show(_ words: [String], for field: FieldSnapshot) { self.words = words }
+    func hide() { words = [] }
+}
+
+@MainActor
+final class SynonymControllerTests: XCTestCase {
+    private let preferences = Preferences(defaults: UserDefaults(suiteName: "Synonyms-\(UUID().uuidString)")!)
+    private let focus = FakeFocus()
+    private let strip = FakeSynonymStrip()
+    private let backend = FakeBackend(replies: [])
+    private lazy var inserter = FakeInserter(focus: focus)
+    private lazy var controller = SynonymController(focus: focus, inserter: inserter, presenter: strip, backend: { [backend] in backend },
+                                                    preferences: preferences, pause: .milliseconds(5))
+
+    private static func control(_ keyCode: UInt16) -> KeyStroke {
+        KeyStroke(keyCode: keyCode, characters: nil, modifiers: [.control], isRepeat: false)
+    }
+
+    private func select(_ word: String) async {
+        focus.before = "It was a "
+        focus.selected = word
+        focus.after = " day."
+        backend.synonyms = " great, nice, fine"
+        controller.selectionMayHaveChanged()
+        try? await Task.sleep(for: .milliseconds(80))
+    }
+
+    func testControlAndANumberSwapsTheWord() async {
+        await select("good")
+        XCTAssertEqual(strip.words, ["great", "nice", "fine"])
+        XCTAssertEqual(controller.handle(Self.control(19)), .swallow)
+        XCTAssertFalse(strip.isVisible)
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(inserter.replacements, ["nice"])
+    }
+
+    func testAnyOtherKeyHidesTheListAndStillTypes() async {
+        await select("good")
+        XCTAssertEqual(controller.handle(KeyStroke(keyCode: 0, characters: "a", modifiers: [], isRepeat: false)), .passThrough)
+        XCTAssertFalse(strip.isVisible)
+        XCTAssertEqual(controller.handle(Self.control(18)), .passThrough, "nothing is listed any more")
+    }
+
+    func testANumberWithoutAWordIsNotTaken() async {
+        await select("good")
+        XCTAssertEqual(controller.handle(Self.control(23)), .passThrough)
+    }
+
+    func testAWordThatIsNoLongerSelectedIsLeftAlone() async {
+        await select("good")
+        _ = controller.handle(Self.control(18))
+        focus.selected = "day"
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(inserter.replacements, [])
+    }
+
+    func testNothingIsAskedWhereItMustNotBe() async {
+        focus.isSecure = true
+        await select("good")
+        focus.isSecure = false
+        preferences.showSynonyms = false
+        await select("good")
+        preferences.showSynonyms = true
+        preferences.blockedApps = [BlockedApp(bundleID: focus.bundleID, name: focus.appName)]
+        await select("good")
+        XCTAssertTrue(backend.synonymRequests.isEmpty)
+    }
+}
