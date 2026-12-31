@@ -203,7 +203,7 @@ struct PermissionGuideView: View {
                         .foregroundStyle(promise.does ? Theme.positive : Theme.destructive)
                         .frame(width: 10)
                         .accessibilityHidden(true)
-                    Text((promise.does ? Text("") : Text("Never: ").fontWeight(.semibold)) + Text(promise.text))
+                    ((promise.does ? Text("") : Text("Never: ").fontWeight(.semibold)) + Text(promise.text))
                         .font(.system(size: 12))
                         .fixedSize(horizontal: false, vertical: true)
                 }
