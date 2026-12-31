@@ -73,7 +73,7 @@ const QUESTIONS: QA[] = [
       <>
       <p>
         Nowhere. Suggestions are made on your Mac, and your text is only held in memory while you write. What it keeps is what you give it: your name,
-        the words and phrases Tabbit has learned or you added, your text shortcuts, your rewrite presets, the details you enter in Settings → About me
+        the words and phrases Tabbit has learned or you added, your text shortcuts, your rewrite presets, your writing instructions, the details you enter in Settings → About me
         (never sent to the model) and your settings, stored on this Mac, and you can see and delete them in Settings. There is no account and no analytics, and statistics are counts and app names. Tabbit goes online for two things: downloading the model you pick, and checking for updates.
       </p>
       <p>

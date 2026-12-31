@@ -101,6 +101,10 @@ export function PrivacyPage() {
             "Settings → Rewrite",
           ],
           ["The writing style you picked for an app. Only the app and the style are stored.", "Settings → Style"],
+          [
+            "The instructions you wrote about yourself and how you write, for all apps or for one. They go to the model on your Mac with each suggestion, and are never learned from or put in a report.",
+            "Settings → Style",
+          ],
           ["Statistics: counts and app names, never your text", "Settings → Statistics"],
           ["The apps and websites you switched Tabbit off for", "Settings → Blocklist"],
           ["The models you downloaded", "Settings → Models"],

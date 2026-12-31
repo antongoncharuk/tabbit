@@ -74,8 +74,8 @@ export const GLANCE: Fact[] = [
   },
   {
     term: "Also",
-    text: "Learns your words and phrases. Offers your email, phone, address and work details when a form asks for them (About me). Text shortcuts. A writing style per app. An off switch per app or website. Statistics with time saved. Actions for Shortcuts, Spotlight and Siri.",
-    line: "Learns your words, offers your own details in forms, text shortcuts, a writing style per app.",
+    text: "Learns your words and phrases. Offers your email, phone, address and work details when a form asks for them (About me). Text shortcuts. A writing style and your own instructions per app. Synonyms for a selected word. A fitting emoji after a finished sentence. An off switch per app or website. Statistics with time saved. Actions for Shortcuts, Spotlight and Siri.",
+    line: "Learns your words, offers your own details in forms, text shortcuts, synonyms, a writing style per app.",
   },
   {
     term: "Install",

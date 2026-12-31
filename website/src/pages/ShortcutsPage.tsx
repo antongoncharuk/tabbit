@@ -60,16 +60,22 @@ export function ShortcutsPage() {
           ],
           [
             <Keys key="k" caps={["⌃", "1"]} name="Control + 1 to 5" />,
-            "Takes the word with that number from the list that shows when you pause at a suggestion. It works with the models Tabbit downloads, and you can switch it off in Settings → Keyboard.",
+            "Takes the word with that number. The list shows the likeliest next words when you pause, with the models Tabbit downloads, and synonyms when you select a word. You can switch both off in Settings → Keyboard.",
           ],
           [<Keys key="k" caps={["⌥", "`"]} name="Option + backtick" />, "Rewrites the selected text in another tone, or translates it."],
           [
             <Keys key="k" caps={["Esc"]} />,
-            "Right after you accept, takes it back. While a suggestion shows, hides it, and the app you are in gets the key too. At any other time Esc does what it always does.",
+            "Right after you accept or swap a word, takes it back. While a suggestion shows, hides it, and the app you are in gets the key too. At any other time Esc does what it always does.",
           ],
         ]}
       />
       <p>In Settings → Keyboard you can also add keys that turn suggestions on and off, everywhere or only in the current app.</p>
+
+      <h2>Synonyms for a word</h2>
+      <p>
+        Select a word you wrote, and up to five others that fit show under it. Control + 1 to 5 swaps it, and Esc right after brings it back. The model on
+        your Mac finds them. It is good at this in English, and less sure in German with the Base models.
+      </p>
 
       <h2>Rewrite or translate a selection</h2>
       <p>
@@ -83,6 +89,9 @@ export function ShortcutsPage() {
       <p>
         Save an instruction you use often as a preset, with the bookmark button next to it or in Settings → Rewrite. There you can also reorder, rename,
         edit or hide the tones. The number keys follow your order: the first nine get 1 to 9.
+      </p>
+      <p>
+        Is the panel in the way? Drag it by its header, or drag an edge or corner to resize it. Tabbit remembers the size.
       </p>
 
       <h2>About me</h2>
