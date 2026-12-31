@@ -164,7 +164,28 @@ final class ShortcutPlaceholderTests: XCTestCase {
         XCTAssertEqual(expand(text, "en_US"), text)
     }
 
-    func testOnlyTheTwoExactPlaceholders() {
+    func testWeekdays() {
+        XCTAssertEqual(expand("Happy {weekday}!", "en_US"), "Happy Tuesday!")
+        XCTAssertEqual(expand("Bis {weekday+1}", "de_CH"), "Bis Mittwoch")
+        XCTAssertEqual(expand("{weekday-1}", "en_US"), "Monday")
+    }
+
+    func testMovedDates() {
+        XCTAssertEqual(expand("Please pay by {date+30}.", "en_US"), "Please pay by Jan 14, 2027.")
+        XCTAssertEqual(expand("{date-15}, {date+0}", "de_CH"), "30.11.2026, 15.12.2026")
+    }
+
+    /// 120 days later is after the switch to summer time, still at the same time of day.
+    func testAClockChangeKeepsTheDay() {
+        XCTAssertEqual(expand("{date+120}", "de_CH"), "14.04.2027")
+    }
+
+    func testMalformedMovesStayAsTyped() {
+        let text = "{date+} {date 7} {time+1} {date+12345} {weekday+x}"
+        XCTAssertEqual(expand(text, "en_US"), text)
+    }
+
+    func testOnlyTheExactPlaceholders() {
         XCTAssertEqual(expand("{clipboard} {DATE} {Time} { date } {date", "en_US"), "{clipboard} {DATE} {Time} { date } {date")
     }
 }

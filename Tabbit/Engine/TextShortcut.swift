@@ -7,7 +7,7 @@ import Foundation
 struct TextShortcut: Codable, Hashable, Identifiable {
     /// ";" and then 1 to 20 letters, digits, "-" or "_". Matched without regard to case.
     var trigger: String
-    /// What the trigger turns into. May span several lines and hold the `{date}` and `{time}` placeholders.
+    /// What the trigger turns into. May span several lines and hold placeholders like `{date}` (`TextShortcutExpander`).
     var expansion: String
 
     var id: String { trigger.lowercased() }
@@ -117,24 +117,33 @@ enum TextShortcutMatcher {
     }
 }
 
-/// Fills in the placeholders of an expansion. Only `{date}` and `{time}`, written exactly so; nothing else is
-/// ever read (never the clipboard).
+/// Fills in the placeholders of an expansion: `{date}`, `{time}` and `{weekday}`, written exactly so. A date and
+/// a weekday may be moved by whole days: `{date+7}` is a week from now, `{weekday-1}` was yesterday. Nothing else
+/// is ever read (never the clipboard).
 enum TextShortcutExpander {
-    static let datePlaceholder = "{date}"
-    static let timePlaceholder = "{time}"
-
     static func expand(_ expansion: String, now: Date = Date(), locale: Locale = .autoupdatingCurrent,
                        timeZone: TimeZone = .autoupdatingCurrent) -> String {
-        var text = expansion
-        if text.contains(datePlaceholder) {
-            text = text.replacingOccurrences(
-                of: datePlaceholder, with: format(now, date: .medium, time: .none, locale: locale, timeZone: timeZone))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return expansion.replacing(/\{(?:(time)|(date|weekday)([+-][0-9]{1,4})?)\}/) { match in
+            guard let name = match.output.2 else {
+                return format(now, date: .none, time: .short, locale: locale, timeZone: timeZone)
+            }
+            // Whole calendar days, so a clock change in between does not land on the day before.
+            let days = match.output.3.flatMap { Int($0) } ?? 0
+            guard let day = calendar.date(byAdding: .day, value: days, to: now) else { return String(match.output.0) }
+            return name == "date" ? format(day, date: .medium, time: .none, locale: locale, timeZone: timeZone)
+                : weekday(day, locale: locale, timeZone: timeZone)
         }
-        if text.contains(timePlaceholder) {
-            text = text.replacingOccurrences(
-                of: timePlaceholder, with: format(now, date: .none, time: .short, locale: locale, timeZone: timeZone))
-        }
-        return text
+    }
+
+    /// The day's name on its own ("Tuesday"), in the Mac's language.
+    private static func weekday(_ date: Date, locale: Locale, timeZone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate("cccc")
+        return formatter.string(from: date)
     }
 
     private static func format(_ date: Date, date dateStyle: DateFormatter.Style, time timeStyle: DateFormatter.Style,

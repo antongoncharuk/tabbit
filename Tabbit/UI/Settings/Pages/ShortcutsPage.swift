@@ -142,7 +142,7 @@ private struct ShortcutEditor: View {
                                 .strokeBorder(Theme.cardStroke)
                         }
                         .accessibilityLabel("Text the shortcut turns into")
-                    Text(verbatim: "{date} and {time} work too.")
+                    Text(verbatim: "{date}, {time} and {weekday} fill themselves in. {date+7} is a week from now.")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
