@@ -85,14 +85,23 @@ final class OverlayControllerTests: XCTestCase {
         XCTAssertFalse(controller.choicesPanel.isVisible)
     }
 
+    func testChoicesShowOnTheirOwnAtTheCaret() throws {
+        let controller = OverlayController(suggestionStyle: { .automatic }, animatesAppearance: false, isOnCurrentDesktop: { _ in true })
+        let field = try makeField(textBeforeCaret: "We meet on ")
+        XCTAssertTrue(controller.showChoices(["Monday", "Friday"], for: field))
+        XCTAssertFalse(controller.isVisible, "no suggestion is on screen")
+        controller.hide()
+        XCTAssertFalse(controller.choicesPanel.isVisible)
+    }
+
     func testChoicesAvoidThePillAndTheScreenEdge() {
         let metrics = OverlayMetrics(fontSize: 13, caretHeight: 17).pill
         let screen = CGRect(x: 0, y: 0, width: 800, height: 600)
         let size = CGSize(width: 300, height: 26)
-        let below = ChoicesStrip.frame(size: size, startX: 100, avoiding: CGRect(x: 100, y: 300, width: 1, height: 17),
+        let below = ChoicesList.frame(size: size, startX: 100, avoiding: CGRect(x: 100, y: 300, width: 1, height: 17),
                                        screen: screen, metrics: metrics)
         XCTAssertEqual(below.maxY, 300 - metrics.bubbleOffset)
-        let above = ChoicesStrip.frame(size: size, startX: 700, avoiding: CGRect(x: 700, y: 10, width: 1, height: 17),
+        let above = ChoicesList.frame(size: size, startX: 700, avoiding: CGRect(x: 700, y: 10, width: 1, height: 17),
                                        screen: screen, metrics: metrics)
         XCTAssertEqual(above.minY, 27 + metrics.bubbleOffset, "no room below")
         XCTAssertEqual(above.maxX, 800, "moved left to stay on screen")

@@ -43,7 +43,9 @@ final class InferenceCaretPositionTests: XCTestCase {
         let start = SuggestionPolicy(thresholds: defaults, position: .init(kind: .sentenceStart, midLine: false), scored: true, userCap: 6)
         XCTAssertEqual(start.wordCap, 3)
         let midLine = SuggestionPolicy(thresholds: defaults, position: .init(kind: .afterSpace, midLine: true), scored: true, userCap: 6)
-        XCTAssertEqual(midLine.wordCap, 2)
+        XCTAssertEqual(midLine.wordCap, 4)
+        let unscoredMidLine = SuggestionPolicy(thresholds: defaults, position: .init(kind: .afterSpace, midLine: true), scored: false, userCap: 6)
+        XCTAssertEqual(unscoredMidLine.wordCap, 2, "no fit check without scores")
         XCTAssertEqual(midLine.firstWordThreshold(startsNewWord: true), defaults.afterSpace + defaults.midLineExtra, accuracy: 1e-6)
         let unscored = SuggestionPolicy(thresholds: defaults, position: .init(kind: .afterSpace, midLine: false), scored: false, userCap: 6)
         XCTAssertEqual(unscored.wordCap, 3)
@@ -699,21 +701,21 @@ extension InferenceSuggestionGuardTests {
 }
 
 extension InferenceCaretPositionTests {
-    func testMidLineAsksForMoreAndShowsNothingAfterAWordOrAtASentenceStart() {
+    func testMidLineLimitsAreLowerButNothingShowsAtASentenceStart() {
         let defaults = SuggestionPolicy.Thresholds.default
         func threshold(_ kind: CaretPosition.Kind, newWord: Bool = true, _ thresholds: SuggestionPolicy.Thresholds = .default) -> Float {
             SuggestionPolicy(thresholds: thresholds, position: .init(kind: kind, midLine: true), scored: true, userCap: 4)
                 .firstWordThreshold(startsNewWord: newWord)
         }
-        XCTAssertEqual(defaults.midLineSilent, [.afterWord, .sentenceStart])
+        XCTAssertEqual(defaults.midLineSilent, [.sentenceStart])
+        XCTAssertNotNil(defaults.midLineFit, "lower limits only with the fit check")
         XCTAssertEqual(threshold(.sentenceStart), .infinity, "nothing, on purpose")
-        XCTAssertEqual(threshold(.midWord, newWord: true), .infinity, "a new word after a finished one: nothing")
+        XCTAssertEqual(threshold(.midWord, newWord: true), defaults.afterWord + defaults.midLineExtra, accuracy: 1e-6)
         XCTAssertEqual(threshold(.afterClause), defaults.afterClause + defaults.midLineExtra, accuracy: 1e-6)
         XCTAssertEqual(threshold(.afterSpace), defaults.afterSpace + defaults.midLineExtra, accuracy: 1e-6)
         XCTAssertEqual(threshold(.midWord, newWord: false), defaults.midWord + defaults.midLineExtra, accuracy: 1e-6)
         for kind in [CaretPosition.Kind.afterSpace, .afterClause] {
             XCTAssertLessThan(threshold(kind), 1, "\(kind): a sure enough word can show mid-line")
-            XCTAssertGreaterThan(threshold(kind), defaults.showThreshold(kind), "\(kind): mid-line asks for more")
         }
         let atEnd = SuggestionPolicy(thresholds: defaults, position: .init(kind: .sentenceStart, midLine: false), scored: true, userCap: 4)
         XCTAssertEqual(atEnd.firstWordThreshold(startsNewWord: true), defaults.sentenceStart, "only mid-line")
@@ -721,7 +723,7 @@ extension InferenceCaretPositionTests {
         XCTAssertEqual(threshold(.midWord, newWord: true, .permissive), 0)
     }
 
-    func testMidLineNothingIsShownAfterAWordOrAtASentenceStart() {
+    func testMidLineNothingIsShownAtASentenceStart() {
         func shown(_ prefix: String, suffix: String, _ pieces: [(String, Float)]) -> String {
             var request = CompletionRequest(prefix: prefix, suffix: suffix, context: nil, vocabulary: [], maxWords: 4,
                                             appName: "Mail", writerName: "")
@@ -732,8 +734,6 @@ extension InferenceCaretPositionTests {
             return text + filter.finish(endOfText: false).text
         }
         XCTAssertEqual(shown("Thanks for the update. ", suffix: "talk soon", [("We", 0.99), (" can", 0.99)]), "")
-        XCTAssertEqual(shown("Please send me the", suffix: " report by Friday.", [(" report", 0.99), (",", 0.99), (" and", 0.99)]), "",
-                       "it would repeat the text after the caret")
         XCTAssertEqual(shown("Please send me the ", suffix: "report by Friday.", [("final", 0.9), (" version", 0.3)]), "final",
                        "after a space, a sure word still shows mid-line")
         XCTAssertEqual(shown("Please send me the rep", suffix: " by Friday.", [("ort", 0.99)]), "ort",

@@ -19,6 +19,7 @@ final class FakeKeyMonitor: KeyMonitoring {
 final class FakeFocus: FocusReading {
     var before = ""
     var after = ""
+    var selected = ""
     var bundleID = "com.apple.TextEdit"
     var appName = "TextEdit"
     var isSecure = false
@@ -69,7 +70,7 @@ final class FakeFocus: FocusReading {
         if !hasCaret { readsWithoutCaret -= 1 }
         return FieldSnapshot(
             appBundleID: bundleID, appName: appName, pid: pid, element: element ?? AXUIElementCreateApplication(elementID ?? pid),
-            textBeforeCaret: before, textAfterCaret: after, selectedText: "",
+            textBeforeCaret: before, textAfterCaret: after, selectedText: selected,
             caretRect: hasCaret ? CGRect(x: 100, y: 100, width: 1, height: 16) : nil, fieldFrame: CGRect(x: 0, y: 90, width: 400, height: 36),
             fontSize: 13, isSecure: isSecure, browserHost: browserHost, windowTitle: "Untitled", hints: hints,
             isTextReadable: isTextReadable
@@ -117,7 +118,15 @@ final class FakeInserter: TextInserting {
         return true
     }
 
-    func replaceSelection(with text: String, in field: FieldSnapshot) -> Bool { false }
+    private(set) var replacements: [String] = []
+
+    func replaceSelection(with text: String, in field: FieldSnapshot) -> Bool {
+        guard !focus.selected.isEmpty else { return false }
+        replacements.append(text)
+        focus.before += text
+        focus.selected = ""
+        return true
+    }
 }
 
 @MainActor
@@ -149,7 +158,7 @@ final class FakePresenter: SuggestionPresenting {
     /// The numbered next words on screen.
     private(set) var choices: [String] = []
 
-    func showChoices(_ words: [String]) -> Bool {
+    func showChoices(_ words: [String], for field: FieldSnapshot?) -> Bool {
         choices = words
         return !words.isEmpty
     }
@@ -173,7 +182,7 @@ final class FakeBackend: CompletionBackend {
     var choices: [String] = []
     private(set) var choiceRequests: [CompletionRequest] = []
 
-    func wordChoices(_ request: CompletionRequest) -> AsyncThrowingStream<String, Error> {
+    func wordChoices(_ request: CompletionRequest, minChance: Float) -> AsyncThrowingStream<String, Error> {
         choiceRequests.append(request)
         return AsyncThrowingStream { continuation in
             choices.forEach { continuation.yield($0) }
@@ -207,6 +216,17 @@ final class FakeBackend: CompletionBackend {
                 producer.cancel()
                 if case .cancelled = end { Task { @MainActor in self?.stopped += 1 } }
             }
+        }
+    }
+
+    var synonyms = ""
+    private(set) var synonymRequests: [SynonymRequest] = []
+
+    func synonyms(_ request: SynonymRequest) -> AsyncThrowingStream<String, Error> {
+        synonymRequests.append(request)
+        return AsyncThrowingStream { continuation in
+            continuation.yield(synonyms)
+            continuation.finish()
         }
     }
 
@@ -319,6 +339,7 @@ final class EngineHarness {
         timing.undoLifetime = undoLifetime
         timing.focusSettle = .zero
         timing.choicePause = .milliseconds(10)
+        timing.bareChoicePause = .milliseconds(20)
         timing.focusTabGrace = focusTabGrace
         let backend = backend
         engine = CompletionEngine(

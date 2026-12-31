@@ -52,6 +52,10 @@ final class Preferences {
         blockedSites = Self.decode([String].self, defaults.data(forKey: Keys.blockedSites)) ?? []
         writingStyleDefault = defaults.string(forKey: Keys.writingStyleDefault).flatMap(WritingStyle.init(rawValue:)) ?? .automatic
         writingStyleApps = Self.decodeWritingStyleApps(defaults.data(forKey: Keys.writingStyleApps))
+        writingInstructions = defaults.string(forKey: Keys.writingInstructions) ?? ""
+        writingInstructionsApps = Self.decode([AppInstructions].self, defaults.data(forKey: Keys.writingInstructionsApps)) ?? []
+        suggestEmoji = defaults.object(forKey: Keys.suggestEmoji) as? Bool ?? true
+        showSynonyms = defaults.object(forKey: Keys.showSynonyms) as? Bool ?? true
         learnedWords = Self.decode([String].self, defaults.data(forKey: Keys.learnedWords)) ?? []
         learnedPhrases = Self.decode([String].self, defaults.data(forKey: Keys.learnedPhrases)) ?? []
         acceptWordKey = Self.decode(KeyCombo.self, defaults.data(forKey: Keys.acceptWordKey)) ?? .tab
@@ -259,6 +263,14 @@ final class Preferences {
     /// Styles the user set per app (an explicit Automatic too). Built-in defaults are not stored.
     var writingStyleApps: [AppWritingStyle] { didSet { store(writingStyleApps, Keys.writingStyleApps) } }
 
+    /// What the user wrote about how they write, for every app, and per app on top (`WritingInstructions`). Stored only
+    /// here; goes into the prompt of the model on this Mac, never logged and never in the check-up report.
+    var writingInstructions: String { didSet { defaults.set(writingInstructions, forKey: Keys.writingInstructions) } }
+    var writingInstructionsApps: [AppInstructions] { didSet { store(writingInstructionsApps, Keys.writingInstructionsApps) } }
+
+    /// Offer a fitting emoji after a finished sentence (`EmojiSuggester`). On by default.
+    var suggestEmoji: Bool { didSet { defaults.set(suggestEmoji, forKey: Keys.suggestEmoji) } }
+
     // MARK: Keyboard
 
     var acceptWordKey: KeyCombo { didSet { store(acceptWordKey, Keys.acceptWordKey) } }
@@ -271,6 +283,9 @@ final class Preferences {
     /// Lists numbered next words when the user pauses at a suggestion; ⌃ with the number takes one. On by default.
     var showWordChoices: Bool { didSet { defaults.set(showWordChoices, forKey: Keys.showWordChoices) } }
 
+    /// Lists numbered synonyms under a selected word; ⌃ with the number takes one. On by default.
+    var showSynonyms: Bool { didSet { defaults.set(showSynonyms, forKey: Keys.showSynonyms) } }
+
     // MARK: Blocklist & vocabulary
 
     var blockedApps: [BlockedApp] { didSet { store(blockedApps, Keys.blockedApps) } }
@@ -278,7 +293,7 @@ final class Preferences {
     var blockedSites: [String] { didSet { store(blockedSites, Keys.blockedSites) } }
     var learnedWords: [String] { didSet { store(learnedWords, Keys.learnedWords) } }
     /// Phrases learned from the user's own sentences or added in Settings, oldest first. With `learnedWords`,
-    /// `userName`, the About me details, the text shortcuts and the rewrite presets, the only text Tabbit ever stores.
+    /// `userName`, the About me details, the text shortcuts, the writing instructions and the rewrite presets, the only text Tabbit ever stores.
     var learnedPhrases: [String] { didSet { store(learnedPhrases, Keys.learnedPhrases) } }
 
     // MARK: Text shortcuts
@@ -330,7 +345,7 @@ final class Preferences {
         }
     }
 
-    /// Restores the default keys, the arrow accepts and the word choices. Only those: the user's name, the About me details and other
+    /// Restores the default keys, the arrow accepts, the word choices and the synonyms. Only those: the user's name, the About me details and other
     /// settings stay.
     func resetKeyboard() {
         acceptWordKey = .tab
@@ -338,6 +353,7 @@ final class Preferences {
         undoKey = .escape
         acceptWithArrowKeys = true
         showWordChoices = true
+        showSynonyms = true
     }
 
     static let defaultBlockedApps: [BlockedApp] = [
@@ -393,6 +409,10 @@ final class Preferences {
         static let lmStudioModel = "lmStudioModel"
         static let writingStyleDefault = "writingStyleDefault"
         static let writingStyleApps = "writingStyleApps"
+        static let writingInstructions = "writingInstructions"
+        static let writingInstructionsApps = "writingInstructionsApps"
+        static let suggestEmoji = "suggestEmoji"
+        static let showSynonyms = "showSynonyms"
         static let acceptWordKey = "acceptWordKey"
         static let acceptAllKey = "acceptAllKey"
         static let undoKey = "undoKey"

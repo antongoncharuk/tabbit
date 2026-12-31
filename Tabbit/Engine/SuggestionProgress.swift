@@ -64,6 +64,12 @@ struct SuggestionProgress {
         return String(chunk)
     }
 
+    /// The space put in after the last word, when text follows the caret directly.
+    mutating func appendTakenSpace() {
+        text += " "
+        consumedCount += 1
+    }
+
     /// Un-consumes `chunk` after the user undid accepting it, so `remaining` is again what they turned down.
     /// Returns false (and changes nothing) unless the consumed text ends with exactly that chunk.
     mutating func giveBack(_ chunk: String) -> Bool {

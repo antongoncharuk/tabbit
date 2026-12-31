@@ -55,9 +55,13 @@ accepts are matched after them. Arrow accepts go through the same path as Tab an
 
 ## Word choices
 
-When the user pauses at a suggestion from the model (`Timing.choicePause`), a strip under it lists up to five next words
-(`ChoicesStrip`). ⌃ with the number takes one. The first is always the suggestion's own next word, so ⌃1 does what Tab
+When the user pauses at a suggestion from the model (`Timing.choicePause`), a list under it shows up to five next words
+(`ChoicesList`). ⌃ with the number takes one. The first is always the suggestion's own next word, so ⌃1 does what Tab
 does; another one replaces the suggestion, goes through the same accept path and asks for the next suggestion.
+
+Where the model was not sure enough to suggest anything, a longer pause (`Timing.bareChoicePause`) shows the list on its
+own, but only when the words on it are likely enough together (`CompletionEngine.bareChoicesChance`), and never mid-line
+or at a sentence start. Tab keeps its normal meaning there. Esc closes the list and stops it in that field.
 
 - `WordChoiceSearch` follows the likeliest tokens until a word is complete, so words of several tokens are ranked
   fairly. It compares words only with each other, never with a fixed confidence, so it does not depend on the model.
@@ -66,6 +70,13 @@ does; another one replaces the suggestion, goes through the same accept path and
 - `CompletionEngine.choiceRequest` keeps that prompt's request in memory while the suggestion is up, and no longer.
 - Modifier: ⌃, because plain digits have to type and ⌥ with a digit types a character on many layouts (# and [ on
   Swiss German). "Switch to Desktop 1" and so on in System Settings use the same keys where the user turned them on.
+
+## Synonyms
+
+A word or short phrase that stays selected for a moment gets the same list under it (`SynonymController`,
+`Preferences.showSynonyms`). `Synonyms` builds a prompt of examples in the sentence's language that the suggestion model
+continues, so no second model is loaded. The field is read again before the word is swapped.
+The undo key brings the original word back as long as nothing else was pressed or clicked since the swap.
 
 ## Mascot
 
@@ -338,7 +349,7 @@ scores, in several orders.
 
 - Coordinates in `FieldSnapshot` are Quartz global (top-left origin). Convert with `CGRect.appKitRect(fromQuartz:)`.
 - Never read, store or suggest in secure fields (`FieldSnapshot.isSecure`).
-- Typed text never touches disk except what was learned or added. Stats store numbers and app names only; learned or added words (`Preferences.learnedWords`), learned or added phrases (`Preferences.learnedPhrases`), the user's name, the About me details, the text shortcuts (`Preferences.textShortcuts`) and the rewrite presets (`Preferences.rewritePresets`) are the only stored text. Word and phrase sightings stay in memory, and so do the suggestions turned down in the focused field (`SuggestionRejections`: Esc, an undone accept, or typed over twice and kept), forgotten in another field or app and when Tabbit pauses or stops.
+- Typed text never touches disk except what was learned or added. Stats store numbers and app names only; learned or added words (`Preferences.learnedWords`), learned or added phrases (`Preferences.learnedPhrases`), the user's name, the About me details, the text shortcuts (`Preferences.textShortcuts`), the writing instructions (`Preferences.writingInstructions`, `writingInstructionsApps`) and the rewrite presets (`Preferences.rewritePresets`) are the only stored text. Word and phrase sightings stay in memory, and so do the suggestions turned down in the focused field (`SuggestionRejections`: Esc, an undone accept, or typed over twice and kept), forgotten in another field or app and when Tabbit pauses or stops.
 - No network except model downloads and Sparkle update checks.
 - UI-facing code is `@MainActor`. Model work runs off the main thread.
 - Anything that animates respects Reduce Motion (`accessibilityReduceMotion` / `accessibilityDisplayShouldReduceMotion`).

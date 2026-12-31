@@ -100,6 +100,30 @@ final class EngineArrowAcceptTests: XCTestCase {
         XCTAssertEqual(plain.inserter.inserted, ["is Alex."])
     }
 
+    func testTheLastWordGetsASpaceBeforeTextRightAfterTheCaret() async {
+        let h = EngineHarness(replies: [["to"], ["to"]])
+        h.focus.after = "turn off the oven"
+        h.type("He forgot ")
+        await h.waitUntil("shown") { h.stats.shownWords == [1] }
+        XCTAssertEqual(h.press(EngineHarness.tab), .swallow)
+        await h.waitUntil("in, with a space") { h.focus.before == "He forgot to " }
+        XCTAssertEqual(h.inserter.inserted, ["to "])
+
+        XCTAssertEqual(h.press(EngineHarness.escape), .swallow)
+        await h.waitUntil("the space is undone too") { h.focus.before == "He forgot " }
+        await h.settle()
+        XCTAssertFalse(h.presenter.isVisible, "undone means turned down")
+    }
+
+    func testWhereTheSpaceIsNeeded() {
+        for (inserted, after) in [("to", "turn"), ("late,", "be there"), ("mir", "3 Tage")] {
+            XCTAssertTrue(TextRules.needsSpace(between: inserted, and: after), inserted + "|" + after)
+        }
+        for (inserted, after) in [("to", " turn"), ("to", ""), ("to", "."), ("to", "\nturn"), ("l'", "ami"), ("E-", "Mail"), ("明天", "见")] {
+            XCTAssertFalse(TextRules.needsSpace(between: inserted, and: after), inserted + "|" + after)
+        }
+    }
+
     func testArrowsPassThroughMidLine() async {
         for arrow in [EngineHarness.rightArrow, EngineHarness.optionRightArrow] {
             let h = await harnessShowing(after: " world")

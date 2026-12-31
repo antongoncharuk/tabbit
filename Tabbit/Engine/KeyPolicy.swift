@@ -45,7 +45,7 @@ enum KeyClassifier {
         let modifiers = key.modifiers.intersection(relevantModifiers)
         if matches(key.keyCode, modifiers, acceptWord) { return .acceptWord }
         if matches(key.keyCode, modifiers, acceptAll) { return .acceptAll }
-        if modifiers == .control, let index = choiceKeyCodes.firstIndex(of: key.keyCode) { return .choice(index) }
+        if let index = choiceIndex(of: key) { return .choice(index) }
         if !modifiers.isDisjoint(with: [.command, .control]) { return .shortcut }
         // Real arrow events also carry Fn and the numeric pad flag; they are not in `modifiers`. ⇧→ and ⌥⇧→ select
         // text, so they fall through to `.other` like any arrow.
@@ -61,6 +61,12 @@ enum KeyClassifier {
         guard let characters = key.characters, !characters.isEmpty,
               characters.unicodeScalars.allSatisfy(isTypable) else { return .other }
         return .text(characters)
+    }
+
+    /// ⌃1 to ⌃5: the index of the numbered word (from 0).
+    static func choiceIndex(of key: KeyStroke) -> Int? {
+        guard key.modifiers.intersection(relevantModifiers) == .control else { return nil }
+        return choiceKeyCodes.firstIndex(of: key.keyCode)
     }
 
     /// Return or keypad Enter, with or without modifiers: the end of a line (or a sent message).

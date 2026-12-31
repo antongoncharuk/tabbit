@@ -23,6 +23,14 @@ enum LanguageDetection {
         recognize(selection)
     }
 
+    /// The likeliest of Tabbit's languages, also for a few words; it can be wrong, so only where a wrong guess does no harm.
+    static func bestGuess(_ text: String) -> WritingLanguage? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = WritingLanguage.allCases.map { NLLanguage(rawValue: $0.rawValue) }
+        recognizer.processString(text)
+        return recognizer.dominantLanguage.flatMap { WritingLanguage(rawValue: $0.rawValue) }
+    }
+
     private static func recognize(_ sample: String) -> WritingLanguage? {
         guard hasEnoughLetters(sample) else { return nil }
         // First among all the languages the recognizer knows: held to Tabbit's five only, it would call Portuguese

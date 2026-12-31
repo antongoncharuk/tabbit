@@ -27,6 +27,7 @@ import XCTest
 /// - `TABBIT_QUALITY_EVAL_LABEL`: a note stored in the result ("baseline", "shorter prompt", …).
 /// - `TABBIT_QUALITY_EVAL_LENGTH`: the Suggestion length to measure (default: the app's), not for shadow runs.
 /// - `TABBIT_QUALITY_EVAL_CONTEXT`: how many characters of context reach the model (default: the app's).
+/// - `TABBIT_QUALITY_EVAL_INSTRUCTIONS`: the user's writing instructions (default: none).
 /// - `TABBIT_QUALITY_EVAL_SHADOW=1`: shadow run. The backend lets everything through (`Thresholds.permissive`, up
 ///   to a sentence) and every completion's tokens and scores are stored in the result, so `testPolicySweep` can tune the
 ///   thresholds offline without the model.
@@ -563,6 +564,8 @@ private final class EngineRun {
         preferences.fixTypos = false
         // So are About me offers: the evaluation keeps measuring only the model.
         preferences.aboutMeEnabled = false
+        preferences.suggestEmoji = false
+        preferences.writingInstructions = ProcessInfo.processInfo.environment["TABBIT_QUALITY_EVAL_INSTRUCTIONS"] ?? ""
         if let wordCap { preferences.suggestionLength = wordCap }
         focus = EvalFocus(evalCase: evalCase)
         let visible = VisibleText(above: evalCase.above ?? [], below: evalCase.below ?? [])

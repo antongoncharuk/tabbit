@@ -267,6 +267,14 @@ final class LlamaSession {
         return best.map { (llama_token($0.index), $0.probability / total) }
     }
 
+    /// The natural logarithm of how likely `token` is next.
+    func logChance(of token: llama_token) -> Float {
+        guard let logits = llama_get_logits_ith(context, -1) else { return -.infinity }
+        let all = UnsafeBufferPointer(start: logits, count: Int(vocabularySize))
+        let scratch = UnsafeMutableBufferPointer(start: probabilityScratch, count: Int(vocabularySize))
+        return LogitStats.logChance(of: Int(token), logits: all, scratch: scratch)
+    }
+
     /// Samples from the last logits with a sampler chain (used for chat-style generation).
     func sample(with sampler: UnsafeMutablePointer<llama_sampler>) -> llama_token {
         llama_sampler_sample(sampler, context, -1)
@@ -299,6 +307,21 @@ enum LogitStats {
         var second: Float = 0
         vDSP_maxv(out, 1, &second, count)
         return (Int(index), p1, second / sum)
+    }
+
+    /// The natural logarithm of the probability at `index`. `scratch` must hold as many floats as `logits`; it is overwritten.
+    static func logChance(of index: Int, logits: UnsafeBufferPointer<Float>, scratch: UnsafeMutableBufferPointer<Float>) -> Float {
+        let count = vDSP_Length(logits.count)
+        guard logits.indices.contains(index), let base = logits.baseAddress, let out = scratch.baseAddress else { return -.infinity }
+        var maximum: Float = 0
+        vDSP_maxv(base, 1, &maximum, count)
+        var shift = -maximum
+        vDSP_vsadd(base, 1, &shift, out, 1, count)
+        var n = Int32(count)
+        vvexpf(out, out, &n)
+        var sum: Float = 0
+        vDSP_sve(out, 1, &sum, count)
+        return logits[index] - maximum - log(sum)
     }
 
     /// The `count` likeliest indices that `allows` accepts, likeliest first, with their share of the whole distribution.

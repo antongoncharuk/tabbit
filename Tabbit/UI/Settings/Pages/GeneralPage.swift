@@ -58,6 +58,11 @@ struct GeneralPage: View {
                         subtitle: "When the word before the caret looks misspelled, show the fix right after it. Tab applies it.",
                         isOn: $preferences.fixTypos)
                     CardDivider()
+                    SettingsToggleRow(
+                        title: "Suggest emoji",
+                        subtitle: "Offer a fitting emoji after a sentence like “Happy birthday!”. Not in apps with the Professional style.",
+                        isOn: $preferences.suggestEmoji)
+                    CardDivider()
                     SystemPredictionsSettingsRow()
                 }
             }

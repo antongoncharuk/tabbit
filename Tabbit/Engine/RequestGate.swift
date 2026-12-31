@@ -87,10 +87,23 @@ enum TextRules {
         })
     }
 
+    /// Chrome's rich text boxes keep the space typed last as a no-break space, and turn it into a plain one later.
+    static func plainLastSpace(_ text: String) -> String {
+        text.last == "\u{00A0}" ? text.dropLast() + " " : text
+    }
+
     /// `normalized`, then lower-cased: for comparisons where letter case does not matter either.
     static func folded(_ character: Character) -> Character {
         let folded = normalized(String(character)).lowercased()
         return folded.count == 1 ? folded.first! : character
+    }
+
+    /// True when `inserted` would stick to the word after the caret: "forgot to|turn off". Not after a hyphen, an
+    /// apostrophe or an opening bracket, and not in scripts written without spaces.
+    static func needsSpace(between inserted: String, and after: String) -> Bool {
+        guard let last = inserted.last, let next = after.first, next.isLetter || next.isNumber,
+              !WordChunker.isUnspacedScript(last), !WordChunker.isUnspacedScript(next) else { return false }
+        return last.isLetter || last.isNumber || ",;:.!?…)".contains(last)
     }
 
     static func text(_ text: String, endsWith tail: String) -> Bool {

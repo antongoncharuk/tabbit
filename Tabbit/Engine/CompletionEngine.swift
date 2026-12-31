@@ -48,6 +48,9 @@ final class CompletionEngine {
         var contextRetry: Duration = .milliseconds(400)
         /// The numbered next words show once the user stops typing this long after the suggestion is complete.
         var choicePause: Duration = .milliseconds(450)
+        /// The same where the model was not sure enough for a suggestion: nothing was on screen, so the list has to
+        /// wait until the user really stopped.
+        var bareChoicePause: Duration = .milliseconds(1000)
         /// How long after an accept (or the previous undo) the undo key still takes it back.
         var undoLifetime: TimeInterval = 5
         /// After Tab, Shift-Tab or a click, focus may move to another field a little later (Chromium and WebKit
@@ -157,6 +160,10 @@ final class CompletionEngine {
     /// The numbered next words on screen. The first one is the suggestion's own next word.
     private var choices: [WordChoice] = []
     private var choicesTask: Task<Void, Never>?
+    /// Set while `choices` are on screen without a suggestion.
+    private var bareChoicesField: FieldSnapshot?
+    /// Esc on such a list: no more of them in this field.
+    private var declinesBareChoices = false
     /// What the model was asked for the suggestion on screen, so the choices reuse its cached prompt. Gone with the suggestion.
     private var choiceRequest: CompletionRequest?
     /// Bumped whenever pending work becomes stale; async steps compare it before touching state.
@@ -312,7 +319,11 @@ final class CompletionEngine {
            let shownAt = active?.aboutMe?.shownInEmptyFieldAt, Date().timeIntervalSince(shownAt) < timing.focusTabGrace {
             showing = nil
         }
-        let plan = KeyPolicy.plan(for: intent, showing: showing, undoRequested: undoRequested)
+        var plan = KeyPolicy.plan(for: intent, showing: showing, undoRequested: undoRequested)
+        if bareChoicesField != nil {
+            if case .choice(let index) = intent, choices.indices.contains(index) { plan = .acceptChoice(index) }
+            if intent == .escape { declinesBareChoices = true }
+        }
         expectsLineBreak = plan == .restart && intent == .other && KeyClassifier.endsLine(key)
         followRun(key, intent: intent, plan: plan)
         trackTyping(key, intent: intent, plan: plan)
@@ -504,7 +515,7 @@ final class CompletionEngine {
             }
         case .completion:
             var progress = current.progress
-            let chunk: String
+            var chunk: String
             switch amount {
             case .word: chunk = progress.takeNextChunk()
             case .all: chunk = progress.takeRest()
@@ -512,6 +523,10 @@ final class CompletionEngine {
             case .sentence: chunk = current.aboutMe != nil ? progress.takeRest() : progress.takeThroughSentenceEnd()
             }
             guard !chunk.isEmpty else { return }
+            if progress.remaining.isEmpty, TextRules.needsSpace(between: chunk, and: field.textAfterCaret) {
+                progress.appendTakenSpace()
+                chunk += " "
+            }
             var accepted = current
             accepted.progress = progress
             if current.aboutMe != nil {
@@ -881,6 +896,7 @@ final class CompletionEngine {
         flushSentences()
         // A learned phrase is known for sure: offer it at once, even with no model loaded.
         if showPhrase(for: field) { return }
+        if showEmoji(for: field) { return }
         // Where the model mostly guesses (a line start, finished text, a single word), it is not asked.
         if let rejection = RequestGate.modelRejection(for: field) {
             logger.debug("No model suggestion: \(rejection.rawValue, privacy: .public)")
@@ -953,6 +969,17 @@ final class CompletionEngine {
                                                     maxWords: max(maxSuggestionWords, Self.minimumPhraseWords)),
               showCompletion(cleaned.text, requestedFor: field, phrase: match.phrase) != nil else { return false }
         // Nothing streams after this, so it counts as shown right away.
+        recordShownIfNeeded()
+        return true
+    }
+
+    /// An emoji after a finished sentence, through the same path as a model's suggestion. False when none fits.
+    private func showEmoji(for field: FieldSnapshot) -> Bool {
+        guard preferences.suggestEmoji,
+              let emoji = EmojiSuggester.suggestion(
+                  prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
+                  style: preferences.writingStyle(forBundleID: field.appBundleID, host: field.browserHost)),
+              showCompletion(emoji, requestedFor: field) != nil else { return false }
         recordShownIfNeeded()
         return true
     }
@@ -1141,7 +1168,10 @@ final class CompletionEngine {
             }
         }
         guard isCurrent(generation) else { return }
-        if suggestionID == nil, held == nil { note(.nothingToShow) }
+        if suggestionID == nil, held == nil {
+            note(.nothingToShow)
+            if !isBelowFloor { scheduleBareChoices(for: field, request: request) }
+        }
         if suggestionID == nil, held == nil, isBelowFloor {
             logger.debug("No suggestion: it only finishes the typed word, by too little")
         }
@@ -1166,6 +1196,7 @@ final class CompletionEngine {
         )
         request.language = languageDetector.language(for: field)
         request.swissSpelling = preferences.swissSpelling
+        request.instructions = preferences.writingInstructions(forBundleID: field.appBundleID)
         // Only for the content rules: the details never go into a prompt.
         request.ownFacts = AboutMeFacts(preferences: preferences).guardExemptions
         return request
@@ -1334,30 +1365,64 @@ final class CompletionEngine {
         request.suffix = current.field.textAfterCaret
         var words: [String] = []
         do {
-            for try await word in backend.wordChoices(request) { words.append(word) }
+            for try await word in backend.wordChoices(request, minChance: 0) { words.append(word) }
         } catch {
             if !(error is CancellationError) { logger.error("Word choices failed: \(error.localizedDescription)") }
             return
         }
         guard !Task.isCancelled, active?.id == current.id else { return }
-        let list = wordChoices(from: words, for: current, request: request)
+        let list = wordChoices(from: words, startingWith: String(WordChunker.nextChunk(of: current.progress.remaining)), request: request)
         guard list.count > 1, presenter.showChoices(list.map(\.label)) else { return }
         choices = list
     }
 
-    /// The suggestion's own next word, then the model's other words, without ones the user turned down here.
-    private func wordChoices(from words: [String], for current: ActiveSuggestion, request: CompletionRequest) -> [WordChoice] {
+    /// The chance that one of the listed words is right, for a list without a suggestion. With the plain Gemma 4 E2B the
+    /// typed word was on 62 % of the lists at 0.5, and a list came up in 60 % of the places without a suggestion
+    /// (0.4: 60 % and 81 %).
+    private static let bareChoicesChance: Float = 0.5
+
+    /// The model was not sure enough of one word to suggest it. When a few words cover most of what may come ("Wir treffen
+    /// uns am"), a pause lists them. Not at a sentence start or mid-line, where they are guesses.
+    private func scheduleBareChoices(for field: FieldSnapshot, request: CompletionRequest) {
+        useRejections(of: field)
+        let position = CaretPosition.classify(prefix: request.prefix, suffix: request.suffix)
+        guard preferences.showWordChoices, !declinesBareChoices, !position.midLine, position.kind != .sentenceStart else { return }
+        choicesTask?.cancel()
+        choicesTask = Task { [weak self] in await self?.runBareChoices(for: field, request: request) }
+    }
+
+    private func runBareChoices(for field: FieldSnapshot, request: CompletionRequest) async {
+        guard await pause(timing.bareChoicePause), active == nil, let backend = backend(), backend.isReady else { return }
+        var words: [String] = []
+        do {
+            for try await word in backend.wordChoices(request, minChance: Self.bareChoicesChance) { words.append(word) }
+        } catch {
+            if !(error is CancellationError) { logger.error("Word choices failed: \(error.localizedDescription)") }
+            return
+        }
+        let list = wordChoices(from: words, startingWith: nil, request: request)
+        guard list.count > 1, !Task.isCancelled, active == nil, let current = readField(), current.pid == field.pid,
+              CFEqual(current.element, field.element), TextRules.sameEnding(current.textBeforeCaret, field.textBeforeCaret),
+              presenter.showChoices(list.map(\.label), for: current) else { return }
+        choices = list
+        bareChoicesField = current
+    }
+
+    /// The suggestion's own next word if there is one, then the model's other words, without ones the user turned down here.
+    private func wordChoices(from words: [String], startingWith first: String?, request: CompletionRequest) -> [WordChoice] {
         func choice(_ text: String) -> WordChoice {
             let start = text.first?.isWhitespace == true ? "" : Self.typedWord(before: request.prefix)
             return WordChoice(text: text, label: (start + text).trimmingCharacters(in: .whitespaces))
         }
-        var list = [choice(String(WordChunker.nextChunk(of: current.progress.remaining)))]
+        // "e-mail" and "email" are one word.
+        func key(_ choice: WordChoice) -> String { SuggestionGuard.normalized(choice.label).filter(\.isLetter) }
+        var list = first.map { [choice($0)] } ?? []
         for word in words where list.count < WordChoiceSearch.maxWords {
             guard let text = CompletionCleaner.clean(spelled(word), prefix: request.prefix, suffix: request.suffix)?.text,
                   finishesARealWord(text, request: request),
                   rejections.verdict(on: text, after: request.prefix) != .turnedDown else { continue }
             let next = choice(text)
-            if !list.contains(where: { SuggestionGuard.normalized($0.label) == SuggestionGuard.normalized(next.label) }) {
+            if !list.contains(where: { key($0) == key(next) }) {
                 list.append(next)
             }
         }
@@ -1369,13 +1434,23 @@ final class CompletionEngine {
         choicesTask = nil
         guard !choices.isEmpty else { return }
         choices = []
+        bareChoicesField = nil
         presenter.showChoices([])
     }
 
     /// The first choice is the suggestion's next word, so the rest of it stays. Another word takes the suggestion's
     /// place and is accepted whole, through the same path (undo, statistics, learning, the next request).
     private func acceptChoice(_ index: Int) {
-        guard let current = active, choices.indices.contains(index) else { return }
+        guard choices.indices.contains(index) else { return }
+        if let field = bareChoicesField {
+            active = ActiveSuggestion(
+                id: UUID(), kind: .completion, progress: SuggestionProgress(text: choices[index].text), field: field,
+                prefixTail: String(field.textBeforeCaret.suffix(TextRules.comparisonLength)),
+                prefixIsWholeText: field.textBeforeCaret.count <= TextRules.comparisonLength, typoWord: nil, isShownRecorded: false
+            )
+            return accept(.word)
+        }
+        guard let current = active else { return }
         if index > 0 {
             let consumed = String(current.progress.consumed)
             var progress = SuggestionProgress(text: consumed + choices[index].text)
@@ -1394,6 +1469,7 @@ final class CompletionEngine {
     private func useRejections(of field: FieldSnapshot) {
         if let known = rejectionsField, known.pid == field.pid, CFEqual(known.element, field.element) { return }
         rejections = SuggestionRejections()
+        declinesBareChoices = false
         rejectionsField = (field.pid, field.element, field.appBundleID)
     }
 

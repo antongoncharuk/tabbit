@@ -100,7 +100,8 @@ final class ClipboardContext {
         reading = read
         Task {
             _ = await text.value
-            reading = nil
+            // A newer read may have started by now.
+            if reading?.text == text { reading = nil }
         }
         return read
     }

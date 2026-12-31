@@ -75,7 +75,7 @@ final class InferenceBenchmarkTests: XCTestCase {
             _ = try await measure(backend.complete(request(prefix)))
             var words: [String] = []
             let start = Date()
-            for try await word in backend.wordChoices(request(prefix)) { words.append(word) }
+            for try await word in backend.wordChoices(request(prefix), minChance: 0) { words.append(word) }
             print(String(format: "[bench] choices %4.0f ms  | ", Date().timeIntervalSince(start) * 1000) + prefix + "⟨" + words.joined(separator: "|") + "⟩")
             XCTAssertFalse(words.isEmpty, prefix)
         }

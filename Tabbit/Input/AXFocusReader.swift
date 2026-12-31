@@ -164,7 +164,7 @@ final class AXFocusReader: FocusReading {
         probe?.textReadable = text.isReadable
         probe?.caretCorrection = text.caretCorrection
         snapshot.isTextReadable = text.isReadable
-        snapshot.textBeforeCaret = text.before
+        snapshot.textBeforeCaret = TextRules.plainLastSpace(text.before)
         snapshot.selectedText = text.selected
         snapshot.textAfterCaret = text.after
 

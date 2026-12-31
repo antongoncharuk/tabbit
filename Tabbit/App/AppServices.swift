@@ -28,6 +28,7 @@ final class AppServices {
     let engine: CompletionEngine
     let hotkeys: HotkeyController
     let rewrite: RewriteController
+    let synonyms: SynonymController
 
     // UI helpers
     let updater = Updater.shared
@@ -63,6 +64,13 @@ final class AppServices {
             model: .shared,
             preferences: preferences
         )
+        synonyms = SynonymController(
+            focus: focusReader,
+            inserter: textInserter,
+            presenter: SynonymStrip(),
+            backend: { IntentServices.shared.isRewriting ? nil : inference.backend },
+            preferences: preferences
+        )
     }
 
     func start() {
@@ -79,7 +87,10 @@ final class AppServices {
         installRewriteHooks()
         hotkeys.onToggle = { [unowned self] in engine.dismissSuggestion() }
         hotkeys.start()
-        rewrite.interceptTrigger = { OnboardingKeyBridge.shared.handleRewriteKey() }
+        rewrite.interceptTrigger = { [unowned self] in
+            synonyms.hide()
+            return OnboardingKeyBridge.shared.handleRewriteKey()
+        }
         rewrite.start()
 
         // The tap needs Accessibility. Retry whenever a permission flips to granted.
@@ -122,6 +133,7 @@ final class AppServices {
         keyMonitor.stop()
         hotkeys.stop()
         rewrite.stop()
+        synonyms.hide()
         engine.stop()
         overlay.hide()
         if let mouseUpMonitor { NSEvent.removeMonitor(mouseUpMonitor) }
@@ -135,23 +147,32 @@ final class AppServices {
     /// Called after a setting changes so a visible suggestion disappears at once.
     func settingsChanged() {
         engine.dismissSuggestion()
+        synonyms.hide()
         menuBarContext.refresh()
     }
 
     // MARK: - Rewrite hooks
 
-    /// The engine owns `keyMonitor.onKey`; wrap it so the rewrite panel and its selection button get first look.
+    /// The engine owns `keyMonitor.onKey`; wrap it so the rewrite panel, its selection button and the synonyms get
+    /// first look.
     private func installRewriteHooks() {
         let engineKeyHandler = keyMonitor.onKey
         keyMonitor.onKey = { [unowned self] stroke in
             if rewrite.isPanelVisible { return .passThrough }
             rewrite.hideAffordance()
+            if synonyms.handle(stroke) == .swallow { return .swallow }
             if Self.isSelectionKey(stroke) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
                     self?.rewrite.selectionMayHaveChanged()
+                    self?.synonyms.selectionMayHaveChanged()
                 }
             }
             return engineKeyHandler?(stroke) ?? .passThrough
+        }
+        let engineCaretHandler = keyMonitor.onCaretMayHaveMoved
+        keyMonitor.onCaretMayHaveMoved = { [unowned self] in
+            synonyms.hide()
+            engineCaretHandler?()
         }
     }
 
@@ -161,6 +182,7 @@ final class AppServices {
         mouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 AppServices.shared.rewrite.selectionMayHaveChanged()
+                AppServices.shared.synonyms.selectionMayHaveChanged()
             }
         }
     }

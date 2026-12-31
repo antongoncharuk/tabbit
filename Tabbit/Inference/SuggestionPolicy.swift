@@ -81,14 +81,12 @@ struct SuggestionPolicy {
         var afterSpace: Float = 0.65
         var afterClause: Float = 0.80
         var sentenceStart: Float = 0.90
-        /// Added to the first-word threshold when text follows the caret on the same line: what is put in there has
-        /// to fit the text on both sides, so it has to be surer.
-        var midLineExtra: Float = 0.15
-        /// Mid-line, nothing is shown at these positions, however sure the model is: after a finished word and at a
-        /// sentence start. In 0.4.0 that came about by accident (0.90 + the extra is 1.05, out of reach); now it is
-        /// on purpose. No measured case says a sure word helps there, and a new word after a finished one tends to
-        /// repeat the text after the caret ("Please send me the| report by Friday." + " report,").
-        var midLineSilent: Set<CaretPosition.Kind> = [.afterWord, .sentenceStart]
+        /// Added to the first-word threshold when text follows the caret on the same line. Below zero: the model writes left
+        /// to right, so its first word is less sure there, and `midLineFit` checks the whole suggestion against the text
+        /// after the caret instead.
+        var midLineExtra: Float = -0.1
+        /// Mid-line, nothing is shown at these positions, however sure the model is.
+        var midLineSilent: Set<CaretPosition.Kind> = [.sentenceStart]
         /// Word k ≥ 2: its own score, the running product over all tokens so far, its weakest token and its first
         /// token's margin must all reach these.
         var nextWord: Float = 0.85
@@ -114,7 +112,12 @@ struct SuggestionPolicy {
         /// Healing steps whose allowed tokens hold less of the distribution than this give nothing. 0 = off.
         var allowedMass: Float = 0
         var sentenceStartCap = 3
-        var midLineCap = 2
+        var midLineCap = 4
+        /// How much likelier the text after the caret has to become with the suggestion in front of it (`MidLineFit`, the
+        /// average log chance per token). nil = not checked. Measured on 164 sentences with words taken out and 164 whole ones
+        /// (`FeatureEvalTests.testMidLine`, plain Gemma 4 E2B): 41 suggestions in the gaps instead of 23, and none instead of
+        /// 6 where nothing was missing. The first word was the one taken out in 17 of the 41 (13 of the 23 before).
+        var midLineFit: Float? = 0.5
         /// Backends without scores show at most this many words.
         var unscoredCap = 3
         var maxCharacters = 48
@@ -142,7 +145,7 @@ struct SuggestionPolicy {
         static let permissive = Thresholds(
             midWord: 0, afterWord: 0, afterSpace: 0, afterClause: 0, sentenceStart: 0, midLineExtra: 0, midLineSilent: [],
             nextWord: 0, afterDanglingWord: 0, runningProduct: 0, minimumToken: 0, firstTokenMargin: 0, clauseCrossing: 0, allowedMass: 0,
-            sentenceStartCap: 8, midLineCap: 8, unscoredCap: 8, maxCharacters: 400, maxWordsOverride: fullSentenceWords,
+            sentenceStartCap: 8, midLineCap: 8, midLineFit: nil, unscoredCap: 8, maxCharacters: 400, maxWordsOverride: fullSentenceWords,
             guards: [], trimDanglingWords: false
         )
 
@@ -217,14 +220,14 @@ struct SuggestionPolicy {
     let wordCap: Int
 
     init(thresholds: Thresholds, position: CaretPosition, scored: Bool, userCap: Int) {
-        // Text put in the middle of a line has to fit both sides, so it stays as sure as before.
+        // Text put in the middle of a line has to fit both sides, so its later words stay as sure as before.
         let thresholds = position.midLine ? thresholds : thresholds.loosened(forLength: userCap)
         self.thresholds = thresholds
         self.position = position
         self.scored = scored
         var cap = userCap >= Thresholds.fullSentenceLength ? Thresholds.fullSentenceWords : max(1, userCap)
         if position.kind == .sentenceStart { cap = min(cap, thresholds.sentenceStartCap) }
-        if position.midLine { cap = min(cap, thresholds.midLineCap) }
+        if position.midLine { cap = min(cap, scored ? thresholds.midLineCap : min(thresholds.midLineCap, 2)) }
         if position.openingWord { cap = 1 }
         if !scored { cap = min(cap, thresholds.unscoredCap) }
         wordCap = max(1, thresholds.maxWordsOverride ?? cap)

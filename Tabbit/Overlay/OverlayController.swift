@@ -6,7 +6,7 @@ import SwiftUI
 /// asked for it), the letter-by-letter diff for typo fixes, and the mascot badge at the start of the caret line
 /// (inline only: the pill explains itself with its Tab keycap).
 ///
-/// The numbered next words get a strip of their own under the suggestion.
+/// The numbered next words get a list of their own under the suggestion.
 ///
 /// Three click-through panels are reused, so showing and updating is a view swap and a move.
 /// While it stays up in one field, the style does not flip between inline and pill (see `present`).
@@ -19,7 +19,7 @@ final class OverlayController: SuggestionPresenting {
     /// Replaced only when macOS leaves one on another desktop (see `present(_:_:frame:)`).
     private(set) var badgePanel = OverlayPanel(rootView: OverlayMascotBadge(size: 0, isLive: false))
     private(set) var contentPanel = OverlayPanel(rootView: OverlayContentView(content: .empty))
-    private(set) var choicesPanel = OverlayPanel(rootView: ChoicesStripView(strip: .empty))
+    private(set) var choicesPanel = OverlayPanel(rootView: ChoicesListView(list: .empty))
     /// The panels are up, on whichever desktop.
     private var isShown = false
     /// The last placement drawn (the pill's own frame, not its panel's, in pill style). For tests and diagnostics.
@@ -84,8 +84,10 @@ final class OverlayController: SuggestionPresenting {
     }
 
     @discardableResult
-    func showChoices(_ words: [String]) -> Bool {
-        guard !words.isEmpty, isVisible, let placement, let field = presentation?.field, let caretQuartz = field.caretRect else {
+    func showChoices(_ words: [String], for bareField: FieldSnapshot?) -> Bool {
+        let placement = bareField == nil && isVisible ? self.placement : nil
+        guard !words.isEmpty, let field = bareField ?? (placement == nil ? nil : presentation?.field), !field.isSecure,
+              let caretQuartz = field.caretRect else {
             if choicesPanel.isVisible { choicesPanel.orderOut(nil) }
             return false
         }
@@ -94,13 +96,13 @@ final class OverlayController: SuggestionPresenting {
         else { return false }
         let metrics = OverlayMetrics(fontSize: field.fontSize, caretHeight: Self.lineHeight(anchor: anchor, source: field.caretSource,
                                                                                             fontSize: field.fontSize)).pill
-        let strip = ChoicesStrip(words: words, metrics: metrics,
-                                 scheme: sampler.cachedScheme(for: field, systemIsDark: OverlayScheme.systemIsDark) ?? .system)
-        let isPill = placement.style == .bubble
-        let frame = ChoicesStrip.frame(size: strip.size,
-                                       startX: isPill ? placement.frame.minX : anchor.minX - metrics.bubbleHorizontalPadding,
-                                       avoiding: isPill ? anchor.union(placement.frame) : anchor, screen: screen, metrics: metrics)
-        choicesPanel = present(choicesPanel, ChoicesStripView(strip: strip), frame: OverlayLayout.pillPanelFrame(frame, metrics: metrics))
+        let list = ChoicesList(words: words, metrics: metrics,
+                               scheme: sampler.cachedScheme(for: field, systemIsDark: OverlayScheme.systemIsDark) ?? .system)
+        let pill = placement.flatMap { $0.style == .bubble ? $0.frame : nil }
+        let frame = ChoicesList.frame(size: list.size,
+                                      startX: pill?.minX ?? anchor.minX - metrics.bubbleHorizontalPadding,
+                                      avoiding: pill.map(anchor.union) ?? anchor, screen: screen, metrics: metrics)
+        choicesPanel = present(choicesPanel, ChoicesListView(list: list), frame: OverlayLayout.pillPanelFrame(frame, metrics: metrics))
         return isOnCurrentDesktop(choicesPanel)
     }
 
