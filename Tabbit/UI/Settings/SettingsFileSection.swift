@@ -33,15 +33,18 @@ struct SettingsFileSection: View {
                     .padding(.horizontal, Theme.rowHorizontalPadding)
             }
         }
-        .alert("Replace your settings?", isPresented: $confirmsLoad, presenting: picked) { file in
-            Button("Replace", role: .destructive) {
-                file.apply(to: preferences)
-                result = .init(text: "Settings loaded.", isError: false)
-            }
+        .alert("Load these settings?", isPresented: $confirmsLoad, presenting: picked) { file in
+            Button("Add") { take(file, .add, "Added what was missing. Everything you had stayed the same.") }
+            Button("Replace", role: .destructive) { take(file, .replace, "Settings loaded.") }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("The settings in this file take the place of the ones on this Mac, your shortcuts and learned words too.")
+            Text("Add brings in the words, shortcuts, presets, styles, details and blocked apps that are missing here. Replace makes this Mac like the file: your switches, keys, shortcuts and learned words are overwritten.")
         }
+    }
+
+    private func take(_ file: SettingsFile, _ mode: SettingsFile.Mode, _ message: String) {
+        file.apply(to: preferences, mode: mode)
+        result = .init(text: message, isError: false)
     }
 
     private func save() {

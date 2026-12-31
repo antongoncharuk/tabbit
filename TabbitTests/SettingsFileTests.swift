@@ -65,6 +65,54 @@ final class SettingsFileTests: XCTestCase {
         XCTAssertEqual(stored, ["toggleGlobally": .init(.t, modifiers: [.command, .option])], "a removed shortcut is removed")
     }
 
+    func testAddingKeepsEverythingThisMacHas() throws {
+        let old = makePreferences()
+        old.suggestionLength = 3
+        old.userName = "Maya"
+        old.setAboutMe("maya@example.com", for: .email)
+        old.setAboutMe("Zürich", for: .city)
+        old.learnedWords = ["Kaan", "BZZ"]
+        old.textShortcuts = [TextShortcut(trigger: ";addr", expansion: "Old"), TextShortcut(trigger: ";sig", expansion: "Bye")]
+        old.addWritingStyleSite("linkedin.com")
+        old.blockedSites = ["example.com"]
+        let pirate = RewritePreset(id: .custom(UUID()), ownName: "Pirate", ownPrompt: "Write like a pirate.")
+        old.rewritePresets = [pirate] + RewritePreset.defaults
+        stored = ["toggleGlobally": .init(.t, modifiers: [.command, .option])]
+        let file = try SettingsFile(data: SettingsFile.data(from: old, hotkeys: hotkeys))
+
+        let here = makePreferences()
+        here.setAboutMe("kai@example.com", for: .email)
+        here.learnedWords = ["KAAN"]
+        here.textShortcuts = [TextShortcut(trigger: ";ADDR", expansion: "Mine")]
+        here.blockedSites = ["bank.com"]
+        here.rewritePresets = Array(RewritePreset.defaults.reversed())
+        stored = [:]
+        file.apply(to: here, mode: .add, hotkeys: hotkeys)
+
+        XCTAssertEqual(here.suggestionLength, 6, "switches and sliders stay")
+        XCTAssertEqual(stored, [:], "shortcuts for the whole Mac stay")
+        XCTAssertEqual(here.userName, "Maya", "it was empty")
+        XCTAssertEqual(here.aboutMe(.email), "kai@example.com")
+        XCTAssertEqual(here.aboutMe(.city), "Zürich")
+        XCTAssertEqual(here.learnedWords, ["KAAN", "BZZ"])
+        XCTAssertEqual(here.textShortcuts.map(\.expansion), ["Mine", "Bye"])
+        XCTAssertEqual(here.writingStyleSites.map(\.host), ["linkedin.com"])
+        XCTAssertEqual(here.blockedSites, ["bank.com", "example.com"])
+        XCTAssertEqual(here.rewritePresets, RewritePreset.defaults.reversed() + [pirate])
+
+        let once = try SettingsFile.data(from: here, hotkeys: hotkeys)
+        file.apply(to: here, mode: .add, hotkeys: hotkeys)
+        XCTAssertEqual(try SettingsFile.data(from: here, hotkeys: hotkeys), once, "adding twice changes nothing more")
+    }
+
+    func testAFullWordListKeepsItsOwnWords() throws {
+        let here = makePreferences()
+        here.learnedWords = (0..<VocabularyStore.maximumWords).map { "Word\($0)" }
+        let words = here.learnedWords
+        try file(#"{"learnedWords":["Newcomer"]}"#).apply(to: here, mode: .add, hotkeys: hotkeys)
+        XCTAssertEqual(here.learnedWords, words)
+    }
+
     func testWhatBelongsToTheMacIsNotInTheFile() throws {
         let prefs = makePreferences()
         prefs.selectedModelID = "some-model"
