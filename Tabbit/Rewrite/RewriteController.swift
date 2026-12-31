@@ -162,7 +162,9 @@ final class RewriteController {
                 copy: { [weak self] in self?.copyResult() },
                 close: { [weak self] in self?.closePanel() }
             ),
-            anchor: anchor
+            anchor: anchor,
+            size: preferences.rewritePanelSize,
+            rememberSize: { [preferences] in preferences.rewritePanelSize = $0 }
         )
     }
 

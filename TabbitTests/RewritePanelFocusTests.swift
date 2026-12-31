@@ -24,7 +24,7 @@ final class RewritePanelFocusTests: XCTestCase {
         let session = RewriteSession(originalText: "hey can u send the q3 numbers", sourceAppName: "Mail", backend: { nil },
                                      writerName: "", phase: .done("Could you send me the Q3 numbers?"),
                                      lastInstruction: RewriteInstruction(tone: .casual, custom: nil))
-        let window = KeyPanel(contentRect: CGRect(x: 0, y: 0, width: RewritePanelView.width, height: 400),
+        let window = KeyPanel(contentRect: CGRect(x: 0, y: 0, width: RewritePanelSize.standard.width, height: 400),
                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: RewritePanelView(session: session, actions: .inert))

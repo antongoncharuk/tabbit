@@ -187,6 +187,18 @@ A finished rewrite shows what it changed: `RewriteChanges` compares it with the 
 
 `RewritePresetsRenderTests` writes the panel in these states too (`changes-…`).
 
+## Rewrite panel size and position
+
+The panel opens next to the selection. `WindowMoveArea` behind its content moves it from any spot without a control, and
+`RewriteResizeArea` over its rim resizes it.
+
+- The view decides the size and the window follows (`RewritePanelView.onSizeChange`). A drag changes `RewritePanelLayout`,
+  never the window's frame. So the panel does not use `.resizable`.
+- `Preferences.rewritePanelSize` (keys `rewritePanelWidth`, `rewriteResultHeight`) keeps the width and the most height the
+  result may take. Until the user drags the height, a short result still gives a small panel. The position is not kept.
+- After a move or a resize, `RewritePlacement.Pin` holds the corner that stays when the content changes height.
+- Without a result only the width can change. A small screen limits what shows, not what is kept.
+
 ## Base models and Rewrite
 
 A base model (`ModelEntry.isBase`) only continues text. It guesses the next word better than the chat-tuned version of the

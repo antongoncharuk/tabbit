@@ -134,6 +134,14 @@ final class RewritePresetsRenderTests: XCTestCase {
                 try write(name: "changes-\(name)-\(suffix)", to: url, appearance: appearance, session: session)
             }
         }
+        // As the user may have dragged it: wider, and taller than the result.
+        let layout = RewritePanelLayout(size: RewritePanelSize(width: 600, resultHeight: 160))
+        layout.keepsResultHeight = true
+        for (suffix, appearance) in Self.appearances {
+            let session = RewriteSession(originalText: old, sourceAppName: "Notes", backend: { nil }, writerName: "",
+                                         phase: .done(new), lastInstruction: tone)
+            try write(name: "changes-resized-\(suffix)", to: url, appearance: appearance, session: session, layout: layout)
+        }
     }
 
     private func session(_ list: [RewritePreset], phase: RewriteSession.Phase = .choosing, instruction: RewriteInstruction? = nil,
@@ -145,9 +153,10 @@ final class RewritePresetsRenderTests: XCTestCase {
         return session
     }
 
-    private func write(name: String, to url: URL, appearance: NSAppearance.Name, session: RewriteSession) throws {
+    private func write(name: String, to url: URL, appearance: NSAppearance.Name, session: RewriteSession,
+                       layout: RewritePanelLayout? = nil) throws {
         // The real panel is a material; a plain fill close to it stands in for it here.
-        let panel = RewritePanelView(session: session, actions: .inert)
+        let panel = RewritePanelView(session: session, actions: .inert, layout: layout ?? RewritePanelLayout())
             .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: RewritePanelView.cornerRadius, style: .continuous))
             .padding(20)
         let size = NSHostingView(rootView: panel).fittingSize
