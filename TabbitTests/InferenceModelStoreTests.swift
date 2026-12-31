@@ -362,7 +362,10 @@ private final class ModelServer: URLProtocol, @unchecked Sendable {
         if script.stopsAfter == nil {
             client?.urlProtocolDidFinishLoading(self)
         } else {
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            // Not at once: URLSession throws away data it has not handed over yet when the error is there already.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { [self] in
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }
         }
     }
 }
