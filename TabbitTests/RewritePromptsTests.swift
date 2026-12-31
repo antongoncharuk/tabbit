@@ -95,6 +95,8 @@ final class RewritePromptsTests: XCTestCase {
         XCTAssertGreaterThan(try budget(nil, "make it a haiku"), professional)
 
         XCTAssertEqual(RewritePrompts.maxTokens(forOriginal: "Hi", instruction: try XCTUnwrap(RewriteInstruction(tone: .longer, custom: nil))), 96)
+        XCTAssertEqual(RewritePrompts.maxTokens(forOriginal: "Hi", instruction: try XCTUnwrap(RewriteInstruction(tone: nil, custom: "an email"))), 512,
+                       "an instruction can turn two letters into a page")
         let huge = String(repeating: "a", count: RewritePrompts.maxSelectionLength)
         XCTAssertEqual(RewritePrompts.maxTokens(forOriginal: huge, instruction: try XCTUnwrap(RewriteInstruction(tone: .longer, custom: nil))), 2_048)
     }

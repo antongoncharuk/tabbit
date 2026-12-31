@@ -169,6 +169,9 @@ choices in order: the built-in tones, Translate and the user's own presets (`Rew
 - A tone nobody edited runs with exactly the prompt, label and token budget of `RewriteInstruction(tone:custom:)`; one
   that is only renamed changes its label and nothing else. A prompt the user wrote is treated like a typed instruction:
   it may ask for another language and gets at least that budget.
+- A result that leaves something out is never offered, since Replace would delete the rest of the selection. A selection the
+  model has no room for, or an answer stopped at its limit, fails with a plain message (`RewriteLimitError`). Apple
+  Intelligence does not say when it stopped at the limit, so there it can't be noticed.
 - The Shortcuts actions (`IntentRewriteTone`) and the onboarding practice always use the built-in tones as shipped.
 
 Review renders: `TEST_RUNNER_TABBIT_REWRITE_RENDER=/folder xcodebuild … test -only-testing:TabbitTests/RewritePresetsRenderTests`

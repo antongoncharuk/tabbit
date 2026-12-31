@@ -85,7 +85,9 @@ enum RewritePrompts {
         // A prompt the user wrote can ask for anything, like a typed instruction.
         if instruction.preset?.ownPrompt != nil { factor = max(factor, 2.0) }
         let budget = Int(Double(originalTokens) * factor) + 64
-        return min(max(budget, 96), 2_048)
+        // "Write an email about this" turns three words into a page.
+        let least = instruction.custom != nil || instruction.preset?.ownPrompt != nil ? 512 : 96
+        return min(max(budget, least), 2_048)
     }
 
     static func task(for instruction: RewriteInstruction) -> String {
