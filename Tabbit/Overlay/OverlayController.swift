@@ -15,6 +15,7 @@ final class OverlayController: SuggestionPresenting {
     /// True while the user can see a suggestion. The accept keys act on this, so it also asks whether the panel is on
     /// the current desktop: a panel left on another one counts as shown for AppKit, but Tab must not insert its text.
     var isVisible: Bool { isShown && isOnCurrentDesktop(contentPanel) }
+    var areChoicesVisible: Bool { choicesPanel.isVisible && isOnCurrentDesktop(choicesPanel) }
 
     /// Replaced only when macOS leaves one on another desktop (see `present(_:_:frame:)`).
     private(set) var badgePanel = OverlayPanel(rootView: OverlayMascotBadge(size: 0, isLive: false))

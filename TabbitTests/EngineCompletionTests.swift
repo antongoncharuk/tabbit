@@ -157,6 +157,8 @@ final class FakePresenter: SuggestionPresenting {
 
     /// The numbered next words on screen.
     private(set) var choices: [String] = []
+    var areChoicesVisible: Bool { !choices.isEmpty && !isOnAnotherDesktop }
+    var isOnAnotherDesktop = false
 
     func showChoices(_ words: [String], for field: FieldSnapshot?) -> Bool {
         choices = words
@@ -322,7 +324,7 @@ final class EngineHarness {
     /// - Parameter timing: the engine's timing; by default a fast one, so tests do not wait on the app's settle time.
     init(replies: [[String]], knownWords: Set<String> = ["my", "i", "saw", "the", "name", "is", "alex"],
          guesses: [String: [String]] = [:], context: ContextProviding? = nil, undoLifetime: TimeInterval = 5,
-         focusTabGrace: TimeInterval = 0, contextPause: TimeInterval = 1,
+         focusTabGrace: TimeInterval = 0, choiceNumberGrace: TimeInterval = 0, contextPause: TimeInterval = 1,
          timing customTiming: CompletionEngine.Timing? = nil) {
         spellChecker = FakeSpellChecker(known: knownWords, guesses: guesses)
         backend = FakeBackend(replies: replies)
@@ -341,6 +343,7 @@ final class EngineHarness {
         timing.choicePause = .milliseconds(10)
         timing.bareChoicePause = .milliseconds(20)
         timing.focusTabGrace = focusTabGrace
+        timing.choiceNumberGrace = choiceNumberGrace
         let backend = backend
         engine = CompletionEngine(
             preferences: preferences, keyMonitor: monitor, focus: focus, inserter: inserter, presenter: presenter,

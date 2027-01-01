@@ -36,6 +36,13 @@ final class AppServices {
 
     private var observers: [NSObjectProtocol] = []
     private var mouseUpMonitor: Any?
+    private var screenshot = ScreenshotWatch()
+    /// The focused field when the screenshot shortcut was pressed.
+    private var fieldBeforeScreenshot: FieldSnapshot?
+    private var screenshotCheck: Task<Void, Never>?
+    /// The engine's own handlers, behind the hooks.
+    private var engineCaretHandler: (() -> Void)?
+    private var engineClickHandler: (() -> Void)?
 
     private init() {
         context = ContextService(
@@ -159,30 +166,115 @@ final class AppServices {
         let engineKeyHandler = keyMonitor.onKey
         keyMonitor.onKey = { [unowned self] stroke in
             if rewrite.isPanelVisible { return .passThrough }
+            if screenshotTakes(stroke) { return .passThrough }
             rewrite.hideAffordance()
             if synonyms.handle(stroke) == .swallow { return .swallow }
             if Self.isSelectionKey(stroke) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-                    self?.rewrite.selectionMayHaveChanged()
-                    self?.synonyms.selectionMayHaveChanged()
+                    self?.selectionMayHaveChanged()
                 }
             }
             return engineKeyHandler?(stroke) ?? .passThrough
         }
-        let engineCaretHandler = keyMonitor.onCaretMayHaveMoved
+        engineCaretHandler = keyMonitor.onCaretMayHaveMoved
         keyMonitor.onCaretMayHaveMoved = { [unowned self] in
-            synonyms.hide()
-            engineCaretHandler?()
+            if screenshot.takesCaretMove() { return checkFieldAfterScreenshot() }
+            caretMayHaveMoved()
         }
+        engineClickHandler = keyMonitor.onClick
+        keyMonitor.onClick = { [unowned self] in
+            if screenshot.takesClick() { return }
+            engineClickHandler?()
+        }
+    }
+
+    private func caretMayHaveMoved() {
+        screenshotCheck?.cancel()
+        screenshot.end()
+        fieldBeforeScreenshot = nil
+        synonyms.hide()
+        engineCaretHandler?()
+    }
+
+    private func selectionMayHaveChanged() {
+        rewrite.selectionMayHaveChanged()
+        synonyms.selectionMayHaveChanged()
+    }
+
+    // MARK: - Screenshots
+
+    /// Runs inside the event tap. True for a screenshot shortcut and the keys that belong to it: everything on screen
+    /// stays for the picture.
+    private func screenshotTakes(_ stroke: KeyStroke) -> Bool {
+        switch screenshot.role(of: stroke) {
+        case .shortcut:
+            // While something is missed, the field read before it is still the one to compare with.
+            if !stroke.isRepeat, !screenshot.missedInput {
+                DispatchQueue.main.async { [weak self] in self?.readFieldBeforeScreenshot() }
+            }
+            return true
+        case .followUp:
+            checkFieldAfterScreenshot()
+            return true
+        case .ordinary:
+            // Typing on before the check: the field may have changed unseen, so start afresh.
+            if screenshot.missedInput { caretMayHaveMoved() }
+            return false
+        }
+    }
+
+    private func readFieldBeforeScreenshot() {
+        fieldBeforeScreenshot = nil
+        // Blocked apps (terminals) are never read.
+        guard preferences.isActive, let app = focusReader.frontmostApp(), !preferences.isBlocked(bundleID: app.bundleID) else { return }
+        fieldBeforeScreenshot = focusReader.snapshot()
+    }
+
+    /// The clicks and keys held back may have reached the app after all (the shortcut is turned off, the screenshot was
+    /// over already). Then they count now.
+    private func checkFieldAfterScreenshot() {
+        screenshotCheck?.cancel()
+        screenshotCheck = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(ScreenshotWatch.finish + 0.1))
+                guard let self, !Task.isCancelled, screenshot.missedInput else { return }
+                if NSEvent.pressedMouseButtons != 0 { continue }
+                let field = fieldBeforeScreenshot == nil ? nil : focusReader.snapshot()
+                if let field, let before = fieldBeforeScreenshot, ScreenshotWatch.isUnchanged(field, since: before) {
+                    screenshot.settle()
+                    return
+                }
+                // No field while the screenshot's own windows are up says nothing yet. macOS keeps that app running for a
+                // while afterwards, so only until the screenshot is over.
+                if field == nil, screenshot.isWaiting, let before = fieldBeforeScreenshot, isScreenshotUIInFront(of: before) { continue }
+                let clicked = screenshot.missedClick
+                rewrite.hideAffordance()
+                caretMayHaveMoved()
+                if clicked {
+                    engineClickHandler?()
+                    selectionMayHaveChanged()
+                }
+                return
+            }
+        }
+    }
+
+    /// The screenshot's windows are up and the user has not gone to another app.
+    private func isScreenshotUIInFront(of field: FieldSnapshot) -> Bool {
+        let screenshotUI = "com.apple.screencaptureui"
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: screenshotUI).isEmpty,
+              let front = focusReader.frontmostApp() else { return false }
+        return front.bundleID == screenshotUI || front.bundleID == field.appBundleID
     }
 
     /// Mouse-up can end a text selection; the event tap only reports mouse-down.
     private func installMouseUpMonitor() {
         guard mouseUpMonitor == nil, permissions.accessibility else { return }
         mouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                AppServices.shared.rewrite.selectionMayHaveChanged()
-                AppServices.shared.synonyms.selectionMayHaveChanged()
+            MainActor.assumeIsolated {
+                let services = AppServices.shared
+                if services.screenshot.takesMouseUp() { return services.checkFieldAfterScreenshot() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { services.selectionMayHaveChanged() }
             }
         }
     }

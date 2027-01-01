@@ -292,10 +292,10 @@ final class Preferences {
     /// → takes the rest of the sentence and ⌥→ one word while a suggestion shows at the end of a line. On by default.
     var acceptWithArrowKeys: Bool { didSet { defaults.set(acceptWithArrowKeys, forKey: Keys.acceptWithArrowKeys) } }
 
-    /// Lists numbered next words when the user pauses at a suggestion; ⌃ with the number takes one. On by default.
+    /// Lists numbered next words when the user pauses at a suggestion; the number takes one. On by default.
     var showWordChoices: Bool { didSet { defaults.set(showWordChoices, forKey: Keys.showWordChoices) } }
 
-    /// Lists numbered synonyms under a selected word; ⌃ with the number takes one. On by default.
+    /// Lists numbered synonyms under a selected word; the number takes one. On by default.
     var showSynonyms: Bool { didSet { defaults.set(showSynonyms, forKey: Keys.showSynonyms) } }
 
     // MARK: Blocklist & vocabulary

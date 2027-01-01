@@ -29,11 +29,11 @@ struct KeyboardPage: View {
                                       isOn: $preferences.acceptWithArrowKeys)
                     CardDivider()
                     SettingsToggleRow(title: "Numbered word choices",
-                                      subtitle: "Pause to see the likeliest next words. ⌃1 to ⌃5 takes one. Works with the models \(Brand.name) downloads.",
+                                      subtitle: "Pause to see the likeliest next words. Type a word’s number to take it. Works with the models \(Brand.name) downloads.",
                                       isOn: $preferences.showWordChoices)
                     CardDivider()
                     SettingsToggleRow(title: "Synonyms for a selected word",
-                                      subtitle: "Select a word you wrote to see others that fit. ⌃1 to ⌃5 swaps it.",
+                                      subtitle: "Select a word you wrote to see others that fit. Type a number to swap it.",
                                       isOn: $preferences.showSynonyms)
                 }
             }

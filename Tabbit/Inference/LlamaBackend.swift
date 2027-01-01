@@ -28,6 +28,8 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
     /// How sure the model has to be before a suggestion is shown. Set it before requesting: `InferenceService` does for
     /// base models, tests and the evaluation too.
     var thresholds: SuggestionPolicy.Thresholds = .default
+    /// How likely a number may be before no words are listed; tests measure other limits.
+    var maxNumberChance = WordChoiceSearch.numberChance
     /// Test-only: receives every finished completion's tokens and scores. Nil in the app, and never logged.
     var traceSink: ((CompletionTrace) -> Void)?
 
@@ -234,7 +236,7 @@ final class LlamaBackend: CompletionBackend, @unchecked Sendable {
         guard let session else { throw LlamaError.notLoaded }
         let started = DispatchTime.now()
         let prompt = promptBuilder.completionPrompt(for: request)
-        let search = WordChoiceSearch(minChance: minChance)
+        let search = WordChoiceSearch(minChance: minChance, maxNumberChance: maxNumberChance)
         let tokens = TokenWindow.fit(
             try session.tokenize(prompt.text, addSpecial: true, parseSpecial: false),
             limit: session.contextLength - search.maxSteps - 1, keepingFirst: 1

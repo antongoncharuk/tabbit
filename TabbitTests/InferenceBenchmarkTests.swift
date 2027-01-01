@@ -71,6 +71,8 @@ final class InferenceBenchmarkTests: XCTestCase {
     func testWordChoicesLatency() async throws {
         let backend = try await makeBackend()
         defer { backend.unload() }
+        // The whole search, also where a number is likely ("une table pour") and the app lists nothing.
+        backend.maxNumberChance = 2
         for prefix in Self.prefixes {
             _ = try await measure(backend.complete(request(prefix)))
             var words: [String] = []
