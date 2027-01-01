@@ -110,6 +110,8 @@ final class RewritePromptsTests: XCTestCase {
         XCTAssertTrue(RewritePrompts.user(text: japanese, instruction: professional).hasPrefix("Rewrite this text in Japanese:"))
         XCTAssertTrue(RewritePrompts.user(text: english, instruction: professional).hasPrefix("Rewrite this text:"))
         XCTAssertTrue(RewritePrompts.user(text: "Merci!", instruction: professional).hasPrefix("Rewrite this text:"), "too short to tell")
+        let fixGrammar = try XCTUnwrap(RewriteInstruction(tone: .fixGrammar, custom: nil))
+        XCTAssertTrue(RewritePrompts.user(text: german, instruction: fixGrammar).hasPrefix("Rewrite this text:"), "a dialect stays a dialect")
 
         let typed = try XCTUnwrap(RewriteInstruction(tone: nil, custom: "translate to English"))
         XCTAssertTrue(RewritePrompts.user(text: german, instruction: typed).hasPrefix("Rewrite this German text:"),

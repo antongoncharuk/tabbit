@@ -40,12 +40,15 @@ enum RewritePrompts {
     /// Names the language here too, because a small model follows it better when the request says it. Without it, Gemma
     /// answered German and Japanese texts in English, whatever the system prompt says about the original's language.
     static func user(text: String, instruction: RewriteInstruction? = nil) -> String {
+        let isOwn = instruction?.custom != nil || instruction?.preset?.ownPrompt != nil
         let request: String
         if let target = instruction?.translation {
             request = "Translate this text into \(target.name)"
+        } else if instruction?.tone == .fixGrammar, !isOwn {
+            // It stays in the language by itself, and "in German" turned Swiss German into standard German.
+            request = "Rewrite this text"
         } else if let language = LanguageDetection.name(of: text), language != "English" {
             // The user's own words may ask for another language, so there it only says what the text is.
-            let isOwn = instruction?.custom != nil || instruction?.preset?.ownPrompt != nil
             request = isOwn ? "Rewrite this \(language) text" : "Rewrite this text in \(language)"
         } else {
             request = "Rewrite this text"
