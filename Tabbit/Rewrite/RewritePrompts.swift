@@ -37,11 +37,20 @@ enum RewritePrompts {
         return lines.joined(separator: "\n")
     }
 
-    /// A translation names its language here too: llama.cpp drops the start of a prompt that does not fit (the system
-    /// prompt first), and a small model follows the target better when the request says it.
+    /// Names the language here too, because a small model follows it better when the request says it. Without it, Gemma
+    /// answered German and Japanese texts in English, whatever the system prompt says about the original's language.
     static func user(text: String, instruction: RewriteInstruction? = nil) -> String {
-        guard let target = instruction?.translation else { return "Rewrite this text:\n<text>\n\(text)\n</text>" }
-        return "Translate this text into \(target.name):\n<text>\n\(text)\n</text>"
+        let request: String
+        if let target = instruction?.translation {
+            request = "Translate this text into \(target.name)"
+        } else if let language = LanguageDetection.name(of: text), language != "English" {
+            // The user's own words may ask for another language, so there it only says what the text is.
+            let isOwn = instruction?.custom != nil || instruction?.preset?.ownPrompt != nil
+            request = isOwn ? "Rewrite this \(language) text" : "Rewrite this text in \(language)"
+        } else {
+            request = "Rewrite this text"
+        }
+        return "\(request):\n<text>\n\(text)\n</text>"
     }
 
     private static func translationSystem(for instruction: RewriteInstruction, into target: WritingLanguage,
