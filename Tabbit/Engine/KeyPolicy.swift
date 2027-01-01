@@ -72,9 +72,10 @@ enum KeyClassifier {
 
     /// A key that types 1 to 9, on the top row (with Shift on a French keyboard) or the keypad: the index of the
     /// numbered word (from 0). Not while the key is held down: that is typing. Not with an input method (Pinyin,
-    /// Japanese) either: its own candidates are picked with numbers.
-    static func plainChoiceIndex(of key: KeyStroke) -> Int? {
-        guard !key.isRepeat, key.modifiers.isDisjoint(with: [.command, .control, .option]),
+    /// Japanese) either: its own candidates are picked with numbers. Nor with VoiceOver, which does not read the list out:
+    /// the number would turn into a word nobody heard.
+    static func plainChoiceIndex(of key: KeyStroke, isVoiceOverOn: Bool = NSWorkspace.shared.isVoiceOverEnabled) -> Int? {
+        guard !key.isRepeat, !isVoiceOverOn, key.modifiers.isDisjoint(with: [.command, .control, .option]),
               let characters = key.characters, let index = plainNumbers.firstIndex(of: characters),
               !KeyboardLayout.isInputMethodActive else { return nil }
         return index

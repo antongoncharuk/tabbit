@@ -245,6 +245,7 @@ final class EngineKeyPolicyTests: XCTestCase {
             KeyStroke(keyCode: code, characters: characters, modifiers: modifiers, isRepeat: false)
         }
         XCTAssertEqual((1...9).map { KeyClassifier.plainChoiceIndex(of: stroke(String($0))) }, Array(0...8))
+        XCTAssertNil(KeyClassifier.plainChoiceIndex(of: stroke("2"), isVoiceOverOn: true))
         for other in ["0", "10", "a", "é", ""] { XCTAssertNil(KeyClassifier.plainChoiceIndex(of: stroke(other))) }
         for held: NSEvent.ModifierFlags in [.command, .control, .option] {
             XCTAssertNil(KeyClassifier.plainChoiceIndex(of: stroke("1", code: 18, held)))
