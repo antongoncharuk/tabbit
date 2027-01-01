@@ -169,7 +169,7 @@ choices in order: the built-in tones, Translate and the user's own presets (`Rew
 
 - Nothing is stored while the list equals `RewritePreset.defaults`. A built-in stores only what the user changed (its
   name, prompt, hidden), so a later version can still improve a prompt nobody edited, and a tone added later shows up at the end.
-- `RewritePresetRules` has the limits (name 1–30 characters, prompt 1–500, 20 custom presets, names unique ignoring
+- `RewritePresetRules` has the limits (name 1–30 characters, prompt 1–1,000, 20 custom presets, names unique ignoring
   case) and reads the stored list entry by entry: a damaged one never drops the rest.
 - Number keys follow what shows (`RewritePresetKeys`): the first nine get 1–9, hiding one frees its number. In the
   language row the languages come first; Translate's own key goes back, or the one after the last language when a language needs it.
