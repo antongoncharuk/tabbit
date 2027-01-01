@@ -1408,7 +1408,8 @@ final class CompletionEngine {
             return
         }
         guard !Task.isCancelled, active?.id == current.id else { return }
-        let list = wordChoices(from: words, startingWith: String(WordChunker.nextChunk(of: current.progress.remaining)), request: request)
+        let list = wordChoices(from: words, startingWith: String(WordChunker.nextChunk(of: current.progress.remaining)), request: request,
+                               bundleID: current.field.appBundleID)
         guard list.count > 1, presenter.showChoices(list.map(\.label)) else { return }
         choices = list
     }
@@ -1437,7 +1438,7 @@ final class CompletionEngine {
             if !(error is CancellationError) { logger.error("Word choices failed: \(error.localizedDescription)") }
             return
         }
-        let list = wordChoices(from: words, startingWith: nil, request: request)
+        let list = wordChoices(from: words, startingWith: nil, request: request, bundleID: field.appBundleID)
         guard list.count > 1, !Task.isCancelled, active == nil, let current = readField(), current.pid == field.pid,
               CFEqual(current.element, field.element), TextRules.sameEnding(current.textBeforeCaret, field.textBeforeCaret),
               presenter.showChoices(list.map(\.label), for: current) else { return }
@@ -1446,7 +1447,8 @@ final class CompletionEngine {
     }
 
     /// The suggestion's own next word if there is one, then the model's other words, without ones the user turned down here.
-    private func wordChoices(from words: [String], startingWith first: String?, request: CompletionRequest) -> [WordChoice] {
+    private func wordChoices(from words: [String], startingWith first: String?, request: CompletionRequest,
+                             bundleID: String) -> [WordChoice] {
         func choice(_ text: String) -> WordChoice {
             let start = text.first?.isWhitespace == true ? "" : Self.typedWord(before: request.prefix)
             return WordChoice(text: text, label: (start + text).trimmingCharacters(in: .whitespaces))
@@ -1458,7 +1460,7 @@ final class CompletionEngine {
             guard let text = CompletionCleaner.clean(spelled(word), prefix: request.prefix, suffix: request.suffix)?.text,
                   finishesARealWord(text, request: request),
                   rejections.verdict(on: text, after: request.prefix) != .turnedDown else { continue }
-            let next = choice(british(text, request: request, bundleID: active?.field.appBundleID ?? ""))
+            let next = choice(british(text, request: request, bundleID: bundleID))
             if !list.contains(where: { key($0) == key(next) }) {
                 list.append(next)
             }

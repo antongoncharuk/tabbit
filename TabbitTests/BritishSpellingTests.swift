@@ -75,6 +75,20 @@ final class BritishSpellingTests: XCTestCase {
         XCTAssertEqual(code, " color of it")
     }
 
+    /// A word list without a suggestion: no suggestion is active then, so the app has to come from the field.
+    func testWordListsWithoutASuggestionAreRespelledOutsideCodeEditors() async {
+        for (app, words) in [("com.apple.TextEdit", ["colour", "shape"]), ("com.apple.dt.Xcode", ["color", "shape"])] {
+            let h = EngineHarness(replies: [[]])
+            h.preferences.showWordChoices = true
+            h.preferences.britishSpelling = true
+            h.focus.bundleID = app
+            h.backend.choices = [" color", " shape"]
+            h.focus.before = "I really like th"
+            h.type("e")
+            await h.waitUntil("the words are listed in \(app)") { h.presenter.choices == words }
+        }
+    }
+
     func testTypoFixes() {
         let checker = FakeSpellChecker(known: [], guesses: ["colour": ["color"], "coloor": ["color"]])
         let detector = TypoDetector(spellChecker: checker)
