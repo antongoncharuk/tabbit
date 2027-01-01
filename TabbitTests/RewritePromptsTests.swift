@@ -101,6 +101,14 @@ final class RewritePromptsTests: XCTestCase {
         XCTAssertEqual(RewritePrompts.maxTokens(forOriginal: huge, instruction: try XCTUnwrap(RewriteInstruction(tone: .longer, custom: nil))), 2_048)
     }
 
+    func testAJapaneseTextHasRoomForATokenPerCharacter() throws {
+        let text = String(repeating: "明日の会議", count: 100) // 500 characters
+        for tone in [RewriteTone.professional, .friendly, .longer] {
+            let budget = RewritePrompts.maxTokens(forOriginal: text, instruction: try XCTUnwrap(RewriteInstruction(tone: tone, custom: nil)))
+            XCTAssertGreaterThanOrEqual(budget, text.count, "\(tone)")
+        }
+    }
+
     // MARK: Translate
 
     func testTranslateIsTheKeyAfterTheTones() {

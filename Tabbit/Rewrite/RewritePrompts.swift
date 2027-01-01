@@ -70,9 +70,9 @@ enum RewritePrompts {
 
     /// A token budget that fits the requested change without letting the model ramble on.
     static func maxTokens(forOriginal text: String, instruction: RewriteInstruction) -> Int {
-        // Roughly 3.5 characters per token for Latin scripts; CJK text uses more tokens per character,
-        // so we round generously and rely on the cap.
-        let originalTokens = Int((Double(text.count) / 3.5).rounded(.up))
+        // Roughly 3.5 characters per token for Latin scripts. Bytes rather than characters, because one Chinese or
+        // Japanese character (three bytes) is often a token of its own, and an answer stopped at the budget is an error.
+        let originalTokens = Int((Double(text.utf8.count) / 3.5).rounded(.up))
         var factor: Double
         switch instruction.tone {
         case _ where instruction.translation != nil:

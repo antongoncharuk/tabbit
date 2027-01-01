@@ -90,7 +90,7 @@ enum TokenWindow {
 }
 
 /// A rewrite that would leave something out. It fails, because the result takes the place of the user's text.
-enum RewriteLimitError: LocalizedError, Equatable {
+enum RewriteLimitError: LocalizedError, Equatable, CustomLocalizedStringResourceConvertible {
     /// The selection does not fit into the model.
     case tooLong
     /// The model was stopped before the end of its answer.
@@ -102,4 +102,7 @@ enum RewriteLimitError: LocalizedError, Equatable {
         case .cutOff: return "The answer got too long and was cut off. Try a shorter part."
         }
     }
+
+    /// What Shortcuts shows when its rewrite action fails.
+    var localizedStringResource: LocalizedStringResource { "\(errorDescription ?? "")" }
 }
