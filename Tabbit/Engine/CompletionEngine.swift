@@ -47,10 +47,13 @@ final class CompletionEngine {
         /// Context that is still partial (a slow source missed the time box) is asked for again this much later.
         var contextRetry: Duration = .milliseconds(400)
         /// The numbered next words show once the user stops typing this long after the suggestion is complete.
-        var choicePause: Duration = .milliseconds(450)
+        /// Long enough that someone who types on never meets the list with a number they meant as text.
+        var choicePause: Duration = .milliseconds(1000)
         /// The same where the model was not sure enough for a suggestion: nothing was on screen, so the list has to
         /// wait until the user really stopped.
         var bareChoicePause: Duration = .milliseconds(1000)
+        /// A plain number this soon after a list appeared was on its way before the user could see it: it types.
+        var choiceNumberGrace: TimeInterval = 0.25
         /// How long after an accept (or the previous undo) the undo key still takes it back.
         var undoLifetime: TimeInterval = 5
         /// After Tab, Shift-Tab or a click, focus may move to another field a little later (Chromium and WebKit
@@ -160,6 +163,11 @@ final class CompletionEngine {
     /// The numbered next words on screen. The first one is the suggestion's own next word.
     private var choices: [WordChoice] = []
     private var choicesTask: Task<Void, Never>?
+    private var choicesShownAt = Date.distantPast
+    /// The key that took a numbered word, until another key press: held down, it neither types nor takes another word.
+    private var choiceKeyCode: UInt16?
+    /// The last key was a letter held down, so macOS may be showing its accents.
+    private var isLetterHeld = false
     /// Set while `choices` are on screen without a suggestion.
     private var bareChoicesField: FieldSnapshot?
     /// Esc on such a list: no more of them in this field.
@@ -311,6 +319,11 @@ final class CompletionEngine {
     private func handle(_ key: KeyStroke) -> KeyDecision {
         // Any key is typing, also one that brings no request (typing through a suggestion): context waits for a pause.
         contextCache?.noteTyping()
+        if key.isRepeat, key.keyCode == choiceKeyCode { return .swallow }
+        choiceKeyCode = nil
+        // Holding a letter opens the accents of macOS, which are picked with a number.
+        let mayPickAccent = isLetterHeld
+        isLetterHeld = key.isRepeat && key.characters?.allSatisfy(\.isLetter) == true
         let isUndoKey = KeyClassifier.matches(key, preferences.undoKey)
         let intent = KeyClassifier.intent(of: key, acceptWord: preferences.acceptWordKey, acceptAll: preferences.acceptAllKey,
                                           arrowAccepts: preferences.acceptWithArrowKeys && !isUndoKey)
@@ -321,9 +334,16 @@ final class CompletionEngine {
            let shownAt = active?.aboutMe?.shownInEmptyFieldAt, Date().timeIntervalSince(shownAt) < timing.focusTabGrace {
             showing = nil
         }
-        var plan = KeyPolicy.plan(for: intent, showing: showing, undoRequested: undoRequested)
+        let numbersType = mayPickAccent || Date().timeIntervalSince(choicesShownAt) < timing.choiceNumberGrace
+        let plainChoice = numbersType ? nil : KeyClassifier.plainChoiceIndex(of: key)
+        var plan = KeyPolicy.plan(for: intent, showing: showing, undoRequested: undoRequested, plainChoice: plainChoice)
         if bareChoicesField != nil {
-            if case .choice(let index) = intent, choices.indices.contains(index) { plan = .acceptChoice(index) }
+            let index: Int? = switch intent {
+            case .choice(let index): index
+            case .text: plainChoice
+            default: nil
+            }
+            if let index, choices.indices.contains(index), presenter.areChoicesVisible { plan = .acceptChoice(index) }
             if intent == .escape { declinesBareChoices = true }
         }
         expectsLineBreak = plan == .restart && intent == .other && KeyClassifier.endsLine(key)
@@ -348,6 +368,7 @@ final class CompletionEngine {
         case .acceptAll:
             accept(.all)
         case .acceptChoice(let index):
+            choiceKeyCode = key.keyCode
             acceptChoice(index)
         case .advance(let typed):
             advance(by: typed)
@@ -389,7 +410,7 @@ final class CompletionEngine {
         guard let active, presenter.isVisible else { return nil }
         return ShownSuggestion(remaining: active.progress.remaining, isTypo: active.replacesTypedText,
                                isAtLineEnd: !active.isFieldStale && active.field.isKnownToBeAtLineEnd,
-                               choiceCount: choices.count)
+                               choiceCount: presenter.areChoicesVisible ? choices.count : 0)
     }
 
     /// What an accept puts in joins the run where it is inserted.
@@ -826,7 +847,7 @@ final class CompletionEngine {
 
     private func runRequest(generation: Int, extraDelay: Duration = .zero) async {
         let settle = answersSlowly ? max(timing.settle, timing.slowSettle) : timing.settle
-        let settleStart = ContinuousClock.now + .milliseconds(max(0, preferences.triggerDelayMs)) + extraDelay
+        let settleStart = ContinuousClock.now + .milliseconds(preferences.effectiveTriggerDelayMs) + extraDelay
         for early in timing.earlyLooks where early < settle && mayLookEarly {
             guard await pause(until: settleStart + early), isCurrent(generation) else { return }
             if lookEarly(generation: generation) { break }
@@ -869,6 +890,9 @@ final class CompletionEngine {
             }
             return
         }
+
+        // Before the link rule: "1.5/3=" looks like one.
+        if showQuickMath(for: field) { flushSentences(); return }
 
         if let rejection = RequestGate.suggestionRejection(for: field) {
             // A half-typed email ("alex.muster@ex") is exactly what the link rule turns down.
@@ -991,7 +1015,20 @@ final class CompletionEngine {
         return true
     }
 
-    private var maxSuggestionWords: Int { min(max(preferences.suggestionLength, 1), 10) }
+    /// The answer to a calculation that ends in "=", through the same path as a model's suggestion. False when there is none.
+    private func showQuickMath(for field: FieldSnapshot) -> Bool {
+        guard preferences.quickMath, RequestGate.caretRejection(for: field) == nil,
+              let answer = QuickMath.suggestion(prefix: field.textBeforeCaret, suffix: field.textAfterCaret) else { return false }
+        // Turned down right after the "=": a space does not bring it back.
+        useRejections(of: field)
+        guard field.textBeforeCaret.last != " "
+                || rejections.verdict(on: answer, after: String(field.textBeforeCaret.dropLast())) != .turnedDown,
+              showCompletion(answer, requestedFor: field) != nil else { return false }
+        recordShownIfNeeded()
+        return true
+    }
+
+    private var maxSuggestionWords: Int { preferences.effectiveSuggestionLength }
     /// A learned phrase is the writer's own text, not a guess: it may run longer than a model suggestion.
     static let minimumPhraseWords = 6
 
@@ -1090,7 +1127,9 @@ final class CompletionEngine {
         return typoDetector.fix(prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
                                 vocabulary: vocabulary.words + phrases.terms, declined: declinedTypos,
                                 language: language, isLanguageSure: languageDetector.isSure,
-                                swissSpelling: preferences.swissSpelling)
+                                swissSpelling: preferences.swissSpelling,
+                                britishSpelling: preferences.britishSpelling && !BritishSpelling.isCodeEditor(bundleID: field.appBundleID)
+                                    && BritishSpelling.mayBeEnglish(language, prefix: field.textBeforeCaret))
     }
 
     private func showTypo(_ match: TypoMatch, in field: FieldSnapshot) {
@@ -1160,6 +1199,7 @@ final class CompletionEngine {
                     }
                     checkedFirstWord = true
                 }
+                text = british(text, request: request, bundleID: field.appBundleID)
                 if let suggestionID {
                     guard active?.id == suggestionID else { return }
                     extendActiveSuggestion(to: text)
@@ -1305,7 +1345,7 @@ final class CompletionEngine {
 
     private func contextIfEnabled(for field: FieldSnapshot) async -> String? {
         var context: String?
-        if preferences.useScreenContext || preferences.useWebPageContext {
+        if preferences.readsScreen || preferences.useWebPageContext {
             context = await contextCache?.context(for: field)
         }
         // Keep copied text out of the field cache so changing the clipboard or switching it off takes effect immediately.
@@ -1389,9 +1429,11 @@ final class CompletionEngine {
             return
         }
         guard !Task.isCancelled, active?.id == current.id else { return }
-        let list = wordChoices(from: words, startingWith: String(WordChunker.nextChunk(of: current.progress.remaining)), request: request)
+        let list = wordChoices(from: words, startingWith: String(WordChunker.nextChunk(of: current.progress.remaining)), request: request,
+                               bundleID: current.field.appBundleID)
         guard list.count > 1, presenter.showChoices(list.map(\.label)) else { return }
         choices = list
+        choicesShownAt = Date()
     }
 
     /// The chance that one of the listed words is right, for a list without a suggestion. With the plain Gemma 4 E2B the
@@ -1418,20 +1460,25 @@ final class CompletionEngine {
             if !(error is CancellationError) { logger.error("Word choices failed: \(error.localizedDescription)") }
             return
         }
-        let list = wordChoices(from: words, startingWith: nil, request: request)
+        let list = wordChoices(from: words, startingWith: nil, request: request, bundleID: field.appBundleID)
         guard list.count > 1, !Task.isCancelled, active == nil, let current = readField(), current.pid == field.pid,
               CFEqual(current.element, field.element), TextRules.sameEnding(current.textBeforeCaret, field.textBeforeCaret),
               presenter.showChoices(list.map(\.label), for: current) else { return }
         choices = list
+        choicesShownAt = Date()
         bareChoicesField = current
     }
 
     /// The suggestion's own next word if there is one, then the model's other words, without ones the user turned down here.
-    private func wordChoices(from words: [String], startingWith first: String?, request: CompletionRequest) -> [WordChoice] {
+    private func wordChoices(from words: [String], startingWith first: String?, request: CompletionRequest,
+                             bundleID: String) -> [WordChoice] {
         func choice(_ text: String) -> WordChoice {
             let start = text.first?.isWhitespace == true ? "" : Self.typedWord(before: request.prefix)
             return WordChoice(text: text, label: (start + text).trimmingCharacters(in: .whitespaces))
         }
+        // A number that is suggested or half typed ("at 1", "10:") is likely typed: its digit must not take a row.
+        if first?.first(where: { !$0.isWhitespace })?.isNumber == true
+            || request.prefix.reversed().prefix(while: { !$0.isWhitespace }).contains(where: \.isNumber) { return [] }
         // "e-mail" and "email" are one word.
         func key(_ choice: WordChoice) -> String { SuggestionGuard.normalized(choice.label).filter(\.isLetter) }
         var list = first.map { [choice($0)] } ?? []
@@ -1439,7 +1486,7 @@ final class CompletionEngine {
             guard let text = CompletionCleaner.clean(spelled(word), prefix: request.prefix, suffix: request.suffix)?.text,
                   finishesARealWord(text, request: request),
                   rejections.verdict(on: text, after: request.prefix) != .turnedDown else { continue }
-            let next = choice(text)
+            let next = choice(british(text, request: request, bundleID: bundleID))
             if !list.contains(where: { key($0) == key(next) }) {
                 list.append(next)
             }
@@ -1641,6 +1688,13 @@ final class CompletionEngine {
 
     /// Swiss spelling: no ß in any suggestion (ß is only German, so short German text the detector cannot call yet is covered too).
     private func spelled(_ text: String) -> String { preferences.swissSpelling ? SwissSpelling.applied(to: text) : text }
+
+    /// British spelling, only for what the model writes in English: a learned phrase is the user's own spelling.
+    private func british(_ text: String, request: CompletionRequest, bundleID: String) -> String {
+        guard preferences.britishSpelling, !BritishSpelling.isCodeEditor(bundleID: bundleID),
+              BritishSpelling.mayBeEnglish(request.language, prefix: request.prefix) else { return text }
+        return BritishSpelling.applied(to: text, after: request.prefix, keeping: request.vocabulary)
+    }
 
     // MARK: Session
 

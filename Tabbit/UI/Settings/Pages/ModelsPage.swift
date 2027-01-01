@@ -84,8 +84,6 @@ struct ModelsPage: View {
             if store.state(for: store.selectedID) != .installed { return "Not on this Mac yet. Download it below, or pick another one." }
         case .apple:
             if !appleStatus.isAvailable { return "\(appleStatus.title). Pick another model." }
-        case .mlx:
-            return "Pick another model."
         case .ollama, .lmStudio:
             let server = preferences.provider == .ollama ? ollama : lmStudio
             if server.selectedModelIsMissing { return "\(server.provider.serverName) doesn\u{2019}t offer this model right now." }
@@ -405,7 +403,7 @@ private struct ModelRow: View {
     @ViewBuilder private var trailing: some View {
         switch state {
         case .notInstalled:
-            Button("Download") { store.download(model.id) }
+            Button(store.isPartlyDownloaded(model.id) ? "Continue" : "Download") { store.download(model.id) }
                 .buttonStyle(.soft)
         case .failed:
             Button("Try Again") { store.download(model.id) }

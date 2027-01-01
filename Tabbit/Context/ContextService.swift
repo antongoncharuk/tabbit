@@ -92,7 +92,7 @@ final class ContextService: ContextProviding {
     }
 
     private func screenText(for field: FieldSnapshot) async -> TimeBoxed<VisibleText> {
-        guard preferences.useScreenContext,
+        guard preferences.readsScreen,
               screenRecordingGranted(),
               field.pid != ProcessInfo.processInfo.processIdentifier,
               !hasFreshPageText(for: field)

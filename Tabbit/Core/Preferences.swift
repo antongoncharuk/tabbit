@@ -25,6 +25,7 @@ final class Preferences {
         learnPhrases = defaults.object(forKey: Keys.learnPhrases) as? Bool ?? false
         suggestionStyle = defaults.string(forKey: Keys.suggestionStyle).flatMap(SuggestionStyle.init(rawValue:)) ?? .automatic
         swissSpelling = defaults.object(forKey: Keys.swissSpelling) as? Bool ?? Self.swissSpellingDefault()
+        britishSpelling = defaults.object(forKey: Keys.britishSpelling) as? Bool ?? Self.britishSpellingDefault()
         translateLanguage = defaults.string(forKey: Keys.translateLanguage).flatMap(WritingLanguage.init(rawValue:))
         showRewriteChanges = defaults.object(forKey: Keys.showRewriteChanges) as? Bool ?? true
         rewritePanelSize = RewritePanelSize(
@@ -54,12 +55,17 @@ final class Preferences {
         aboutMeEnabled = defaults.object(forKey: Keys.aboutMeEnabled) as? Bool ?? true
         storedAboutMe = AboutMe.normalized(Self.decode([String: String].self, defaults.data(forKey: Keys.aboutMe)) ?? [:])
         blockedApps = Self.decode([BlockedApp].self, defaults.data(forKey: Keys.blockedApps)) ?? Self.defaultBlockedApps
+        onlyChosenApps = defaults.bool(forKey: Keys.onlyChosenApps)
+        chosenApps = Self.decode([BlockedApp].self, defaults.data(forKey: Keys.chosenApps)) ?? []
         blockedSites = Self.decode([String].self, defaults.data(forKey: Keys.blockedSites)) ?? []
         writingStyleDefault = defaults.string(forKey: Keys.writingStyleDefault).flatMap(WritingStyle.init(rawValue:)) ?? .automatic
         writingStyleApps = Self.decodeWritingStyleApps(defaults.data(forKey: Keys.writingStyleApps))
+        writingStyleSites = Self.decodeWritingStyleSites(defaults.data(forKey: Keys.writingStyleSites))
         writingInstructions = defaults.string(forKey: Keys.writingInstructions) ?? ""
         writingInstructionsApps = Self.decode([AppInstructions].self, defaults.data(forKey: Keys.writingInstructionsApps)) ?? []
         suggestEmoji = defaults.object(forKey: Keys.suggestEmoji) as? Bool ?? true
+        quickMath = defaults.object(forKey: Keys.quickMath) as? Bool ?? true
+        savesBattery = defaults.object(forKey: Keys.savesBattery) as? Bool ?? false
         showSynonyms = defaults.object(forKey: Keys.showSynonyms) as? Bool ?? true
         learnedWords = Self.decode([String].self, defaults.data(forKey: Keys.learnedWords)) ?? []
         learnedPhrases = Self.decode([String].self, defaults.data(forKey: Keys.learnedPhrases)) ?? []
@@ -104,6 +110,9 @@ final class Preferences {
 
     /// German suggestions use ss instead of ß. On by default when the Mac's region is Switzerland.
     var swissSpelling: Bool { didSet { defaults.set(swissSpelling, forKey: Keys.swissSpelling) } }
+    /// English suggestions, typo fixes and translations are spelled the British way. On by default in Britain, Ireland,
+    /// Australia and New Zealand.
+    var britishSpelling: Bool { didSet { defaults.set(britishSpelling, forKey: Keys.britishSpelling) } }
     /// The language the rewrite panel last translated into; its chip comes first next time. nil until the first translation.
     var translateLanguage: WritingLanguage? {
         didSet { defaults.set(translateLanguage?.rawValue, forKey: Keys.translateLanguage) }
@@ -159,6 +168,16 @@ final class Preferences {
 
     /// "Tabbit" has been added to the macOS spelling dictionary (`BrandWord`), so it is not tried again.
     var hasLearnedBrandWord: Bool { didSet { defaults.set(hasLearnedBrandWord, forKey: Keys.hasLearnedBrandWord) } }
+
+    /// The models being downloaded, to go on with them after a restart, and the one to switch to once it is there.
+    var runningModelDownloads: [String] {
+        get { defaults.stringArray(forKey: Keys.runningModelDownloads) ?? [] }
+        set { defaults.set(newValue, forKey: Keys.runningModelDownloads) }
+    }
+    var modelSelectedWhenDownloaded: String? {
+        get { defaults.string(forKey: Keys.modelSelectedWhenDownloaded) }
+        set { defaults.set(newValue, forKey: Keys.modelSelectedWhenDownloaded) }
+    }
 
     /// "Not now" on the offer of the better model (`ModelUpgrade`): it is not made again.
     var hasDismissedModelUpgrade: Bool {
@@ -242,7 +261,7 @@ final class Preferences {
         switch provider {
         case .ollama: return ollamaAddress
         case .lmStudio: return lmStudioAddress
-        case .llama, .mlx, .apple: return ""
+        case .llama, .apple: return ""
         }
     }
 
@@ -251,7 +270,7 @@ final class Preferences {
         switch provider {
         case .ollama: ollamaAddress = address
         case .lmStudio: lmStudioAddress = address
-        case .llama, .mlx, .apple: break
+        case .llama, .apple: break
         }
     }
 
@@ -260,7 +279,7 @@ final class Preferences {
         switch provider {
         case .ollama: return ollamaModel
         case .lmStudio: return lmStudioModel
-        case .llama, .mlx, .apple: return ""
+        case .llama, .apple: return ""
         }
     }
 
@@ -268,7 +287,7 @@ final class Preferences {
         switch provider {
         case .ollama: ollamaModel = model
         case .lmStudio: lmStudioModel = model
-        case .llama, .mlx, .apple: break
+        case .llama, .apple: break
         }
     }
 
@@ -285,6 +304,8 @@ final class Preferences {
     var writingStyleDefault: WritingStyle { didSet { defaults.set(writingStyleDefault.rawValue, forKey: Keys.writingStyleDefault) } }
     /// Styles the user set per app (an explicit Automatic too). Built-in defaults are not stored.
     var writingStyleApps: [AppWritingStyle] { didSet { store(writingStyleApps, Keys.writingStyleApps) } }
+    /// Styles the user set per website, in any browser. The hosts stay on this Mac and never go into a prompt.
+    var writingStyleSites: [SiteWritingStyle] { didSet { store(writingStyleSites, Keys.writingStyleSites) } }
 
     /// What the user wrote about how they write, for every app, and per app on top (`WritingInstructions`). Stored only
     /// here; goes into the prompt of the model on this Mac, never logged and never in the check-up report.
@@ -293,6 +314,14 @@ final class Preferences {
 
     /// Offer a fitting emoji after a finished sentence (`EmojiSuggester`). On by default.
     var suggestEmoji: Bool { didSet { defaults.set(suggestEmoji, forKey: Keys.suggestEmoji) } }
+
+    /// Work out a calculation typed before an "=" (`QuickMath`). On by default.
+    var quickMath: Bool { didSet { defaults.set(quickMath, forKey: Keys.quickMath) } }
+
+    /// Work less while the Mac is in Low Power Mode (`BatterySaver`). Off by default: suggestions get shorter and later.
+    var savesBattery: Bool { didSet { defaults.set(savesBattery, forKey: Keys.savesBattery) } }
+    /// Asked each time, so a change counts from the next suggestion. Tests pass their own.
+    @ObservationIgnored var isLowPowerMode: () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
 
     // MARK: Keyboard
 
@@ -303,15 +332,19 @@ final class Preferences {
     /// → takes the rest of the sentence and ⌥→ one word while a suggestion shows at the end of a line. On by default.
     var acceptWithArrowKeys: Bool { didSet { defaults.set(acceptWithArrowKeys, forKey: Keys.acceptWithArrowKeys) } }
 
-    /// Lists numbered next words when the user pauses at a suggestion; ⌃ with the number takes one. On by default.
+    /// Lists numbered next words when the user pauses at a suggestion; the number takes one. On by default.
     var showWordChoices: Bool { didSet { defaults.set(showWordChoices, forKey: Keys.showWordChoices) } }
 
-    /// Lists numbered synonyms under a selected word; ⌃ with the number takes one. On by default.
+    /// Lists numbered synonyms under a selected word; the number takes one. On by default.
     var showSynonyms: Bool { didSet { defaults.set(showSynonyms, forKey: Keys.showSynonyms) } }
 
     // MARK: Blocklist & vocabulary
 
     var blockedApps: [BlockedApp] { didSet { store(blockedApps, Keys.blockedApps) } }
+    /// Suggest only in `chosenApps`, instead of everywhere but `blockedApps`. Each list keeps its apps while the other
+    /// one counts. Off by default.
+    var onlyChosenApps: Bool { didSet { defaults.set(onlyChosenApps, forKey: Keys.onlyChosenApps) } }
+    var chosenApps: [BlockedApp] { didSet { store(chosenApps, Keys.chosenApps) } }
     /// Lower-cased hosts, e.g. "mail.google.com". A host also blocks its subdomains.
     var blockedSites: [String] { didSet { store(blockedSites, Keys.blockedSites) } }
     var learnedWords: [String] { didSet { store(learnedWords, Keys.learnedWords) } }
@@ -351,7 +384,19 @@ final class Preferences {
     var isActive: Bool { suggestionsEnabled && !isPaused }
 
     func isBlocked(bundleID: String) -> Bool {
-        blockedApps.contains { $0.bundleID == bundleID }
+        onlyChosenApps ? bundleID != Brand.bundleID && !chosenApps.contains { $0.bundleID == bundleID }
+            : blockedApps.contains { $0.bundleID == bundleID }
+    }
+
+    /// Turns suggestions off or on in one app, on whichever list counts.
+    func setBlocked(_ blocked: Bool, app: BlockedApp) {
+        if onlyChosenApps {
+            chosenApps = blocked ? BlocklistEditing.removing(bundleID: app.bundleID, from: chosenApps)
+                : BlocklistEditing.adding(app, to: chosenApps)
+        } else {
+            blockedApps = blocked ? BlocklistEditing.adding(app, to: blockedApps)
+                : BlocklistEditing.removing(bundleID: app.bundleID, from: blockedApps)
+        }
     }
 
     func isBlocked(host: String?) -> Bool {
@@ -410,6 +455,7 @@ final class Preferences {
         static let learnPhrases = "learnPhrases"
         static let suggestionStyle = "suggestionStyle"
         static let swissSpelling = "swissSpelling"
+        static let britishSpelling = "britishSpelling"
         static let translateLanguage = "translateLanguage"
         static let showRewriteChanges = "showRewriteChanges"
         static let rewritePanelWidth = "rewritePanelWidth"
@@ -420,6 +466,8 @@ final class Preferences {
         static let showInDock = "showInDock"
         static let hasLearnedBrandWord = "hasLearnedBrandWord"
         static let hasDismissedModelUpgrade = "hasDismissedModelUpgrade"
+        static let runningModelDownloads = "runningModelDownloads"
+        static let modelSelectedWhenDownloaded = "modelSelectedWhenDownloaded"
         static let playSounds = "playSounds"
         static let tourProgress = "tourProgress"
         static let relaunchSettingsPage = "relaunchSettingsPage"
@@ -435,9 +483,12 @@ final class Preferences {
         static let lmStudioModel = "lmStudioModel"
         static let writingStyleDefault = "writingStyleDefault"
         static let writingStyleApps = "writingStyleApps"
+        static let writingStyleSites = "writingStyleSites"
         static let writingInstructions = "writingInstructions"
         static let writingInstructionsApps = "writingInstructionsApps"
         static let suggestEmoji = "suggestEmoji"
+        static let quickMath = "quickMath"
+        static let savesBattery = "savesBattery"
         static let showSynonyms = "showSynonyms"
         static let acceptWordKey = "acceptWordKey"
         static let acceptAllKey = "acceptAllKey"
@@ -445,6 +496,8 @@ final class Preferences {
         static let acceptWithArrowKeys = "acceptWithArrowKeys"
         static let showWordChoices = "showWordChoices"
         static let blockedApps = "blockedApps"
+        static let onlyChosenApps = "onlyChosenApps"
+        static let chosenApps = "chosenApps"
         static let blockedSites = "blockedSites"
         static let learnedWords = "learnedWords"
         static let learnedPhrases = "learnedPhrases"

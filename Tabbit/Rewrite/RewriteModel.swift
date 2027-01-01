@@ -97,6 +97,11 @@ final class RewriteModel {
 
     func unload() { second.unload() }
 
+    var memoryPressure: InferenceService.MemoryPressure {
+        get { second.memoryPressure }
+        set { second.memoryPressure = newValue }
+    }
+
     // MARK: - The pick in Settings
 
     /// The user's pick; nil means automatic.
@@ -127,7 +132,7 @@ final class RewriteModel {
             switch entry.provider {
             case .llama: return !entry.isBase && models.state(for: entry.id) == .installed
             case .apple: return appleIsAvailable()
-            case .mlx, .ollama, .lmStudio: return false
+            case .ollama, .lmStudio: return false
             }
         }
     }

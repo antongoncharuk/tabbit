@@ -42,6 +42,8 @@ struct GeneralPage: View {
                               value: $preferences.triggerDelayMs, range: 0...1000, step: 50,
                               valueLabel: { "\($0) ms" })
                     CardDivider()
+                    BatterySaverRow(preferences: preferences)
+                    CardDivider()
                     SuggestionStyleRow(style: $preferences.suggestionStyle)
                     CardDivider()
                     ScreenContextRow(isOn: $preferences.useScreenContext)
@@ -55,13 +57,18 @@ struct GeneralPage: View {
                     CardDivider()
                     SettingsToggleRow(
                         title: "Fix typos",
-                        subtitle: "When the word before the caret looks misspelled, show the fix right after it. Tab applies it.",
+                        subtitle: "When the word before the caret looks misspelled, or is there twice (“the the”), show the fix right after it. Tab applies it.",
                         isOn: $preferences.fixTypos)
                     CardDivider()
                     SettingsToggleRow(
                         title: "Suggest emoji",
                         subtitle: "Offer a fitting emoji after a sentence like “Happy birthday!”. Not in apps with the Professional style.",
                         isOn: $preferences.suggestEmoji)
+                    CardDivider()
+                    SettingsToggleRow(
+                        title: "Quick maths",
+                        subtitle: "Type 15% of 80 = and the answer shows in grey. Converts units too, like 5 km in miles =.",
+                        isOn: $preferences.quickMath)
                     CardDivider()
                     SystemPredictionsSettingsRow()
                 }
@@ -81,11 +88,14 @@ struct GeneralPage: View {
                             note: "One word joins your learned words, and two or more become a phrase. \(Brand.name) suggests them and never “fixes” them.") {
                 AddLearnedTextCard()
             }
+
+            SettingsFileSection(preferences: preferences)
         }
     }
 }
 
-/// "Languages": suggestions follow the language being written; Swiss spelling swaps ß for ss in German.
+/// "Languages": suggestions follow the language being written; Swiss spelling swaps ß for ss in German, British
+/// spelling turns "color" into "colour".
 struct LanguagesSection: View {
     @Bindable var preferences: Preferences
 
@@ -97,6 +107,11 @@ struct LanguagesSection: View {
                     title: "Swiss spelling (ss instead of ß)",
                     subtitle: "German suggestions, typo fixes and translations use ss, never ß.",
                     isOn: $preferences.swissSpelling)
+                CardDivider()
+                SettingsToggleRow(
+                    title: "British spelling (colour, not color)",
+                    subtitle: "For English suggestions, typo fixes and translations. Not in code editors.",
+                    isOn: $preferences.britishSpelling)
             }
         }
     }
@@ -188,6 +203,17 @@ private struct SliderRow: View {
     private func snapped(_ raw: Double) -> Int {
         let steps = (raw - Double(range.lowerBound)) / Double(step)
         return min(max(range.lowerBound + Int(steps.rounded()) * step, range.lowerBound), range.upperBound)
+    }
+}
+
+struct BatterySaverRow: View {
+    @Bindable var preferences: Preferences
+
+    var body: some View {
+        SettingsToggleRow(
+            title: "Save battery",
+            subtitle: "In Low Power Mode, wait for a short pause before suggesting, suggest up to \(BatterySaver.maximumWords) words and don't read the screen.",
+            isOn: $preferences.savesBattery)
     }
 }
 

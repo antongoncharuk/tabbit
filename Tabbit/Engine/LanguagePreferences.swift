@@ -5,4 +5,9 @@ extension Preferences {
     nonisolated static func swissSpellingDefault(regionCode: String? = Locale.autoupdatingCurrent.region?.identifier) -> Bool {
         SwissSpelling.isDefault(regionCode: regionCode)
     }
+
+    /// Whether British spelling starts on, by the Mac's region.
+    nonisolated static func britishSpellingDefault(regionCode: String? = Locale.autoupdatingCurrent.region?.identifier) -> Bool {
+        BritishSpelling.isDefault(regionCode: regionCode)
+    }
 }

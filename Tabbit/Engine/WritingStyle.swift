@@ -76,6 +76,15 @@ struct AppWritingStyle: Codable, Hashable, Identifiable {
     }
 }
 
+/// A website on the user's Style list, in any browser. The host also covers its subdomains.
+struct SiteWritingStyle: Codable, Hashable, Identifiable {
+    /// Lower-cased, without "www." (`BlocklistEditing.normalizedHost`), e.g. "linkedin.com".
+    var host: String
+    var style: WritingStyle
+
+    var id: String { host }
+}
+
 /// The styles Tabbit picks before the user changes anything. None of these are stored; the user's own choices
 /// in `Preferences.writingStyleApps` win over them.
 enum WritingStyleDefaults {
@@ -122,16 +131,25 @@ enum WritingStyleDefaults {
 
 /// Picks the style for the field the user is typing in.
 enum WritingStyleResolver {
-    /// The user's choice for the app (an explicit Automatic too) beats a built-in site, which beats a built-in
-    /// app, which beats the user's default style. An app added with no style picked yet has no say.
-    static func style(bundleID: String, host: String?, overrides: [AppWritingStyle],
+    /// The user's choice for the website beats their choice for the app (an explicit Automatic counts in both), which
+    /// beats a built-in site, which beats a built-in app, which beats the user's default style. An app added with no
+    /// style picked yet has no say.
+    static func style(bundleID: String, host: String?, sites: [SiteWritingStyle] = [], overrides: [AppWritingStyle],
                       globalDefault: WritingStyle) -> WritingStyle {
+        if let site = userStyle(for: host, in: sites) { return site }
         if let override = overrides.first(where: { $0.bundleID == bundleID }), let style = override.style {
             return style
         }
         if let site = siteStyle(for: host) { return site }
         if let app = WritingStyleDefaults.apps[bundleID] { return app }
         return globalDefault
+    }
+
+    /// The user's style for a web page's host. The closest entry wins: "docs.example.com" over "example.com".
+    static func userStyle(for host: String?, in sites: [SiteWritingStyle]) -> WritingStyle? {
+        guard let host = host?.lowercased(), !host.isEmpty else { return nil }
+        return sites.filter { host == $0.host || host.hasSuffix("." + $0.host) }
+            .max { $0.host.count < $1.host.count }?.style
     }
 
     /// The built-in style for a web page's host: an exact match or a subdomain of a listed host.

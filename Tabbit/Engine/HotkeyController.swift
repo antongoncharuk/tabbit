@@ -36,14 +36,10 @@ final class HotkeyController {
         onToggle?()
     }
 
-    /// Adds the frontmost app to the blocklist, or takes it off.
+    /// Turns suggestions off in the frontmost app, or back on.
     func toggleCurrentApp() {
         guard let app = focus.frontmostApp(), app.bundleID != Brand.bundleID else { return }
-        if preferences.isBlocked(bundleID: app.bundleID) {
-            preferences.blockedApps.removeAll { $0.bundleID == app.bundleID }
-        } else {
-            preferences.blockedApps.append(BlockedApp(bundleID: app.bundleID, name: app.name))
-        }
+        preferences.setBlocked(!preferences.isBlocked(bundleID: app.bundleID), app: BlockedApp(bundleID: app.bundleID, name: app.name))
         onToggle?()
     }
 }

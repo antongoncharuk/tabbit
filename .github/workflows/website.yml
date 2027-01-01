@@ -72,6 +72,8 @@ jobs:
           else
             echo "No typecheck script; the build runs tsc -b."
           fi
+      - name: Lint
+        run: npm run lint
       # The practice field in the hero, on its own: its keys, and that the app could show every suggestion in it.
       - name: Hero keys
         run: node --test tests/trykeys.test.ts
