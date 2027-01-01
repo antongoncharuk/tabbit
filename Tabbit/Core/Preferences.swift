@@ -159,6 +159,16 @@ final class Preferences {
     /// "Tabbit" has been added to the macOS spelling dictionary (`BrandWord`), so it is not tried again.
     var hasLearnedBrandWord: Bool { didSet { defaults.set(hasLearnedBrandWord, forKey: Keys.hasLearnedBrandWord) } }
 
+    /// The models being downloaded, to go on with them after a restart, and the one to switch to once it is there.
+    var runningModelDownloads: [String] {
+        get { defaults.stringArray(forKey: Keys.runningModelDownloads) ?? [] }
+        set { defaults.set(newValue, forKey: Keys.runningModelDownloads) }
+    }
+    var modelSelectedWhenDownloaded: String? {
+        get { defaults.string(forKey: Keys.modelSelectedWhenDownloaded) }
+        set { defaults.set(newValue, forKey: Keys.modelSelectedWhenDownloaded) }
+    }
+
     /// "Not now" on the offer of the better model (`ModelUpgrade`): it is not made again.
     var hasDismissedModelUpgrade: Bool {
         didSet { defaults.set(hasDismissedModelUpgrade, forKey: Keys.hasDismissedModelUpgrade) }
@@ -234,7 +244,7 @@ final class Preferences {
         switch provider {
         case .ollama: return ollamaAddress
         case .lmStudio: return lmStudioAddress
-        case .llama, .mlx, .apple: return ""
+        case .llama, .apple: return ""
         }
     }
 
@@ -243,7 +253,7 @@ final class Preferences {
         switch provider {
         case .ollama: ollamaAddress = address
         case .lmStudio: lmStudioAddress = address
-        case .llama, .mlx, .apple: break
+        case .llama, .apple: break
         }
     }
 
@@ -252,7 +262,7 @@ final class Preferences {
         switch provider {
         case .ollama: return ollamaModel
         case .lmStudio: return lmStudioModel
-        case .llama, .mlx, .apple: return ""
+        case .llama, .apple: return ""
         }
     }
 
@@ -260,7 +270,7 @@ final class Preferences {
         switch provider {
         case .ollama: ollamaModel = model
         case .lmStudio: lmStudioModel = model
-        case .llama, .mlx, .apple: break
+        case .llama, .apple: break
         }
     }
 
@@ -409,6 +419,8 @@ final class Preferences {
         static let showInDock = "showInDock"
         static let hasLearnedBrandWord = "hasLearnedBrandWord"
         static let hasDismissedModelUpgrade = "hasDismissedModelUpgrade"
+        static let runningModelDownloads = "runningModelDownloads"
+        static let modelSelectedWhenDownloaded = "modelSelectedWhenDownloaded"
         static let playSounds = "playSounds"
         static let tourProgress = "tourProgress"
         static let relaunchSettingsPage = "relaunchSettingsPage"

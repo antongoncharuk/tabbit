@@ -43,6 +43,7 @@ final class AppServices {
     /// The engine's own handlers, behind the hooks.
     private var engineCaretHandler: (() -> Void)?
     private var engineClickHandler: (() -> Void)?
+    private let memoryPressure = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
 
     private init() {
         context = ContextService(
@@ -83,7 +84,9 @@ final class AppServices {
     func start() {
         permissions.refresh()
         models.refresh()
+        models.continueDownloads()
         Task { await inference.reload() }
+        followMemoryPressure()
 
         engine.onAccepted = { MascotClap.shared.clap() }
         engine.onUndo = { MascotClap.shared.oops() }
@@ -144,6 +147,7 @@ final class AppServices {
         engine.stop()
         overlay.hide()
         if let mouseUpMonitor { NSEvent.removeMonitor(mouseUpMonitor) }
+        memoryPressure.cancel()
         observers.forEach(NotificationCenter.default.removeObserver)
         stats.flush()
         // Required: llama.cpp's Metal backend aborts at exit if a model is still loaded.
@@ -156,6 +160,18 @@ final class AppServices {
         engine.dismissSuggestion()
         synonyms.hide()
         menuBarContext.refresh()
+    }
+
+    private func followMemoryPressure() {
+        memoryPressure.setEventHandler { [unowned self] in
+            MainActor.assumeIsolated {
+                let level: InferenceService.MemoryPressure = memoryPressure.data.contains(.critical) ? .critical
+                    : memoryPressure.data.contains(.warning) ? .warning : .normal
+                inference.memoryPressure = level
+                RewriteModel.shared.memoryPressure = level
+            }
+        }
+        memoryPressure.activate()
     }
 
     // MARK: - Rewrite hooks

@@ -178,6 +178,9 @@ choices in order: the built-in tones, Translate and the user's own presets (`Rew
 - A tone nobody edited runs with exactly the prompt, label and token budget of `RewriteInstruction(tone:custom:)`; one
   that is only renamed changes its label and nothing else. A prompt the user wrote is treated like a typed instruction:
   it may ask for another language and gets at least that budget.
+- A result that leaves something out is never offered, since Replace would delete the rest of the selection. A selection the
+  model has no room for, or an answer stopped at its limit, fails with a plain message (`RewriteLimitError`). Apple
+  Intelligence does not say when it stopped at the limit, so there it can't be noticed.
 - The Shortcuts actions (`IntentRewriteTone`) and the onboarding practice always use the built-in tones as shipped.
 
 Review renders: `TEST_RUNNER_TABBIT_REWRITE_RENDER=/folder xcodebuild … test -only-testing:TabbitTests/RewritePresetsRenderTests`
@@ -301,6 +304,11 @@ runtime does not load llama.cpp): the Release build that ships is made without t
 answers at once; `TABBIT_QUALITY_EVAL_APP_DELAYS=1` makes it as slow as real ones, and
 `TABBIT_QUALITY_EVAL_EARLY_LOOKS=0` leaves out the head start, to compare.
 
+## VoiceOver
+
+While VoiceOver is on, `SuggestionAnnouncer` reads a suggestion once it has stood still for half a second, so it does not
+talk over typing. A suggestion that changes or goes before that is never read. With VoiceOver off nothing is posted.
+
 ## Copied text
 
 `Preferences.useClipboardContext` (Settings › General › Use recent clipboard text) is off by default. While it is on,
@@ -365,6 +373,19 @@ sequence: `PromptMemory` keeps the books, `LlamaSession` carries them out.
 `InferencePromptMemoryTests` checks the bookkeeping, a tiny recurrent model it writes itself, and with the real model
 that suggestions (also from prompts of more than 600 tokens) are the same as if nothing had been rewritten, down to the
 scores, in several orders.
+
+## Downloads and memory
+
+- `ModelDownloader` writes what arrives to a hidden `.part` file in the models folder and asks for the rest from there
+  (`Range`), so a download goes on after a lost connection, a restart or a crash. The file is named after the address, as
+  the rest of another version must not be added to it. `ModelStore.continueDownloads()` goes on at launch with the ones
+  that were running; one the user stopped, or that failed, waits for the button.
+- The model is freed after 30 idle minutes. While macOS says memory is short it is 5 minutes, and 1 when it is critical
+  (`InferenceService.memoryPressure`), for downloaded models only: the others live in another process.
+- On the way up from a text box to its web page (`WebAreaWalk`) no answer is not "no page": the field is not read then,
+  as it may be on a site Tabbit is turned off for. The next read goes on from where the time ran out.
+- `CrashReport` takes the date, version, kind and place of Tabbit's last crash from macOS's own report, only for the
+  "Not working here?" check. Its messages are left out. `atos` with the release's dSYM turns `Tabbit+4242` into a line.
 
 ## Rules
 

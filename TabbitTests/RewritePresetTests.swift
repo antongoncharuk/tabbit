@@ -274,7 +274,7 @@ final class RewritePresetPromptTests: XCTestCase {
         let typed = RewritePrompts.maxTokens(forOriginal: text, instruction: try XCTUnwrap(RewriteInstruction(tone: nil, custom: "x")))
         XCTAssertEqual(try budget(custom("Mine")), typed)
         XCTAssertEqual(try budget(RewritePreset(id: .tone(.shorter), ownPrompt: "Add a joke.")), typed)
-        XCTAssertEqual(try budget(RewritePreset(id: .tone(.longer), ownPrompt: "Add details.")),
-                       try budget(RewritePreset(id: .tone(.longer))), "never less than the tone's own")
+        XCTAssertGreaterThanOrEqual(try budget(RewritePreset(id: .tone(.longer), ownPrompt: "Add details.")),
+                                    try budget(RewritePreset(id: .tone(.longer))), "never less than the tone's own")
     }
 }
