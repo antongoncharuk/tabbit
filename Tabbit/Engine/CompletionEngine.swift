@@ -847,7 +847,7 @@ final class CompletionEngine {
 
     private func runRequest(generation: Int, extraDelay: Duration = .zero) async {
         let settle = answersSlowly ? max(timing.settle, timing.slowSettle) : timing.settle
-        let settleStart = ContinuousClock.now + .milliseconds(max(0, preferences.triggerDelayMs)) + extraDelay
+        let settleStart = ContinuousClock.now + .milliseconds(preferences.effectiveTriggerDelayMs) + extraDelay
         for early in timing.earlyLooks where early < settle && mayLookEarly {
             guard await pause(until: settleStart + early), isCurrent(generation) else { return }
             if lookEarly(generation: generation) { break }
@@ -890,6 +890,9 @@ final class CompletionEngine {
             }
             return
         }
+
+        // Before the link rule: "1.5/3=" looks like one.
+        if showQuickMath(for: field) { flushSentences(); return }
 
         if let rejection = RequestGate.suggestionRejection(for: field) {
             // A half-typed email ("alex.muster@ex") is exactly what the link rule turns down.
@@ -1012,7 +1015,20 @@ final class CompletionEngine {
         return true
     }
 
-    private var maxSuggestionWords: Int { min(max(preferences.suggestionLength, 1), 10) }
+    /// The answer to a calculation that ends in "=", through the same path as a model's suggestion. False when there is none.
+    private func showQuickMath(for field: FieldSnapshot) -> Bool {
+        guard preferences.quickMath, RequestGate.caretRejection(for: field) == nil,
+              let answer = QuickMath.suggestion(prefix: field.textBeforeCaret, suffix: field.textAfterCaret) else { return false }
+        // Turned down right after the "=": a space does not bring it back.
+        useRejections(of: field)
+        guard field.textBeforeCaret.last != " "
+                || rejections.verdict(on: answer, after: String(field.textBeforeCaret.dropLast())) != .turnedDown,
+              showCompletion(answer, requestedFor: field) != nil else { return false }
+        recordShownIfNeeded()
+        return true
+    }
+
+    private var maxSuggestionWords: Int { preferences.effectiveSuggestionLength }
     /// A learned phrase is the writer's own text, not a guess: it may run longer than a model suggestion.
     static let minimumPhraseWords = 6
 
@@ -1111,7 +1127,9 @@ final class CompletionEngine {
         return typoDetector.fix(prefix: field.textBeforeCaret, suffix: field.textAfterCaret,
                                 vocabulary: vocabulary.words + phrases.terms, declined: declinedTypos,
                                 language: language, isLanguageSure: languageDetector.isSure,
-                                swissSpelling: preferences.swissSpelling)
+                                swissSpelling: preferences.swissSpelling,
+                                britishSpelling: preferences.britishSpelling && !BritishSpelling.isCodeEditor(bundleID: field.appBundleID)
+                                    && BritishSpelling.mayBeEnglish(language, prefix: field.textBeforeCaret))
     }
 
     private func showTypo(_ match: TypoMatch, in field: FieldSnapshot) {
@@ -1181,6 +1199,7 @@ final class CompletionEngine {
                     }
                     checkedFirstWord = true
                 }
+                text = british(text, request: request, bundleID: field.appBundleID)
                 if let suggestionID {
                     guard active?.id == suggestionID else { return }
                     extendActiveSuggestion(to: text)
@@ -1326,7 +1345,7 @@ final class CompletionEngine {
 
     private func contextIfEnabled(for field: FieldSnapshot) async -> String? {
         var context: String?
-        if preferences.useScreenContext || preferences.useWebPageContext {
+        if preferences.readsScreen || preferences.useWebPageContext {
             context = await contextCache?.context(for: field)
         }
         // Keep copied text out of the field cache so changing the clipboard or switching it off takes effect immediately.
@@ -1410,7 +1429,8 @@ final class CompletionEngine {
             return
         }
         guard !Task.isCancelled, active?.id == current.id else { return }
-        let list = wordChoices(from: words, startingWith: String(WordChunker.nextChunk(of: current.progress.remaining)), request: request)
+        let list = wordChoices(from: words, startingWith: String(WordChunker.nextChunk(of: current.progress.remaining)), request: request,
+                               bundleID: current.field.appBundleID)
         guard list.count > 1, presenter.showChoices(list.map(\.label)) else { return }
         choices = list
         choicesShownAt = Date()
@@ -1440,7 +1460,7 @@ final class CompletionEngine {
             if !(error is CancellationError) { logger.error("Word choices failed: \(error.localizedDescription)") }
             return
         }
-        let list = wordChoices(from: words, startingWith: nil, request: request)
+        let list = wordChoices(from: words, startingWith: nil, request: request, bundleID: field.appBundleID)
         guard list.count > 1, !Task.isCancelled, active == nil, let current = readField(), current.pid == field.pid,
               CFEqual(current.element, field.element), TextRules.sameEnding(current.textBeforeCaret, field.textBeforeCaret),
               presenter.showChoices(list.map(\.label), for: current) else { return }
@@ -1450,7 +1470,8 @@ final class CompletionEngine {
     }
 
     /// The suggestion's own next word if there is one, then the model's other words, without ones the user turned down here.
-    private func wordChoices(from words: [String], startingWith first: String?, request: CompletionRequest) -> [WordChoice] {
+    private func wordChoices(from words: [String], startingWith first: String?, request: CompletionRequest,
+                             bundleID: String) -> [WordChoice] {
         func choice(_ text: String) -> WordChoice {
             let start = text.first?.isWhitespace == true ? "" : Self.typedWord(before: request.prefix)
             return WordChoice(text: text, label: (start + text).trimmingCharacters(in: .whitespaces))
@@ -1465,7 +1486,7 @@ final class CompletionEngine {
             guard let text = CompletionCleaner.clean(spelled(word), prefix: request.prefix, suffix: request.suffix)?.text,
                   finishesARealWord(text, request: request),
                   rejections.verdict(on: text, after: request.prefix) != .turnedDown else { continue }
-            let next = choice(text)
+            let next = choice(british(text, request: request, bundleID: bundleID))
             if !list.contains(where: { key($0) == key(next) }) {
                 list.append(next)
             }
@@ -1667,6 +1688,13 @@ final class CompletionEngine {
 
     /// Swiss spelling: no ß in any suggestion (ß is only German, so short German text the detector cannot call yet is covered too).
     private func spelled(_ text: String) -> String { preferences.swissSpelling ? SwissSpelling.applied(to: text) : text }
+
+    /// British spelling, only for what the model writes in English: a learned phrase is the user's own spelling.
+    private func british(_ text: String, request: CompletionRequest, bundleID: String) -> String {
+        guard preferences.britishSpelling, !BritishSpelling.isCodeEditor(bundleID: bundleID),
+              BritishSpelling.mayBeEnglish(request.language, prefix: request.prefix) else { return text }
+        return BritishSpelling.applied(to: text, after: request.prefix, keeping: request.vocabulary)
+    }
 
     // MARK: Session
 

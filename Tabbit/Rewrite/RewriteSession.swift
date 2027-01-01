@@ -22,6 +22,8 @@ final class RewriteSession {
     let offeredLanguages: [WritingLanguage]
     /// Settings › Swiss spelling: a translation into German is written with ss, never ß.
     let swissSpelling: Bool
+    /// Settings › British spelling: a translation into English is spelled the British way.
+    let britishSpelling: Bool
     /// The presets that show, in chip order, as they were when the panel opened. Fixed for the session like the
     /// languages, so a preset saved meanwhile never moves the number keys.
     let presets: [RewritePreset]
@@ -76,6 +78,7 @@ final class RewriteSession {
         sourceLanguage: WritingLanguage? = nil,
         lastLanguage: WritingLanguage? = nil,
         swissSpelling: Bool = false,
+        britishSpelling: Bool = false,
         rememberLanguage: @escaping @MainActor (WritingLanguage) -> Void = { _ in },
         showChanges: Bool = true,
         rememberShowChanges: @escaping @MainActor (Bool) -> Void = { _ in },
@@ -89,6 +92,7 @@ final class RewriteSession {
         self.writerName = writerName
         self.offeredLanguages = RewriteTranslation.offeredLanguages(source: sourceLanguage, last: lastLanguage)
         self.swissSpelling = swissSpelling
+        self.britishSpelling = britishSpelling
         self.rememberLanguage = rememberLanguage
         self.prefersChanges = showChanges
         self.rememberShowChanges = rememberShowChanges
@@ -266,8 +270,10 @@ final class RewriteSession {
         }
         let started = ready.map(generate)
         let translation = instruction.translation
-        // Character by character, so it is safe on partial output too.
-        let respell: (String) -> String = instruction.usesSwissSpelling(swissSpelling) ? SwissSpelling.applied(to:) : { $0 }
+        // Safe on partial output too: the whole text is drawn again each time.
+        let respell: (String) -> String = { [swissSpelling, britishSpelling] in
+            instruction.respelled($0, swiss: swissSpelling, british: britishSpelling)
+        }
         generation = Task { [weak self, loadBackend] in
             var raw = ""
             do {

@@ -111,9 +111,9 @@ final class IntentServices {
 
     // MARK: - Per-app blocklist
 
-    /// Where the app lookup searches: open apps first, then apps already on the blocklist.
+    /// Where the app lookup searches: open apps first, then apps on the list in Settings › Blocklist.
     func appCandidates() -> [IntentAppCandidate] {
-        let blocked = preferences.blockedApps.map { IntentAppCandidate(bundleID: $0.bundleID, name: $0.name) }
+        let blocked = (preferences.onlyChosenApps ? preferences.chosenApps : preferences.blockedApps).map { IntentAppCandidate(bundleID: $0.bundleID, name: $0.name) }
         return runningApps().filter { $0.bundleID != Brand.bundleID } + blocked
     }
 
@@ -135,13 +135,11 @@ final class IntentServices {
         }
     }
 
-    /// Takes an app off the blocklist (`enabled`) or puts it on. Returns the app it applied to.
+    /// Turns suggestions on (`enabled`) or off in an app. Returns the app it applied to.
     @discardableResult
     func setSuggestions(enabled: Bool, forApp query: String) throws -> IntentAppCandidate {
         let app = try resolveApp(query)
-        preferences.blockedApps = enabled
-            ? BlocklistEditing.removing(bundleID: app.bundleID, from: preferences.blockedApps)
-            : BlocklistEditing.adding(BlockedApp(bundleID: app.bundleID, name: app.name), to: preferences.blockedApps)
+        preferences.setBlocked(!enabled, app: BlockedApp(bundleID: app.bundleID, name: app.name))
         didChangeSettings()
         return app
     }
@@ -154,9 +152,10 @@ final class IntentServices {
         return Self.sortedUnique(names)
     }
 
-    /// Names offered for "Enable Tabbit for an app": the blocklist.
+    /// Names offered for "Enable Tabbit for an app": the blocklist, or the open apps that are not chosen.
     func appsToEnable() -> [String] {
-        Self.sortedUnique(preferences.blockedApps.map(\.name))
+        guard preferences.onlyChosenApps else { return Self.sortedUnique(preferences.blockedApps.map(\.name)) }
+        return Self.sortedUnique(runningApps().filter { preferences.isBlocked(bundleID: $0.bundleID) }.map(\.name))
     }
 
     // MARK: - Rewrite
@@ -185,7 +184,7 @@ final class IntentServices {
             raw += piece
         }
         var result = RewriteOutputCleaner.clean(raw, original: text, isFinal: true, translation: instruction.translation)
-        if instruction.usesSwissSpelling(preferences.swissSpelling) { result = SwissSpelling.applied(to: result) }
+        result = instruction.respelled(result, swiss: preferences.swissSpelling, british: preferences.britishSpelling)
         guard !result.isEmpty else { throw TabbitIntentError.emptyResult(translating: translating) }
         return result
     }

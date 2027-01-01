@@ -3,7 +3,7 @@ import Foundation
 extension Preferences {
     /// The style for a field in this app (and web page, in a browser). See `WritingStyleResolver`.
     func writingStyle(forBundleID bundleID: String, host: String?) -> WritingStyle {
-        WritingStyleResolver.style(bundleID: bundleID, host: host, overrides: writingStyleApps,
+        WritingStyleResolver.style(bundleID: bundleID, host: host, sites: writingStyleSites, overrides: writingStyleApps,
                                    globalDefault: writingStyleDefault)
     }
 
@@ -23,20 +23,45 @@ extension Preferences {
         writingStyleApps.removeAll { $0.bundleID == bundleID }
     }
 
+    /// Puts a website on the Style list with the style it has now (outside any app's own), so nothing changes until
+    /// the user picks another. A site that is listed already stays as it is.
+    func addWritingStyleSite(_ host: String) {
+        guard !writingStyleSites.contains(where: { $0.host == host }) else { return }
+        let style = WritingStyleResolver.style(bundleID: "", host: host, sites: writingStyleSites, overrides: [],
+                                               globalDefault: writingStyleDefault)
+        writingStyleSites.append(SiteWritingStyle(host: host, style: style))
+    }
+
+    func setWritingStyle(_ style: WritingStyle, forSite host: String) {
+        guard let index = writingStyleSites.firstIndex(where: { $0.host == host }) else { return }
+        writingStyleSites[index].style = style
+    }
+
+    func removeWritingStyleSite(_ host: String) {
+        writingStyleSites.removeAll { $0.host == host }
+    }
+
+    /// Reads the stored per-website styles one by one, like the ones per app.
+    nonisolated static func decodeWritingStyleSites(_ data: Data?) -> [SiteWritingStyle] {
+        guard let data, let entries = try? JSONDecoder().decode([Lossy<SiteWritingStyle>].self, from: data) else { return [] }
+        var seen = Set<String>()
+        return entries.compactMap(\.value).filter { seen.insert($0.host).inserted }
+    }
+
     /// Reads the stored per-app styles one by one. An entry with a style this version does not know (written by a
     /// newer Tabbit) is skipped and the others are kept; a repeated app keeps its first entry.
     nonisolated static func decodeWritingStyleApps(_ data: Data?) -> [AppWritingStyle] {
-        guard let data, let entries = try? JSONDecoder().decode([LossyAppWritingStyle].self, from: data) else { return [] }
+        guard let data, let entries = try? JSONDecoder().decode([Lossy<AppWritingStyle>].self, from: data) else { return [] }
         var seen = Set<String>()
         return entries.compactMap(\.value).filter { seen.insert($0.bundleID).inserted }
     }
 }
 
 /// One stored entry that may fail to decode on its own without failing the whole list.
-private struct LossyAppWritingStyle: Decodable {
-    var value: AppWritingStyle?
+private struct Lossy<Entry: Decodable>: Decodable {
+    var value: Entry?
 
     init(from decoder: Decoder) throws {
-        value = try? AppWritingStyle(from: decoder)
+        value = try? Entry(from: decoder)
     }
 }

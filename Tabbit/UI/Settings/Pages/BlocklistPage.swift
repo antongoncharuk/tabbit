@@ -2,30 +2,51 @@ import AppKit
 import SwiftUI
 
 struct BlocklistPage: View {
-    @Bindable private var preferences = Preferences.shared
+    @Bindable private var preferences: Preferences
+
+    /// Tests pass their own.
+    @MainActor
+    init(preferences: Preferences? = nil) { self.preferences = preferences ?? .shared }
+
+    private var onlyChosen: Bool { preferences.onlyChosenApps }
+    private var apps: [BlockedApp] { onlyChosen ? preferences.chosenApps : preferences.blockedApps }
+    private var note: String {
+        onlyChosen ? "\(Brand.name) suggests in these apps and nowhere else."
+            : "\(Brand.name) suggests in every app except these. Common terminals are listed to start with; remove any you want suggestions in."
+    }
 
     var body: some View {
         SettingsPageScroll {
-            SettingsSection(title: "Blocked Apps",
-                            note: "\(Brand.name) suggests in every app except these. Common terminals are listed to start with; remove any you want suggestions in.") {
+            SettingsSection(title: "Apps", note: note) {
                 SettingsCard {
-                    if preferences.blockedApps.isEmpty {
-                        EmptyStateRow(text: "No apps blocked")
+                    SettingsRow(title: "Suggest in",
+                                subtitle: "Both lists are kept, so you can switch back.") {
+                        Picker("Suggest in", selection: $preferences.onlyChosenApps) {
+                            Text("All apps except…").tag(false)
+                            Text("Only these apps").tag(true)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                    }
+                    CardDivider()
+                    if apps.isEmpty {
+                        EmptyStateRow(text: onlyChosen ? "No apps chosen, so \(Brand.name) suggests nowhere. Add one." : "No apps blocked")
                     } else {
-                        ForEach(Array(preferences.blockedApps.enumerated()), id: \.element.id) { index, app in
+                        ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
                             if index > 0 { CardDivider() }
-                            BlockedAppRow(app: app) {
-                                preferences.blockedApps = BlocklistEditing.removing(bundleID: app.bundleID,
-                                                                                    from: preferences.blockedApps)
+                            AppRow(app: app, removeLabel: onlyChosen ? "Remove \(app.name)" : "Unblock \(app.name)") {
+                                preferences.setBlocked(onlyChosen, app: app)
                             }
                         }
                     }
                 }
                 HStack {
                     Spacer()
-                    AddApplicationMenu(panelTitle: "Choose an App to Block", panelPrompt: "Block",
-                                       excluding: Set(preferences.blockedApps.map(\.bundleID))) { app in
-                        preferences.blockedApps = BlocklistEditing.adding(app, to: preferences.blockedApps)
+                    AddApplicationMenu(panelTitle: onlyChosen ? "Choose an App" : "Choose an App to Block",
+                                       panelPrompt: onlyChosen ? "Add" : "Block",
+                                       excluding: Set(apps.map(\.bundleID))) { app in
+                        preferences.setBlocked(!onlyChosen, app: app)
                     }
                 }
                 .padding(.top, 4)
@@ -39,8 +60,9 @@ struct BlocklistPage: View {
     }
 }
 
-private struct BlockedAppRow: View {
+private struct AppRow: View {
     var app: BlockedApp
+    var removeLabel: String
     var onRemove: () -> Void
 
     var body: some View {
@@ -55,7 +77,7 @@ private struct BlockedAppRow: View {
                     .textSelection(.enabled)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            RemoveButton(label: "Unblock \(app.name)", action: onRemove)
+            RemoveButton(label: removeLabel, action: onRemove)
         }
         .padding(.horizontal, Theme.rowHorizontalPadding)
         .padding(.vertical, 9)

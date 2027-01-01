@@ -321,7 +321,7 @@ final class LanguageSettingsRenderTests: XCTestCase {
             .padding(Theme.pagePadding)
             .background(Theme.canvas)
             for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-                let data = try XCTUnwrap(Self.png(of: view, size: CGSize(width: 620, height: 180), appearance: appearance))
+                let data = try XCTUnwrap(Self.png(of: view, size: CGSize(width: 620, height: 240), appearance: appearance))
                 try data.write(to: url.appendingPathComponent("languages-\(isOn ? "on" : "off")-\(suffix).png"))
             }
         }

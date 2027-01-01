@@ -112,6 +112,12 @@ struct RewriteInstruction: Equatable {
         swissSpelling && translation == .german
     }
 
+    /// A translation in the spelling the user picked in Settings. A rewrite keeps the spelling of its text.
+    func respelled(_ text: String, swiss: Bool, british: Bool) -> String {
+        if usesSwissSpelling(swiss) { return SwissSpelling.applied(to: text) }
+        return british && translation == .english ? BritishSpelling.applied(to: text) : text
+    }
+
     // MARK: Messages (the panel and the Shortcuts actions say the same)
 
     /// "rewrite", or "translate" for a translation: "Couldn’t translate this time."
